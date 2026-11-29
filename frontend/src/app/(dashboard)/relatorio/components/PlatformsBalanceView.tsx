@@ -14,7 +14,12 @@ import { ReportError } from './ReportError';
 import { ReportPagination } from './ReportPagination';
 import { ReportSkeleton } from './ReportSkeleton';
 import { BalanceCard, type WalletBucket } from './PlatformBalanceCard';
-import { CACHE_MS, PAGE_SIZE, type BalanceViewProps } from './UsersBalanceView';
+import {
+  byName,
+  CACHE_MS,
+  PAGE_SIZE,
+  type BalanceViewProps,
+} from './UsersBalanceView';
 
 type PlatformTotal = WalletBucket & { usersCount: number };
 type PlatformPage = {
@@ -67,7 +72,7 @@ export function PlatformsBalanceView({
     list.isFetchingNextPage,
     list.fetchNextPage,
   );
-  const platforms = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const platforms = byName(list.data?.pages.flatMap((page) => page.data) ?? []);
   const selected = platforms.find((item) => item.key === selectedKey) ?? null;
   const users = useQuery({
     queryKey: [
@@ -137,7 +142,7 @@ export function PlatformsBalanceView({
             ) : (
               <>
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {users.data.data.map((row) => (
+                  {byName(users.data.data).map((row) => (
                     <BalanceCard
                       key={row.id}
                       title={row.name}

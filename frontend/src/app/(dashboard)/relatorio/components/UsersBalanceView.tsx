@@ -44,6 +44,9 @@ export const sum = (
   pick: (row: WalletBucket) => number,
 ) => rows.reduce((total, row) => total + pick(row), 0);
 
+export const byName = <T extends { name: string }>(rows: T[]) =>
+  [...rows].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
 /** One card per user; admins open a modal with that user's platform cards. */
 export function UsersBalanceView({
   admin,
@@ -80,7 +83,7 @@ export function UsersBalanceView({
     list.isFetchingNextPage,
     list.fetchNextPage,
   );
-  const people = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const people = byName(list.data?.pages.flatMap((page) => page.data) ?? []);
   // Read the person from the current (period-filtered) list, never from a copy taken on click.
   const selected = people.find((person) => person.id === selectedId) ?? null;
 
@@ -143,7 +146,7 @@ export function UsersBalanceView({
 function PlatformGrid({ platforms }: { platforms: WalletBucket[] }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {platforms.map((bucket) => (
+      {byName(platforms).map((bucket) => (
         <PlatformBalanceCard key={bucket.key} bucket={bucket} />
       ))}
     </div>
