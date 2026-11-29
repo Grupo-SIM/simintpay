@@ -36,12 +36,6 @@ DO $$ BEGIN
   END IF;
 END $$;
 
-DO $$ BEGIN
-  IF EXISTS (SELECT 1 FROM "FinancialPolicyRevision" WHERE "actorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "User" r WHERE r."id" = "FinancialPolicyRevision"."actorId")) THEN
-    RAISE EXCEPTION 'Orphan rows in "FinancialPolicyRevision"."actorId" (no matching "User"): fix them before adding the foreign key';
-  END IF;
-END $$;
-
 UPDATE "AcquirerWithdrawalFee" SET "actorId" = NULL WHERE "actorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "User" r WHERE r."id" = "AcquirerWithdrawalFee"."actorId");
 
 UPDATE "AcquirerWithdrawal" SET "balanceLogId" = NULL WHERE "balanceLogId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "BalanceLog" r WHERE r."id" = "AcquirerWithdrawal"."balanceLogId");
@@ -114,9 +108,6 @@ ALTER TABLE "VoucherUsage" ADD CONSTRAINT "VoucherUsage_transactionId_fkey" FORE
 
 -- AddForeignKey
 ALTER TABLE "AffiliateCommission" ADD CONSTRAINT "AffiliateCommission_transactionId_fkey" FOREIGN KEY ("transactionId") REFERENCES "Transaction"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "FinancialPolicyRevision" ADD CONSTRAINT "FinancialPolicyRevision_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AcquirerWithdrawalFee" ADD CONSTRAINT "AcquirerWithdrawalFee_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

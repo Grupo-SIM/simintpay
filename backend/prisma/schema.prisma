@@ -10,7 +10,6 @@ model User {
   acquirerWithdrawals AcquirerWithdrawal[] @relation("AcquirerWithdrawalActor")
   acquirerFeeSchedules AcquirerFeeSchedule[] @relation("AcquirerFeeScheduleActor")
   acquirerWithdrawalFees AcquirerWithdrawalFee[] @relation("AcquirerWithdrawalFeeActor")
-  financialPolicyRevisions FinancialPolicyRevision[] @relation("FinancialPolicyActor")
   settings UserSettings?
   approvedLead Lead?
   targetedAccessLogs AdminAccessLog[] @relation("AdminAccessLogTarget")
@@ -947,8 +946,8 @@ model FinancialPolicyRevision {
   tag String
   version Int
   document Json
+  /// User id or a system sentinel such as LOCAL_MIGRATION, so it has no foreign key.
   actorId String
-  actor User @relation("FinancialPolicyActor", fields: [actorId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   @@unique([tag, version])
 }
