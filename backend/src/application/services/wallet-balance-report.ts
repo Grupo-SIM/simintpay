@@ -49,18 +49,26 @@ const keySql = (tag: Prisma.Sql) => Prisma.sql`(CASE
   WHEN upper(btrim(${tag})) = 'EBOOKSIM' THEN 'EBOOK'
   ELSE replace(upper(btrim(${tag})), '_', '-') END)`;
 
+/** Withdrawal reservations/debits and fees: they reach the buckets through `WithdrawRequest.platform` instead. */
+const withdrawalMovementSql = Prisma.sql`(bl.action LIKE 'WITHDRAW\\_%' OR coalesce(bl.nature, '') = 'WITHDRAWAL')`;
+
 /**
- * Ledger movements that are not product credits: withdrawal reservations/debits, withdrawal fees, adjustments,
- * reconciliations and manual/administrative entries. They never enter a bucket through the ledger, whatever tag or
- * transaction they carry. Withdrawals reach the buckets through `WithdrawRequest.platform` instead.
+ * Ledger movements that are not product credits: withdrawals, adjustments, reconciliations and manual/administrative
+ * entries. They are never "received" (Faturado) and never move the locked balance.
  */
-const ownMovementSql = Prisma.sql`(bl.action LIKE 'WITHDRAW\\_%' OR bl.action LIKE 'ADMIN\\_%'
+const ownMovementSql = Prisma.sql`(${withdrawalMovementSql} OR bl.action LIKE 'ADMIN\\_%'
   OR bl.action IN ('ADJUSTMENT', 'WALLET_RECALCULATE', 'ATLAS_WALLET_ZERO', 'MAQUINETA_CORRECTION')
-  OR coalesce(bl.nature, '') IN ('WITHDRAWAL', 'ADJUSTMENT')
+  OR coalesce(bl.nature, '') = 'ADJUSTMENT'
   OR bl.source IN ('RECONCILIATION', 'MASTER_ADMIN_CONTROL', 'ADMIN_SYNC'))`;
 
-const ledgerKeyOf = () => Prisma.sql`(CASE WHEN ${ownMovementSql} THEN NULL
-  ELSE ${keySql(Prisma.sql`bl."platformTag"`)} END)`;
+/**
+ * Logs that enter a bucket: product credits, plus any other non-withdrawal movement that carries its own
+ * platformTag (the tag takes precedence over the movement kind). Untagged own movements stay in no bucket.
+ */
+const bucketedLogSql = Prisma.sql`(NOT ${withdrawalMovementSql}
+  AND (NOT ${ownMovementSql} OR nullif(btrim(bl."platformTag"), '') IS NOT NULL))`;
+
+const ledgerKeyOf = () => keySql(Prisma.sql`bl."platformTag"`);
 
 const cents = (value: Prisma.Decimal | number | null | undefined) => {
   const result = new Prisma.Decimal(value ?? 0)
@@ -78,8 +86,8 @@ type Range = { start?: Date; end?: Date };
  * Wallet-first balances. A person's product credits (sales, commission, coproduction, affiliate) are split by the
  * platform that originated them (margin affiliate/coproduction included) and credits without
  * attribution stay in "unidentified". Each withdrawal is deducted from the platform it was requested on, so a
- * bucket is that platform's share of the wallet. Adjustments, fees and manual entries only change the person's
- * wallet, so the buckets may still differ from it by those (the wallet is the person's `availableCents`).
+ * bucket is that platform's share of the wallet. Adjustments and manual entries count in the bucket of their own platformTag;
+ * untagged ones and withdrawals without a platform only change the person's wallet.
  */
 export async function walletBalanceReport(
   db: Db,
@@ -153,7 +161,7 @@ async function walletPeople(
 ): Promise<WalletPerson[]> {
   const inPeriod = (column: string) =>
     Prisma.sql`${Prisma.raw(column)} >= ${range.start ?? new Date(0)} AND ${Prisma.raw(column)} < ${range.end ?? new Date('9999-01-01')}`;
-  // The ledger tag is the only attribution: new logs already inherit the transaction's platform when written.
+  // The ledger tag is the only attribution (and wins over the movement kind, except for withdrawals).
   const ledgerKey = ledgerKeyOf();
   const [credits, withdrawals] = await Promise.all([
     db.$queryRaw<
@@ -163,12 +171,15 @@ async function walletPeople(
         balance: Prisma.Decimal;
         locked: Prisma.Decimal;
         period: Prisma.Decimal;
+        product: Prisma.Decimal;
       }[]
     >(Prisma.sql`SELECT bl."userId", ${ledgerKey} AS key,
-        coalesce(sum(bl."balanceDelta"), 0) AS balance, coalesce(sum(bl."lockedDelta"), 0) AS locked,
-        coalesce(sum(bl."balanceDelta") FILTER (WHERE ${inPeriod('bl."createdAt"')}), 0) AS period
+        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS product,
+        coalesce(sum(bl."balanceDelta"), 0) AS balance,
+        coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS locked,
+        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period
       FROM "BalanceLog" bl
-      WHERE bl."userId" IN (${scope}) AND NOT ${ownMovementSql}
+      WHERE bl."userId" IN (${scope}) AND ${bucketedLogSql}
       GROUP BY 1, 2`),
     db.$queryRaw<
       {
@@ -301,7 +312,7 @@ async function walletPeople(
         receivedCents: cents(
           credits
             .filter((item) => item.userId === user.id)
-            .reduce((sum, row) => sum.plus(row.balance), new Prisma.Decimal(0)),
+            .reduce((sum, row) => sum.plus(row.product), new Prisma.Decimal(0)),
         ),
         withdrawnCents: cents(sumOwn((row) => row.all)),
         pendingWithdrawalsCents: cents(sumOwn((row) => row.pendingAll)),
@@ -371,10 +382,11 @@ function bucketsCte(range: Range) {
       WHERE (w.balance <> 0 OR w."lockedBalance" <> 0) AND u.role <> 'ADMIN'
     ), cr AS (
       SELECT bl."userId" AS uid, ${ledgerKey} AS key,
-        sum(bl."balanceDelta") AS balance, sum(bl."lockedDelta") AS locked,
-        coalesce(sum(bl."balanceDelta") FILTER (WHERE ${inPeriod('bl."createdAt"')}), 0) AS period
+        sum(bl."balanceDelta") AS balance,
+        coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS locked,
+        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period
       FROM "BalanceLog" bl
-      WHERE bl."userId" IN (SELECT id FROM users) AND NOT ${ownMovementSql}
+      WHERE bl."userId" IN (SELECT id FROM users) AND ${bucketedLogSql}
       GROUP BY 1, 2
     ), wd AS (
       SELECT "userId" AS uid, ${keySql(Prisma.sql`platform`)} AS key,
