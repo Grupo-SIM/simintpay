@@ -5,10 +5,8 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { WithdrawStatus, Prisma } from '@prisma/client';
-import {
-  applyWalletEntry,
-  assertWalletLedgerConsistency,
-} from '../../../modules/wallet-ledger/wallet-ledger';
+import { assertWalletLedgerConsistency } from '../../../modules/wallet-ledger/wallet-ledger';
+import { settleWithdrawal } from '../../../modules/wallet-ledger/withdrawal-distribution';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
 import { ModuleRealtimeNotifyService } from '../../../infrastructure/realtime/module-realtime-notify.service';
 import { isMasterAdminUser } from '../../../shared/utils/is-master-admin.util';
@@ -98,13 +96,10 @@ export class ApproveWithdrawalUseCase {
       // 2. Deduz os valores da wallet (Total e Bloqueado) - Pula se for Atlas
       if (withdraw.platform?.toLowerCase() !== 'atlas') {
         // The BalanceLog insert (trigger) debits the wallet; the returned wallet already reflects it.
-        const updatedWallet = await applyWalletEntry(tx, {
-          userId: withdraw.userId,
-          action: 'WITHDRAW_APPROVED',
-          balanceDelta: new Prisma.Decimal(withdraw.grossAmount).neg(),
-          lockedDelta: new Prisma.Decimal(withdraw.grossAmount).neg(),
+        const updatedWallet = await settleWithdrawal(tx, {
+          withdraw,
+          outcome: 'APPROVED',
           source: 'WITHDRAW',
-          platformTag: withdraw.platform,
           description: `Saque aprovado: R$ ${withdraw.grossAmount.toFixed(2)}`,
         });
         // Freeze the available balance returned by this debit, including concurrent wallet changes.

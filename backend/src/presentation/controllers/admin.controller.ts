@@ -125,6 +125,7 @@ import {
   lockWalletLedger,
   assertWalletLedgerConsistency,
 } from '../../modules/wallet-ledger/wallet-ledger';
+import { settleWithdrawal } from '../../modules/wallet-ledger/withdrawal-distribution';
 import { computeUserNetBalance } from '../../application/helpers/user-platform-net-balance.helper';
 import { PlatformTaxasService } from '../../application/services/platform-taxas.service';
 import {
@@ -7094,16 +7095,10 @@ export class AdminController {
           }
           // Only the log moves the wallet (insert trigger recomputes it from the ledger).
           await lockWalletLedger(tx, w.userId);
-          await tx.balanceLog.create({
-            data: {
-              userId: w.userId,
-              action: 'WITHDRAW_APPROVED',
-              source: 'ADMIN_BULK',
-              platformTag: w.platform,
-              balanceDelta: w.grossAmount.neg(),
-              lockedDelta: w.grossAmount.neg(),
-              metadata: { withdrawId: w.id },
-            },
+          await settleWithdrawal(tx, {
+            withdraw: w,
+            outcome: 'APPROVED',
+            source: 'ADMIN_BULK',
           });
         });
         updated++;

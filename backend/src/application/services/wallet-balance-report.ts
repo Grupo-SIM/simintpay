@@ -49,7 +49,7 @@ const keySql = (tag: Prisma.Sql) => Prisma.sql`(CASE
   WHEN upper(btrim(${tag})) = 'EBOOKSIM' THEN 'EBOOK'
   ELSE replace(upper(btrim(${tag})), '_', '-') END)`;
 
-/** Withdrawal reservations/debits and fees: they reach the buckets through `WithdrawRequest.platform` instead. */
+/** Withdrawal reservations/debits/releases. They reach the buckets through their own platformTag, like any ledger log. */
 const withdrawalMovementSql = Prisma.sql`(bl.action LIKE 'WITHDRAW\\_%' OR coalesce(bl.nature, '') = 'WITHDRAWAL')`;
 
 /**
@@ -62,11 +62,13 @@ const ownMovementSql = Prisma.sql`(${withdrawalMovementSql} OR bl.action LIKE 'A
   OR bl.source IN ('RECONCILIATION', 'MASTER_ADMIN_CONTROL', 'ADMIN_SYNC'))`;
 
 /**
- * Logs that enter a bucket: product credits, plus any other non-withdrawal movement that carries its own
- * platformTag (the tag takes precedence over the movement kind). Untagged own movements stay in no bucket.
+ * Logs that enter a bucket: product credits, plus any other movement (withdrawals included) that carries its own
+ * platformTag (the tag takes precedence over the movement kind). A withdrawal share taken from "Outros" is marked
+ * `metadata.allocation = 'unidentified'`. Untagged own movements (legacy withdrawals included) stay in no bucket.
  */
-const bucketedLogSql = Prisma.sql`(NOT ${withdrawalMovementSql}
-  AND (NOT ${ownMovementSql} OR nullif(btrim(bl."platformTag"), '') IS NOT NULL))`;
+const bucketedLogSql = Prisma.sql`(CASE WHEN ${withdrawalMovementSql}
+  THEN (nullif(btrim(bl."platformTag"), '') IS NOT NULL OR bl.metadata ->> 'allocation' = 'unidentified')
+  ELSE (NOT ${ownMovementSql} OR nullif(btrim(bl."platformTag"), '') IS NOT NULL) END)`;
 
 const ledgerKeyOf = () => keySql(Prisma.sql`bl."platformTag"`);
 
@@ -85,9 +87,9 @@ type Range = { start?: Date; end?: Date };
 /**
  * Wallet-first balances. A person's product credits (sales, commission, coproduction, affiliate) are split by the
  * platform that originated them (margin affiliate/coproduction included) and credits without
- * attribution stay in "unidentified". Each withdrawal is deducted from the platform it was requested on, so a
+ * attribution stay in "unidentified". Each withdrawal is distributed over platforms as WITHDRAW_* logs, so a
  * bucket is that platform's share of the wallet. Adjustments and manual entries count in the bucket of their own platformTag;
- * untagged ones and withdrawals without a platform only change the person's wallet.
+ * untagged ones (and legacy withdrawals without a distribution) only change the person's wallet.
  */
 export async function walletBalanceReport(
   db: Db,
@@ -172,33 +174,32 @@ async function walletPeople(
         locked: Prisma.Decimal;
         period: Prisma.Decimal;
         product: Prisma.Decimal;
+        withdrawn: Prisma.Decimal;
+        pendingAll: Prisma.Decimal;
       }[]
     >(Prisma.sql`SELECT bl."userId", ${ledgerKey} AS key,
         coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS product,
         coalesce(sum(bl."balanceDelta"), 0) AS balance,
-        coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS locked,
-        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period
+        coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql} OR ${withdrawalMovementSql}), 0) AS locked,
+        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period,
+        coalesce(-sum(bl."balanceDelta") FILTER (WHERE bl.action = 'WITHDRAW_APPROVED' AND ${inPeriod('bl."createdAt"')}), 0) AS withdrawn,
+        coalesce(sum(bl."lockedDelta") FILTER (WHERE ${withdrawalMovementSql}), 0) AS "pendingAll"
       FROM "BalanceLog" bl
       WHERE bl."userId" IN (${scope}) AND ${bucketedLogSql}
       GROUP BY 1, 2`),
     db.$queryRaw<
       {
         userId: string;
-        key: string | null;
-        debited: Prisma.Decimal;
-        pending: Prisma.Decimal;
         pendingAll: Prisma.Decimal;
         all: Prisma.Decimal;
         period: Prisma.Decimal;
       }[]
-    >(Prisma.sql`SELECT "userId", ${keySql(Prisma.sql`platform`)} AS key,
-        coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED') AND lower(coalesce(platform, '')) <> 'atlas'), 0) AS debited,
-        coalesce(sum("grossAmount") FILTER (WHERE status = 'PENDING' AND lower(coalesce(platform, '')) <> 'atlas'), 0) AS pending,
+    >(Prisma.sql`SELECT "userId",
         coalesce(sum("grossAmount") FILTER (WHERE status = 'PENDING'), 0) AS "pendingAll",
         coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED')), 0) AS "all",
         coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED') AND ${inPeriod('"createdAt"')}), 0) AS period
       FROM "WithdrawRequest" WHERE "userId" IN (${scope})
-      GROUP BY 1, 2`),
+      GROUP BY 1`),
   ]);
   const tags = [
     ...new Set(
@@ -242,19 +243,10 @@ async function walletPeople(
       value.balance = value.balance.plus(row.balance);
       value.locked = value.locked.plus(row.locked);
       value.received = value.received.plus(row.period);
-    }
-    const own = withdrawals.filter((item) => item.userId === user.id);
-    // A withdrawal leaves the wallet through the platform it was requested on: approved ones are debited from
-    // its balance, pending ones are reserved (locked), so the bucket is that platform's share of the wallet.
-    for (const row of own) {
-      // A withdrawal without a platform belongs to no bucket: it only reduces the person's wallet totals.
-      if (!row.key) continue;
-      const value = bucketOf(row.key);
-      value.balance = value.balance.minus(row.debited);
-      value.locked = value.locked.plus(row.pending);
-      value.withdrawn = value.withdrawn.plus(row.period);
+      value.withdrawn = value.withdrawn.plus(row.withdrawn);
       value.pendingAll = value.pendingAll.plus(row.pendingAll);
     }
+    const own = withdrawals.filter((item) => item.userId === user.id);
     const sumOwn = (pick: (row: (typeof own)[number]) => Prisma.Decimal) =>
       own.reduce((sum, row) => sum.plus(pick(row)), new Prisma.Decimal(0));
     const list: WalletBucket[] = [...buckets.entries()]
@@ -369,8 +361,8 @@ type BucketRow = {
 /**
  * Per (user, platform) buckets computed entirely in SQL, with the same attribution rules as
  * `walletPeople`: product credits by the log's own tag, SimIntPay
- * margin and policy contexts in the SimIntPay pseudo-platform, unattributed credits in "Outros". Withdrawals and
- * withdrawals deducted from the platform they were requested on; other movements of the person are in no bucket.
+ * margin and policy contexts in the SimIntPay pseudo-platform, unattributed credits in "Outros". Withdrawals are
+ * ledger movements distributed per platform (WITHDRAW_* logs); other untagged movements are in no bucket.
  */
 function bucketsCte(range: Range) {
   const inPeriod = (column: string) =>
@@ -383,29 +375,21 @@ function bucketsCte(range: Range) {
     ), cr AS (
       SELECT bl."userId" AS uid, ${ledgerKey} AS key,
         sum(bl."balanceDelta") AS balance,
-        coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS locked,
-        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period
+        coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql} OR ${withdrawalMovementSql}), 0) AS locked,
+        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period,
+        coalesce(-sum(bl."balanceDelta") FILTER (WHERE bl.action = 'WITHDRAW_APPROVED' AND ${inPeriod('bl."createdAt"')}), 0) AS withdrawn,
+        coalesce(sum(bl."lockedDelta") FILTER (WHERE ${withdrawalMovementSql}), 0) AS pending_all
       FROM "BalanceLog" bl
       WHERE bl."userId" IN (SELECT id FROM users) AND ${bucketedLogSql}
       GROUP BY 1, 2
-    ), wd AS (
-      SELECT "userId" AS uid, ${keySql(Prisma.sql`platform`)} AS key,
-        coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED') AND lower(coalesce(platform, '')) <> 'atlas'), 0) AS debited,
-        coalesce(sum("grossAmount") FILTER (WHERE status = 'PENDING' AND lower(coalesce(platform, '')) <> 'atlas'), 0) AS pending,
-        coalesce(sum("grossAmount") FILTER (WHERE status = 'PENDING'), 0) AS pending_all,
-        coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED') AND ${inPeriod('"createdAt"')}), 0) AS withdrawn
-      FROM "WithdrawRequest" WHERE "userId" IN (SELECT id FROM users)
-      GROUP BY 1, 2
     ), buckets AS (
-      -- Product credits minus the withdrawals requested on the platform: its share of the wallet. Credits
-      -- without a platform stay in "Outros" (the sentinel key); withdrawals without one are in no bucket.
+      -- Ledger movements of the platform (credits and its share of every withdrawal): its share of the wallet.
+      -- Logs without a platform stay in "Outros" (the sentinel key) only when attributed to it explicitly.
       SELECT uid, coalesce(key, ${NONE}) AS key,
         sum(balance) AS balance, sum(locked) AS locked, sum(received) AS received,
         sum(withdrawn) AS withdrawn, sum(pending_all) AS pending_all
       FROM (
-        SELECT uid, key, balance, locked, period AS received, 0::numeric AS withdrawn, 0::numeric AS pending_all FROM cr
-        UNION ALL
-        SELECT uid, key, -debited, pending, 0::numeric, withdrawn, pending_all FROM wd WHERE key IS NOT NULL
+        SELECT uid, key, balance, locked, period AS received, withdrawn, pending_all FROM cr
       ) m
       GROUP BY 1, 2
       HAVING sum(balance) <> 0 OR sum(locked) <> 0 OR sum(received) <> 0 OR sum(withdrawn) <> 0 OR sum(pending_all) <> 0
@@ -512,3 +496,26 @@ export async function walletBalanceUsersOfPlatform(
     pageSize: pagination.pageSize,
   };
 }
+
+/** Per-platform buckets of one person (same attribution as the balance report); empty without a wallet. */
+export async function walletUserBuckets(db: Db, userId: string) {
+  const wallet = await db.wallet.findUnique({ where: { userId } });
+  if (!wallet) return [];
+  const [person] = await walletPeople(
+    db,
+    [
+      {
+        id: userId,
+        name: '',
+        email: '',
+        balance: wallet.balance,
+        locked: wallet.lockedBalance,
+      },
+    ],
+    Prisma.sql`${userId}`,
+    {},
+  );
+  return person.platforms;
+}
+
+export { NONE as WALLET_UNIDENTIFIED_KEY };

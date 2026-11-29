@@ -5,10 +5,8 @@ import type {
   WithdrawWithUser,
 } from '../../../core/repositories/withdraw.repository.interface';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  applyWalletEntry,
-  assertWalletLedgerConsistency,
-} from '../../../modules/wallet-ledger/wallet-ledger';
+import { assertWalletLedgerConsistency } from '../../../modules/wallet-ledger/wallet-ledger';
+import { reserveWithdrawal } from '../../../modules/wallet-ledger/withdrawal-distribution';
 
 /** Thrown when the wallet no longer covers the requested gross amount once the ledger lock is held. */
 export class InsufficientWithdrawBalanceError extends Error {
@@ -93,14 +91,13 @@ export class PrismaWithdrawRepository implements IWithdrawRepository {
         },
       });
 
-      await applyWalletEntry(tx, {
+      // Without an explicit platform the reservation is distributed over the platforms holding balance.
+      await reserveWithdrawal(tx, {
         userId: input.userId,
-        action: 'WITHDRAW_REQUESTED',
-        balanceDelta: 0,
-        lockedDelta: new Prisma.Decimal(input.amountToLock),
-        source: 'WITHDRAW',
-        platformTag: platform,
-        metadata: { withdrawId: created.id, pixKey: input.pixKey },
+        withdrawId: created.id,
+        gross: input.amountToLock,
+        platform,
+        metadata: { pixKey: input.pixKey },
       });
       return created;
     });

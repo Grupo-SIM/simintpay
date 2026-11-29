@@ -12,10 +12,8 @@ import { PlatformOwnerMirror } from '../../platform-core/platform-owner-mirror';
 import { PlatformAttributedBalance } from '../../platform-core/platform-attributed-balance';
 import { PlatformDashboardReports } from '../../platform-core/platform-dashboard-reports';
 import { platformDashboardRules } from '../../platform-core/platform-dashboard.adapter';
-import {
-  applyWalletEntry,
-  assertWalletLedgerConsistency,
-} from '../../wallet-ledger/wallet-ledger';
+import { assertWalletLedgerConsistency } from '../../wallet-ledger/wallet-ledger';
+import { reserveWithdrawal } from '../../wallet-ledger/withdrawal-distribution';
 import { parseYmdSp } from '../../platform-core/platform-administration.helpers';
 import { estimateDomFeeReais } from '../../../application/helpers/dom-fee-estimate.helper';
 import {
@@ -1131,16 +1129,6 @@ export class PlatformFinanceService {
         )
           throw new BadRequestException('Saldo insuficiente na plataforma');
         remainingBalanceAfterWithdrawal = available.minus(input.grossAmount);
-        // Every reservation is logged, whichever route created the withdrawal (plan 0007).
-        await applyWalletEntry(tx, {
-          userId: input.userId,
-          action: 'WITHDRAW_REQUESTED',
-          balanceDelta: 0,
-          lockedDelta: new Prisma.Decimal(input.grossAmount),
-          source: 'WITHDRAW',
-          platformTag: input.platform,
-          description: `Saque ${input.platform} solicitado: R$ ${new Prisma.Decimal(input.grossAmount).toFixed(2)}`,
-        });
       }
       const created = await tx.withdrawRequest.create({
         data: {
@@ -1156,6 +1144,16 @@ export class PlatformFinanceService {
           remainingBalanceAfterWithdrawal,
         },
       });
+      if (input.reserveWallet) {
+        // Every reservation is logged, whichever route created the withdrawal (plan 0007); the log carries the id.
+        await reserveWithdrawal(tx, {
+          userId: input.userId,
+          withdrawId: created.id,
+          gross: input.grossAmount,
+          platform: input.platform,
+          description: `Saque ${input.platform} solicitado: R$ ${new Prisma.Decimal(input.grossAmount).toFixed(2)}`,
+        });
+      }
       if (input.merchantId)
         await tx.integrationWebhookDelivery.create({
           data: merchantWithdrawalDelivery(input.merchantId, created),
