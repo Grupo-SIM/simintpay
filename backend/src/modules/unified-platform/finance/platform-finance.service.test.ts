@@ -130,7 +130,7 @@ describe('Shared platform finance', () => {
     expect(prisma.withdrawRequest.create.mock.calls[0][0].data).toMatchObject({
       remainingBalanceAfterWithdrawal: decimal(380),
       acquirer: 'FRENDZ',
-      platform: 'shop',
+      platform: 'SHOP',
       integrationRequestId: 'platform:platform:order-1',
     });
   });
@@ -228,7 +228,7 @@ describe('Shared platform finance', () => {
     const { prisma, service } = fixture();
     await service.createWithdrawal({
       userId: 'owner',
-      platform: 'shop',
+      platform: 'SHOP',
       amount: 90,
       grossAmount: 100,
       fee: 10,
