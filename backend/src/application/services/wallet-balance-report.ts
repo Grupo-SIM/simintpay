@@ -60,7 +60,7 @@ const ownMovementSql = Prisma.sql`(bl.action LIKE 'WITHDRAW\\_%' OR bl.action LI
   OR bl.source IN ('RECONCILIATION', 'MASTER_ADMIN_CONTROL', 'ADMIN_SYNC'))`;
 
 const ledgerKeyOf = () => Prisma.sql`(CASE WHEN ${ownMovementSql} THEN NULL
-  ELSE ${keySql(Prisma.sql`coalesce(nullif(btrim(bl."platformTag"), ''), tx."platformTag")`)} END)`;
+  ELSE ${keySql(Prisma.sql`bl."platformTag"`)} END)`;
 
 const cents = (value: Prisma.Decimal | number | null | undefined) => {
   const result = new Prisma.Decimal(value ?? 0)
@@ -153,7 +153,7 @@ async function walletPeople(
 ): Promise<WalletPerson[]> {
   const inPeriod = (column: string) =>
     Prisma.sql`${Prisma.raw(column)} >= ${range.start ?? new Date(0)} AND ${Prisma.raw(column)} < ${range.end ?? new Date('9999-01-01')}`;
-  // Explicit ledger tag first; legacy rows without one inherit the platform of the transaction they settle.
+  // The ledger tag is the only attribution: new logs already inherit the transaction's platform when written.
   const ledgerKey = ledgerKeyOf();
   const [credits, withdrawals] = await Promise.all([
     db.$queryRaw<
@@ -167,7 +167,7 @@ async function walletPeople(
     >(Prisma.sql`SELECT bl."userId", ${ledgerKey} AS key,
         coalesce(sum(bl."balanceDelta"), 0) AS balance, coalesce(sum(bl."lockedDelta"), 0) AS locked,
         coalesce(sum(bl."balanceDelta") FILTER (WHERE ${inPeriod('bl."createdAt"')}), 0) AS period
-      FROM "BalanceLog" bl LEFT JOIN "Transaction" tx ON tx.id = bl."transactionId"
+      FROM "BalanceLog" bl
       WHERE bl."userId" IN (${scope}) AND NOT ${ownMovementSql}
       GROUP BY 1, 2`),
     db.$queryRaw<
@@ -357,7 +357,7 @@ type BucketRow = {
 
 /**
  * Per (user, platform) buckets computed entirely in SQL, with the same attribution rules as
- * `walletPeople`: product credits by explicit tag (legacy rows inherit their transaction's platform), SimIntPay
+ * `walletPeople`: product credits by the log's own tag, SimIntPay
  * margin and policy contexts in the SimIntPay pseudo-platform, unattributed credits in "Outros". Withdrawals and
  * withdrawals deducted from the platform they were requested on; other movements of the person are in no bucket.
  */
@@ -373,7 +373,7 @@ function bucketsCte(range: Range) {
       SELECT bl."userId" AS uid, ${ledgerKey} AS key,
         sum(bl."balanceDelta") AS balance, sum(bl."lockedDelta") AS locked,
         coalesce(sum(bl."balanceDelta") FILTER (WHERE ${inPeriod('bl."createdAt"')}), 0) AS period
-      FROM "BalanceLog" bl LEFT JOIN "Transaction" tx ON tx.id = bl."transactionId"
+      FROM "BalanceLog" bl
       WHERE bl."userId" IN (SELECT id FROM users) AND NOT ${ownMovementSql}
       GROUP BY 1, 2
     ), wd AS (
