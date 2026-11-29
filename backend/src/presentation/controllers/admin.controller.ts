@@ -7099,6 +7099,7 @@ export class AdminController {
               userId: w.userId,
               action: 'WITHDRAW_APPROVED',
               source: 'ADMIN_BULK',
+              platformTag: w.platform,
               balanceDelta: w.grossAmount.neg(),
               lockedDelta: w.grossAmount.neg(),
               metadata: { withdrawId: w.id },

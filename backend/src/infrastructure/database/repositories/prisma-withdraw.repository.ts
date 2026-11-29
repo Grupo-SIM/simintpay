@@ -61,6 +61,8 @@ export class PrismaWithdrawRepository implements IWithdrawRepository {
     platform?: string | null;
     amountToLock: number;
   }): Promise<WithdrawRequest> {
+    // Canonical platform tag (as in Platform.tag), whatever casing the caller used.
+    const platform = input.platform?.trim().toUpperCase() || null;
     return this.prisma.$transaction(async (tx) => {
       // Serialize with every other ledger writer of this user before reading the balance.
       await assertWalletLedgerConsistency(tx, input.userId);
@@ -87,7 +89,7 @@ export class PrismaWithdrawRepository implements IWithdrawRepository {
           status: WithdrawStatus.PENDING,
           pixKey: input.pixKey,
           domWithdrawId: input.domWithdrawId ?? null,
-          platform: input.platform ?? null,
+          platform,
         },
       });
 
@@ -97,6 +99,7 @@ export class PrismaWithdrawRepository implements IWithdrawRepository {
         balanceDelta: 0,
         lockedDelta: new Prisma.Decimal(input.amountToLock),
         source: 'WITHDRAW',
+        platformTag: platform,
         metadata: { withdrawId: created.id, pixKey: input.pixKey },
       });
       return created;

@@ -104,6 +104,7 @@ export class ApproveWithdrawalUseCase {
           balanceDelta: new Prisma.Decimal(withdraw.grossAmount).neg(),
           lockedDelta: new Prisma.Decimal(withdraw.grossAmount).neg(),
           source: 'WITHDRAW',
+          platformTag: withdraw.platform,
           description: `Saque aprovado: R$ ${withdraw.grossAmount.toFixed(2)}`,
         });
         // Freeze the available balance returned by this debit, including concurrent wallet changes.

@@ -72,6 +72,7 @@ export class RejectWithdrawalUseCase {
           balanceDelta: 0,
           lockedDelta: new Prisma.Decimal(withdraw.grossAmount).neg(),
           source: 'WITHDRAW',
+          platformTag: withdraw.platform,
           description: `Saque rejeitado: R$ ${withdraw.grossAmount.toFixed(2)}. Motivo: ${reason}`,
         });
       }

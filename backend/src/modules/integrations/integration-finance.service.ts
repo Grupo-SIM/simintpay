@@ -127,7 +127,7 @@ export class IntegrationFinanceService {
               OR: [
                 { platform: integrationKey },
                 {
-                  platform: platform.tag.toLowerCase(),
+                  platform: platform.tag.toUpperCase(),
                   integrationWebhookDeliveries: {
                     some: { merchantId: merchant.id },
                   },
@@ -148,7 +148,7 @@ export class IntegrationFinanceService {
               OR: [
                 { platform: integrationKey },
                 {
-                  platform: platform.tag.toLowerCase(),
+                  platform: platform.tag.toUpperCase(),
                   integrationWebhookDeliveries: {
                     some: { merchantId: merchant.id },
                   },
@@ -232,7 +232,7 @@ export class IntegrationFinanceService {
       this.prisma,
     ).createWithdrawal({
       userId: merchant.userId,
-      platform: platform.tag.toLowerCase(),
+      platform: platform.tag.toUpperCase(),
       amount: new Prisma.Decimal(quote.netAmountCents).div(100),
       fee: new Prisma.Decimal(quote.feeCents).div(100),
       grossAmount: new Prisma.Decimal(quote.grossAmountCents).div(100),
@@ -271,7 +271,7 @@ export class IntegrationFinanceService {
       OR: [
         { platform: integrationKey },
         {
-          platform: platform.tag.toLowerCase(),
+          platform: platform.tag.toUpperCase(),
           integrationWebhookDeliveries: { some: { merchantId: merchant.id } },
         },
       ],
@@ -313,7 +313,7 @@ export class IntegrationFinanceService {
         OR: [
           { platform: integrationKey },
           {
-            platform: platform.tag.toLowerCase(),
+            platform: platform.tag.toUpperCase(),
             integrationWebhookDeliveries: { some: { merchantId: merchant.id } },
           },
         ],
@@ -376,7 +376,7 @@ export class IntegrationFinanceService {
         where: {
           userId: merchant.userId,
           platform: {
-            in: [merchant.integrationKey, platform.tag.toLowerCase()],
+            in: [merchant.integrationKey, platform.tag.toUpperCase()],
           },
         },
         orderBy: { updatedAt: 'desc' },

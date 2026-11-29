@@ -168,7 +168,7 @@ export class PlatformMaintenanceService {
             fee: 0,
             status: 'COMPLETED',
             pixKey,
-            platform: `${tag.toLowerCase()}-baseline`,
+            platform: `${tag.toUpperCase()}-BASELINE`,
           },
         });
         await tx.balanceLog.create({

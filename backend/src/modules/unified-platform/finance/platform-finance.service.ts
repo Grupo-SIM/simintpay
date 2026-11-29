@@ -597,7 +597,7 @@ export class PlatformFinanceService {
       this.prisma.withdrawRequest.aggregate({
         where: {
           userId: context.ownerUserId,
-          platform: context.tag.toLowerCase(),
+          platform: context.tag.toUpperCase(),
           status: 'PENDING',
         },
         _sum: { grossAmount: true },
@@ -705,7 +705,7 @@ export class PlatformFinanceService {
       where: {
         id,
         userId: context.ownerUserId,
-        platform: context.tag.toLowerCase(),
+        platform: context.tag.toUpperCase(),
       },
       include: { user: { select: { name: true, email: true } } },
     });
@@ -740,7 +740,7 @@ export class PlatformFinanceService {
       where: {
         id,
         userId: context.ownerUserId,
-        platform: context.tag.toLowerCase(),
+        platform: context.tag.toUpperCase(),
       },
       select: { receiptImage: true, comprovanteVisivel: true },
     });
@@ -823,7 +823,7 @@ export class PlatformFinanceService {
     const { page, limit } = this.pagination(options);
     const where = {
       userId: context.ownerUserId,
-      platform: context.tag.toLowerCase(),
+      platform: context.tag.toUpperCase(),
     };
     const { total, rows } = await this.withdrawalPage(where, page, limit);
     return {
@@ -940,7 +940,7 @@ export class PlatformFinanceService {
       try {
         row = await this.createWithdrawal({
           userId: financialUserId,
-          platform: context.tag.toLowerCase(),
+          platform: context.tag.toUpperCase(),
           amount,
           grossAmount: gross,
           fee,
@@ -1138,6 +1138,7 @@ export class PlatformFinanceService {
           balanceDelta: 0,
           lockedDelta: new Prisma.Decimal(input.grossAmount),
           source: 'WITHDRAW',
+          platformTag: input.platform,
           description: `Saque ${input.platform} solicitado: R$ ${new Prisma.Decimal(input.grossAmount).toFixed(2)}`,
         });
       }
