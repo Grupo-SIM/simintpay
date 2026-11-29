@@ -64,11 +64,12 @@ const ownMovementSql = Prisma.sql`(${withdrawalMovementSql} OR bl.action LIKE 'A
 /**
  * Logs that enter a bucket: product credits, plus any other movement (withdrawals included) that carries its own
  * platformTag (the tag takes precedence over the movement kind). A withdrawal share taken from "Outros" is marked
- * `metadata.allocation = 'unidentified'`. Untagged own movements (legacy withdrawals included) stay in no bucket.
+ * `metadata.allocation = 'unidentified'`. Untagged RECONCILIATION adjustments (ledger gap corrections) belong to "Outros"
+ * so the buckets keep adding up to the wallet. Other untagged own movements (legacy withdrawals included) stay in no bucket.
  */
 const bucketedLogSql = Prisma.sql`(CASE WHEN ${withdrawalMovementSql}
   THEN (nullif(btrim(bl."platformTag"), '') IS NOT NULL OR bl.metadata ->> 'allocation' = 'unidentified')
-  ELSE (NOT ${ownMovementSql} OR nullif(btrim(bl."platformTag"), '') IS NOT NULL) END)`;
+  ELSE (NOT ${ownMovementSql} OR nullif(btrim(bl."platformTag"), '') IS NOT NULL OR bl.source = 'RECONCILIATION') END)`;
 
 const ledgerKeyOf = () => keySql(Prisma.sql`bl."platformTag"`);
 
