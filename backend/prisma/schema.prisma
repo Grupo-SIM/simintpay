@@ -7,6 +7,19 @@ datasource db {
 }
 
 model User {
+  acquirerWithdrawals AcquirerWithdrawal[] @relation("AcquirerWithdrawalActor")
+  acquirerFeeSchedules AcquirerFeeSchedule[] @relation("AcquirerFeeScheduleActor")
+  acquirerWithdrawalFees AcquirerWithdrawalFee[] @relation("AcquirerWithdrawalFeeActor")
+  financialPolicyRevisions FinancialPolicyRevision[] @relation("FinancialPolicyActor")
+  settings UserSettings?
+  approvedLead Lead?
+  targetedAccessLogs AdminAccessLog[] @relation("AdminAccessLogTarget")
+  adminAccessLogs AdminAccessLog[] @relation("AdminAccessLogAdmin")
+  createdCobrancas Cobranca[] @relation("CobrancaCreator")
+  createdOffers Offer[] @relation("OfferCreator")
+  ownedStoredCards StoredCard[] @relation("StoredCardOwner")
+  ownedOfferAccesses OfferAccess[] @relation("OfferAccessOwner")
+  ownedCharges Charge[] @relation("ChargeOwner")
   productOwnershipFrom ProductOwnershipChange[] @relation("ProductOwnershipFrom")
   productOwnershipTo ProductOwnershipChange[] @relation("ProductOwnershipTo")
   coproductionAgreementEdits CoproductionAgreement[] @relation("CoproductionAgreementActor")
@@ -112,6 +125,7 @@ model Cobranca {
   mode            CobrancaMode   @default(DEBIT)
   status          CobrancaStatus @default(APPLIED)
   createdByUserId String
+  createdBy User @relation("CobrancaCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   saldoAntes      Decimal?       @db.Decimal(12, 2)
   saldoDepois     Decimal?       @db.Decimal(12, 2)
   ficouNegativo   Boolean        @default(false)
@@ -144,7 +158,9 @@ enum CobrancaStatus {
 model AdminAccessLog {
   id           String   @id @default(uuid())
   adminId      String
+  admin User @relation("AdminAccessLogAdmin", fields: [adminId], references: [id], onDelete: Restrict)
   targetUserId String
+  target User @relation("AdminAccessLogTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
   ipAddress    String?
   userAgent    String?
   createdAt    DateTime @default(now())
@@ -155,6 +171,7 @@ model AdminAccessLog {
 }
 
 model BalanceLog {
+  acquirerWithdrawal AcquirerWithdrawal?
   id            String   @id @default(uuid())
   userId        String
   action        String
@@ -163,6 +180,7 @@ model BalanceLog {
   /// Internal WalletEntryNature contract; null means unclassified.
   nature        String?
   transactionId String?
+  transaction Transaction? @relation("BalanceLogTransaction", fields: [transactionId], references: [id], onDelete: Restrict)
   /// Administrative nominal accounting, never included in wallet sums.
   bookkeepingAmount Decimal? @db.Decimal(12, 2)
   balanceDelta  Decimal  @db.Decimal(12, 2)
@@ -180,6 +198,11 @@ model BalanceLog {
 }
 
 model Transaction {
+  offerAccessesLast OfferAccess[] @relation("OfferAccessLastTransaction")
+  voucherUsages VoucherUsage[]
+  affiliateCommission AffiliateCommission?
+  cashbackGrant CashbackGrant?
+  balanceLogs BalanceLog[] @relation("BalanceLogTransaction")
   coproductionAllocations CoproductionAllocation[]
   affiliateAllocations AffiliateAllocation[]
   marginAffiliateAllocations MarginAffiliateAllocation[]
@@ -537,6 +560,7 @@ model WebhookEvent {
 model UserSettings {
   id                 String   @id @default(uuid())
   userId             String   @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   emailNotifications Boolean  @default(true)
   webhookUrl         String?
   createdAt          DateTime @default(now())
@@ -560,6 +584,7 @@ model Lead {
   status          LeadStatus @default(PENDING)
   rejectionReason String?
   approvedUserId  String?    @unique
+  approvedUser User? @relation(fields: [approvedUserId], references: [id], onDelete: SetNull)
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -747,6 +772,7 @@ model VoucherUsage {
   id               String   @id @default(uuid())
   voucherId        String
   transactionId    String?
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Restrict)
   subscriptionId   String?
   customerEmail    String
   customerDocument String
@@ -772,6 +798,7 @@ model AffiliateCommission {
   affiliateUserId  String
   referredUserId   String
   transactionId    String                    @unique
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
   percentApplied   Decimal                   @db.Decimal(5, 2)
   grossPlatformFee Decimal                   @db.Decimal(12, 2)
   commissionAmount Decimal                   @db.Decimal(12, 2)
@@ -921,6 +948,7 @@ model FinancialPolicyRevision {
   version Int
   document Json
   actorId String
+  actor User @relation("FinancialPolicyActor", fields: [actorId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   @@unique([tag, version])
 }
@@ -946,6 +974,7 @@ model AcquirerWithdrawalFee {
   feeCents Int
   source String
   actorId String?
+  actor User? @relation("AcquirerWithdrawalFeeActor", fields: [actorId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
   @@index([acquirerCode, createdAt], map: "acquirer_withdrawal_fee_created_idx")
 }
@@ -961,7 +990,9 @@ model AcquirerWithdrawal {
   amountCents Int?
   date DateTime @db.Date
   balanceLogId String? @unique
+  balanceLog BalanceLog? @relation(fields: [balanceLogId], references: [id], onDelete: SetNull)
   actorId String?
+  actor User? @relation("AcquirerWithdrawalActor", fields: [actorId], references: [id], onDelete: SetNull)
   /// MANUAL (admin) or SYNC (imported from the acquirer).
   source String @default("MANUAL")
   /// Acquirer-side transfer id; makes the sync idempotent.
@@ -976,6 +1007,7 @@ model AcquirerWithdrawal {
 model CashbackGrant {
   id String @id @default(uuid())
   transactionId String @unique
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
   valueCents Int
   status String @default("PENDING")
   attempts Int @default(0)
@@ -1000,6 +1032,7 @@ model AcquirerFeeSchedule {
   base String @default("BUYER_TOTAL")
   source String
   actorId String?
+  actor User? @relation("AcquirerFeeScheduleActor", fields: [actorId], references: [id], onDelete: SetNull)
   changeDirection String @default("INITIAL")
   createdAt DateTime @default(now())
   @@index([acquirerCode, method, channel, installments, createdAt], map: "acquirer_fee_lane_created_idx")
@@ -1160,6 +1193,7 @@ model Offer {
   /// Financial owner (seller); never the admin who created it.
   ownerUserId     String
   createdByUserId String
+  createdBy User @relation("OfferCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   owner           User                @relation("OfferOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   platformTag     String?
   code            String              @unique
@@ -1198,10 +1232,12 @@ model Offer {
 /// One amount owed by a payer: a standalone sale or a single cycle of a contract.
 /// Distinct from the reporting projection `Cobranca`.
 model Charge {
+  offerAccessesLast OfferAccess[] @relation("OfferAccessLastCharge")
   id               String           @id @default(uuid())
   offerId          String?
   contractId       String?
   ownerUserId      String
+  owner User @relation("ChargeOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   amountCents      Int
   currency         String           @default("BRL") @db.VarChar(3)
   status           ChargeStatus     @default(PENDING)
@@ -1235,9 +1271,11 @@ model Charge {
 /// Days of access credited to a buyer by paid charges of a recurring offer, one renewal interval per charge
 /// (port of the legacy PIX credit plan access). `expiresAt` is the source of truth.
 model OfferAccess {
+  events OfferAccessEvent[]
   id                String    @id @default(uuid())
   offerId           String
   ownerUserId       String
+  owner User @relation("OfferAccessOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   /// Customer row of the seller (plain id, no FK: the legacy Customer table is being retired).
   customerId        String?
   customerEmail     String
@@ -1250,7 +1288,9 @@ model OfferAccess {
   /// Cumulative days ever credited.
   totalDaysCredited Int       @default(0)
   lastChargeId      String?
+  lastCharge Charge? @relation("OfferAccessLastCharge", fields: [lastChargeId], references: [id], onDelete: SetNull)
   lastTransactionId String?
+  lastTransaction Transaction? @relation("OfferAccessLastTransaction", fields: [lastTransactionId], references: [id], onDelete: SetNull)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   offer             Offer     @relation(fields: [offerId], references: [id], onDelete: Restrict)
@@ -1268,6 +1308,7 @@ model OfferAccess {
 model OfferAccessEvent {
   id          String   @id @default(uuid())
   accessId    String
+  access OfferAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
   eventKey    String   @unique @db.VarChar(191)
   type        String   @db.VarChar(40)
   payload     Json
@@ -1304,6 +1345,7 @@ enum StoredCardStatus {
 model StoredCard {
   id            String           @id @default(uuid())
   ownerUserId   String
+  owner User @relation("StoredCardOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   contractId    String?
   customerEmail String
   brand         String?          @db.VarChar(30)
