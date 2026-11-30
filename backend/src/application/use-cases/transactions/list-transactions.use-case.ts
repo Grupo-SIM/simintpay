@@ -310,7 +310,12 @@ export class ListTransactionsUseCase {
             createdAt: transaction.createdAt.toISOString(),
             updatedAt: transaction.updatedAt.toISOString(),
           };
-          return mask ? redactForAffiliate(item) : item;
+          if (!mask) return item;
+          const redacted = redactForAffiliate(item);
+          // Margin participants are paid on the SimIntPay margin, so their net is what they received.
+          if (own.basis === 'MARGIN' || own.basis === 'BOTH')
+            redacted.netAmount = ((own.myAmountCents ?? 0) / 100).toFixed(2);
+          return redacted;
         }),
         total,
       },
