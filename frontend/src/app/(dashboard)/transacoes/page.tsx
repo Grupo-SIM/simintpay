@@ -119,8 +119,14 @@ function PaymentMethodCell({ row }: { row: Transacao }) {
   const pm = String(row.paymentMethod ?? '').toUpperCase();
   const isPix = pm === 'PIX';
   const isBoleto = pm === 'BOLETO';
+  const label = isPix ? 'Pix' : isBoleto ? 'Boleto' : 'Cartão';
   return (
-    <div className="flex items-center justify-center gap-2">
+    <div
+      className="flex items-center justify-center"
+      title={label}
+      role="img"
+      aria-label={label}
+    >
       {isPix ? (
         <QrCode className="h-4 w-4 text-emerald-700" />
       ) : isBoleto ? (
@@ -128,9 +134,6 @@ function PaymentMethodCell({ row }: { row: Transacao }) {
       ) : (
         <CreditCard className="h-4 w-4 text-zinc-700" />
       )}
-      <span className="text-sm text-zinc-600 dark:text-zinc-400">
-        {isPix ? 'Pix' : isBoleto ? 'Boleto' : 'Cartão'}
-      </span>
     </div>
   );
 }
@@ -632,19 +635,6 @@ function TransacoesContent() {
 
   const columns = useMemo(
     () => [
-      ...(isAdmin
-        ? [
-            {
-              key: 'acquirer',
-              header: 'Adquirente',
-              render: (row: Transacao) => (
-                <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  {row.acquirer ?? '-'}
-                </span>
-              ),
-            },
-          ]
-        : []),
       {
         key: 'id',
         header: 'Código da transação',
@@ -654,6 +644,24 @@ function TransacoesContent() {
           <span className="font-medium text-zinc-900 dark:text-zinc-100">
             {row.id}
           </span>
+        ),
+      },
+      {
+        key: 'customerName',
+        header: 'Comprador',
+        className: 'text-left min-w-[160px]',
+        headerClassName: 'text-left min-w-[160px]',
+        render: (row: Transacao) => (
+          <div className="flex flex-col">
+            <span className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              {row.customerName ?? '-'}
+            </span>
+            {row.customerEmail && (
+              <span className="truncate text-xs text-zinc-500">
+                {row.customerEmail}
+              </span>
+            )}
+          </div>
         ),
       },
       {
