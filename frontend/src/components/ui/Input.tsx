@@ -156,6 +156,7 @@ export function Input({
     'min-w-0 flex-1 appearance-none border-0 bg-transparent px-3 outline-none focus:ring-0',
     inputTextClasses(theme, variant),
     theme === 'dark' ? 'acm-input-dark' : undefined,
+    'disabled:cursor-not-allowed disabled:opacity-60',
   );
 
   const control = hasAffix ? (
@@ -205,6 +206,7 @@ export function Input({
       className={cn(
         'h-11 rounded-md border px-3 outline-none focus:ring-4',
         inputBase,
+        'disabled:cursor-not-allowed disabled:border-dashed disabled:bg-zinc-100 disabled:text-zinc-400 disabled:opacity-60 disabled:hover:bg-zinc-100 dark:disabled:bg-white/[0.02] dark:disabled:text-white/35 dark:disabled:hover:bg-white/[0.02]',
         theme === 'dark' ? 'acm-input-dark' : undefined,
         hasError ? 'border-red-300' : undefined,
         className,
