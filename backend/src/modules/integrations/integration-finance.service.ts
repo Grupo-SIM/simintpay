@@ -113,7 +113,23 @@ export class IntegrationFinanceService {
     integrationKey: string,
     externalMerchantId: string,
     productScope = false,
+    /** Counts only withdrawals drawn on this CPF/CNPJ (`includeUnattributed` also counts those with none). */
+    document?: { value: string; includeUnattributed?: boolean },
   ) {
+    const documentFilter = document
+      ? document.includeUnattributed
+        ? {
+            AND: [
+              {
+                OR: [
+                  { merchantDocument: document.value },
+                  { merchantDocument: null },
+                ],
+              },
+            ],
+          }
+        : { merchantDocument: document.value }
+      : {};
     const merchant = await this.merchant(integrationKey, externalMerchantId);
     const platform = await resolveLegacyMerchantPlatform(
       this.prisma,
@@ -136,6 +152,7 @@ export class IntegrationFinanceService {
             }
           : {}),
         status: { in: [WithdrawStatus.PENDING, WithdrawStatus.APPROVED] },
+        ...documentFilter,
       },
       _count: { id: true },
       _sum: { grossAmount: true },
@@ -157,6 +174,7 @@ export class IntegrationFinanceService {
             }
           : {}),
         status: WithdrawStatus.PENDING,
+        ...documentFilter,
       },
     });
     const wallet = merchant.user.wallet!;

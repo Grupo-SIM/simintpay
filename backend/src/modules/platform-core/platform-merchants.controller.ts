@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -95,8 +96,14 @@ export class PlatformMerchantsController {
   summary(
     @Req() request: PlatformRequest,
     @Param('externalMerchantId') id: string,
+    @Query('document') document?: string,
+    @Query('includeUnattributed') includeUnattributed?: string,
   ) {
-    return this.merchants.summary(request.platformContext, id);
+    return this.merchants.summary(
+      request.platformContext,
+      id,
+      parseDocumentScope(document, includeUnattributed),
+    );
   }
   @Get('finance/transactions')
   @Operation('finance:read')
@@ -197,8 +204,35 @@ export class PlatformMerchantsController {
     @Req() request: PlatformRequest,
     @Param('externalMerchantId') id: string,
     @Body()
-    body: { amountCents: number; pixKey: string; idempotencyKey: string },
+    body: {
+      amountCents: number;
+      pixKey: string;
+      idempotencyKey: string;
+      document?: string;
+      includeUnattributed?: boolean;
+    },
   ) {
-    return this.merchants.withdraw(request.platformContext, id, body);
+    const { document, includeUnattributed, ...rest } = body;
+    return this.merchants.withdraw(
+      request.platformContext,
+      id,
+      rest,
+      parseDocumentScope(document, includeUnattributed),
+    );
   }
+}
+
+/** CPF (11) or CNPJ (14) digits whose balance a request is scoped to; absent = whole merchant wallet. */
+function parseDocumentScope(
+  document: string | undefined,
+  includeUnattributed: string | boolean | undefined,
+) {
+  if (document === undefined || document === null) return undefined;
+  if (!/^(\d{11}|\d{14})$/.test(document))
+    throw new BadRequestException('document deve ter 11 ou 14 dígitos');
+  return {
+    value: document,
+    includeUnattributed:
+      includeUnattributed === true || includeUnattributed === 'true',
+  };
 }

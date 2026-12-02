@@ -24,6 +24,7 @@ import { PlatformLedger } from './platform-ledger';
 import { fundEbookCommission } from '../../platform-core/ebook-commission-funding';
 import {
   isPlatformScopedBalance,
+  merchantDocumentBalance,
   merchantScopedBalance,
 } from '../../platform-core/platform-merchant-balance';
 import {
@@ -895,6 +896,7 @@ export class PlatformFinanceService {
     context: FinancePlatformContext,
     input: { amountCents: number; pixKey: string; idempotencyKey: string },
     merchant?: { id: string; userId: string; integrationKey?: string },
+    document?: { value: string; includeUnattributed?: boolean },
   ) {
     if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0)
       throw new BadRequestException('amountCents deve ser inteiro positivo');
@@ -921,9 +923,11 @@ export class PlatformFinanceService {
       userId: string;
       grossAmount: Prisma.Decimal;
       pixKey: string;
+      merchantDocument?: string | null;
     }) => {
       if (
         row.userId !== financialUserId ||
+        (row.merchantDocument ?? null) !== (document?.value ?? null) ||
         !row.grossAmount.eq(gross) ||
         row.pixKey !== input.pixKey.trim()
       ) {
@@ -949,6 +953,8 @@ export class PlatformFinanceService {
           context,
           merchantId: merchant?.id,
           merchantNamespace: merchant?.integrationKey,
+          merchantDocument: document?.value,
+          documentScope: merchant ? document : undefined,
           // Merchant funds are platform-scoped: no drawing on another platform's earnings.
           platformBalanceScope:
             merchant && isPlatformScopedBalance(context.tag)
@@ -1010,6 +1016,10 @@ export class PlatformFinanceService {
     singlePending?: boolean;
     /** Tag whose platform-scoped balance (plan 0026) bounds this reservation instead of the pooled wallet. */
     platformBalanceScope?: string;
+    /** CPF/CNPJ the withdrawal draws on; recorded on the request. */
+    merchantDocument?: string;
+    /** Bounds the reservation by this document's own balance instead of the whole wallet. */
+    documentScope?: { value: string; includeUnattributed?: boolean };
   }) {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.platform.findUnique({
@@ -1128,6 +1138,19 @@ export class PlatformFinanceService {
           ).available.lt(input.grossAmount)
         )
           throw new BadRequestException('Saldo insuficiente na plataforma');
+        if (
+          input.documentScope &&
+          input.context &&
+          (
+            await merchantDocumentBalance(
+              tx,
+              input.context,
+              input.userId,
+              input.documentScope,
+            )
+          ).available.lt(input.grossAmount)
+        )
+          throw new BadRequestException('Saldo insuficiente no documento');
         remainingBalanceAfterWithdrawal = available.minus(input.grossAmount);
       }
       const created = await tx.withdrawRequest.create({
@@ -1141,6 +1164,7 @@ export class PlatformFinanceService {
           status: 'PENDING',
           acquirer: current.acquirer,
           integrationRequestId: input.integrationRequestId,
+          merchantDocument: input.merchantDocument,
           remainingBalanceAfterWithdrawal,
         },
       });

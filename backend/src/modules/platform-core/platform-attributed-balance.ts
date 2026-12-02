@@ -45,7 +45,23 @@ export class PlatformAttributedBalance {
     merchantUserId?: string,
     /** Restricts earned/withdrawn movements to a period; the balance fields then describe that period only. */
     range?: { start?: Date; end?: Date },
+    /**
+     * Restricts the projection to one CPF/CNPJ (`Transaction.merchantDocument` / `WithdrawRequest.merchantDocument`).
+     * `includeUnattributed` also counts rows with no document (history before platforms informed it).
+     * Ledger-only credits (settlements, coproduction) carry no document and are left out.
+     */
+    document?: { value: string; includeUnattributed?: boolean },
   ) {
+    const documentFilter = document
+      ? document.includeUnattributed
+        ? {
+            OR: [
+              { merchantDocument: document.value },
+              { merchantDocument: null },
+            ],
+          }
+        : { merchantDocument: document.value }
+      : {};
     const inRange = range
       ? { createdAt: { gte: range.start, lt: range.end } }
       : {};
@@ -87,7 +103,12 @@ export class PlatformAttributedBalance {
       unidentifiedOwnerWithdrawals,
     ] = await Promise.all([
       p.transaction.findMany({
-        where: { userId: accountUserId, status: 'COMPLETED', ...inRange },
+        where: {
+          userId: accountUserId,
+          status: 'COMPLETED',
+          ...inRange,
+          ...documentFilter,
+        },
         select: {
           platformTag: true,
           createdAt: true,
@@ -97,7 +118,7 @@ export class PlatformAttributedBalance {
           settlementBasis: true,
         },
       }),
-      merchantUserId
+      merchantUserId && !document
         ? p.balanceLog.findMany({
             where: {
               userId: merchantUserId,
@@ -108,7 +129,7 @@ export class PlatformAttributedBalance {
             select: { balanceDelta: true },
           })
         : Promise.resolve([] as { balanceDelta: Prisma.Decimal }[]),
-      merchantUserId
+      merchantUserId && !document
         ? p.balanceLog.findMany({
             where: {
               userId: merchantUserId,
@@ -131,6 +152,7 @@ export class PlatformAttributedBalance {
           platform: { in: rules.withdrawalPlatforms, mode: 'insensitive' },
           status: { in: ['PENDING', 'APPROVED', 'COMPLETED'] },
           ...inRange,
+          ...documentFilter,
         },
         select: { grossAmount: true, status: true },
       }),

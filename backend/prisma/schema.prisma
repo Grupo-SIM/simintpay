@@ -357,6 +357,8 @@ model WithdrawRequest {
   acquirer           Acquirer @default(DOM)
   externalWithdrawId String?
   integrationRequestId String?        @unique
+  /// CPF/CNPJ whose balance this withdrawal draws on (integrating platform informed it); null = unscoped.
+  merchantDocument     String?        @db.VarChar(14)
   remainingBalanceAfterWithdrawal Decimal? @db.Decimal(12, 2)
   sourceBalanceSnapshot Decimal?      @db.Decimal(12, 2)
   reviewedAt            DateTime?
@@ -372,6 +374,7 @@ model WithdrawRequest {
   @@index([createdAt])
   @@index([platform])
   @@index([acquirer])
+  @@index([userId, merchantDocument])
 }
 
 /// Merchant provisioned by an authenticated server-to-server integration.

@@ -37,3 +37,30 @@ export async function merchantScopedBalance(
   );
   return { attributed, poolBalance, poolAvailable, available };
 }
+
+/**
+ * Balance one CPF/CNPJ of a merchant can draw on: what that document earned minus its own withdrawals, capped by the
+ * pooled wallet. `includeUnattributed` assigns rows without a document (older sales/withdrawals) to this document.
+ */
+export async function merchantDocumentBalance(
+  client: Prisma.TransactionClient,
+  context: PlatformContext,
+  merchantUserId: string,
+  document: { value: string; includeUnattributed?: boolean },
+) {
+  const attributed = await new PlatformAttributedBalance(
+    client as never,
+  ).readSnapshot(client, context, false, merchantUserId, undefined, document);
+  const wallet = await client.wallet.findUnique({
+    where: { userId: merchantUserId },
+  });
+  const poolAvailable = Prisma.Decimal.max(
+    ZERO,
+    new Prisma.Decimal(wallet?.balance ?? 0).minus(wallet?.lockedBalance ?? 0),
+  );
+  const available = Prisma.Decimal.min(
+    new Prisma.Decimal(attributed.availableBalanceCents).div(100),
+    poolAvailable,
+  );
+  return { attributed, available };
+}

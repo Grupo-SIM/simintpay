@@ -33,6 +33,7 @@ import { getEbookTaxaServico } from '../ebooksim/ebooksim.config';
 import { PLATFORM_TAXA_DEFAULTS } from '../platform-taxas/platform-taxas.keys';
 import {
   isPlatformScopedBalance,
+  merchantDocumentBalance,
   merchantScopedBalance,
 } from './platform-merchant-balance';
 import type { PlatformContext } from './platform-context.service';
@@ -95,18 +96,24 @@ export class PlatformMerchantsService {
   ) {
     return this.payments.quoteForMerchant(context, externalMerchantId, input);
   }
-  async summary(context: PlatformContext, externalMerchantId: string) {
+  async summary(
+    context: PlatformContext,
+    externalMerchantId: string,
+    document?: { value: string; includeUnattributed?: boolean },
+  ) {
     const merchant = await this.resolve(context, externalMerchantId);
     const { feePolicy, ...processing } = await new IntegrationFinanceService(
       this.prisma,
-    ).summary(merchant.integrationKey, externalMerchantId, true);
+    ).summary(merchant.integrationKey, externalMerchantId, true, document);
     const wallet = await this.finance.summary({
       ...context,
       ownerUserId: merchant.userId,
     });
-    const scoped = isPlatformScopedBalance(context.tag)
-      ? await this.scopedSummary(context, merchant.userId)
-      : {};
+    const scoped = document
+      ? await this.documentSummary(context, merchant.userId, document)
+      : isPlatformScopedBalance(context.tag)
+        ? await this.scopedSummary(context, merchant.userId)
+        : {};
     return {
       ...wallet,
       ...processing,
@@ -118,6 +125,24 @@ export class PlatformMerchantsService {
       },
       walletScope: 'merchant-user',
       ...scoped,
+    };
+  }
+  /** Balance of a single CPF/CNPJ: only what that document earned, net of its own withdrawals and reservations. */
+  private async documentSummary(
+    context: PlatformContext,
+    userId: string,
+    document: { value: string; includeUnattributed?: boolean },
+  ) {
+    const { attributed, available } = await this.prisma.$transaction((tx) =>
+      merchantDocumentBalance(tx, context, userId, document),
+    );
+    return {
+      walletScope: 'merchant-document',
+      earnedCents: attributed.earnedCents,
+      withdrawnGrossCents: attributed.withdrawnGrossCents,
+      balanceCents: attributed.balanceCents,
+      lockedBalanceCents: attributed.pendingWithdrawalsGrossCents,
+      availableBalanceCents: this.finance.cents(available),
     };
   }
   /**
@@ -402,12 +427,14 @@ export class PlatformMerchantsService {
     context: PlatformContext,
     externalMerchantId: string,
     body: { amountCents: number; pixKey: string; idempotencyKey: string },
+    document?: { value: string; includeUnattributed?: boolean },
   ) {
     const merchant = await this.resolve(context, externalMerchantId);
     const result = await this.finance.requestWithdrawal(
       context,
       body,
       merchant,
+      document,
     );
     const row = await this.prisma.withdrawRequest.findUniqueOrThrow({
       where: { id: result.id },
