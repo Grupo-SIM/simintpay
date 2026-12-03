@@ -271,7 +271,7 @@ export default function TransacaoDetailPage() {
           </div>
 
           {/* Center/Right sections: Amounts */}
-          <div className="flex-1 p-8 grid md:grid-cols-3 gap-10 items-center bg-white/50 backdrop-blur-xl dark:bg-transparent">
+          <div className="flex-1 p-8 grid md:grid-cols-[repeat(3,minmax(0,1fr))] gap-10 items-center bg-white/50 backdrop-blur-xl dark:bg-transparent">
             {/* Total Sale */}
             <div className="flex flex-col items-center lg:items-start">
               <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 mb-2">
@@ -302,11 +302,9 @@ export default function TransacaoDetailPage() {
                   </div>
                   {isAdmin && (
                     <div className="mt-2 text-[10px] font-medium text-zinc-500 flex flex-wrap gap-2">
-                      <span>Taxa DOM: {formatBRL(taxaDom)}</span>
+                      <span>Adquirente: {formatBRL(taxaDom)}</span>
                       <span className="opacity-50">•</span>
-                      <span>Taxa vendedor: {formatBRL(taxaVendedor)}</span>
-                      <span className="opacity-50">•</span>
-                      <span>Taxa fixa: {formatBRL(taxaFixaTransacao)}</span>
+                      <span>Margem: {formatBRL(taxaVendedor)}</span>
                       <span className="opacity-50">•</span>
                       <span>Cashback: {formatBRL(taxaCashback)}</span>
                     </div>
