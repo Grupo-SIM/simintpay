@@ -314,3 +314,44 @@ test('platform scope is a database filter on platformTag, so counts and sums onl
   for (const status of ['CHARGEBACK', 'IN_MEDIATION'])
     await service.transactions(context, { status });
 });
+
+test('transactions expose paidAt, installments, paymentId and refundedAmountCents additively', async () => {
+  const { service, prisma } = fixture();
+  const paidAt = new Date('2026-12-03T13:00:05.000Z');
+  const row = (id: string, over: Record<string, unknown>) => ({
+    id,
+    description: '[TENANT:SHOP]',
+    status: 'COMPLETED',
+    amount: decimal(120),
+    netAmount: decimal(100),
+    platformFee: decimal(0),
+    acquirerFee: decimal(0),
+    installments: 2,
+    paidAt,
+    refundedAmount: decimal(20),
+    ...over,
+  });
+  prisma.transaction.findMany.mockImplementation(
+    async () =>
+      [
+        row('dom', { domPaymentId: 'dom-pay-1', externalPaymentId: null }),
+        row('pending', {
+          domPaymentId: 'EBOOK_PENDING_ORD-1',
+          externalPaymentId: 'real-pay-2',
+          paidAt: null,
+        }),
+        row('placeholder', { domPaymentId: 'EBOOK_PENDING_ORD-2' }),
+      ] as any,
+  );
+  const result = await service.transactions(context, { limit: 10 });
+  expect(result.data.map((r: any) => [r.paymentId, r.paidAt])).toEqual([
+    ['dom-pay-1', paidAt],
+    ['real-pay-2', null],
+    [null, paidAt],
+  ]);
+  expect(result.data[0]).toMatchObject({
+    installments: 2,
+    refundedAmountCents: 2000,
+    amountCents: 12000,
+  });
+});

@@ -805,6 +805,16 @@ export class PlatformFinanceService {
         customerPhone: row.customerPhone ?? null,
         customerDocument: row.customerDocument ?? null,
         createdAt: row.createdAt,
+        // Additive: approval time, installments, acquirer payment id (never the EBOOK_PENDING_/BACKFILL_ placeholder).
+        paidAt: row.paidAt ?? null,
+        installments: row.installments,
+        paymentId:
+          row.externalPaymentId ??
+          (row.domPaymentId &&
+          !/^EBOOK_(PENDING|BACKFILL)_/.test(row.domPaymentId)
+            ? row.domPaymentId
+            : null),
+        refundedAmountCents: this.cents(row.refundedAmount ?? 0),
       })),
       meta: {
         page,
