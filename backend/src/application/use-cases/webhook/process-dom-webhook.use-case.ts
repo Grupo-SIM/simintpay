@@ -1,3 +1,7 @@
+import {
+  REQUEST_TIMEOUT_MS,
+  enqueueEbookPaymentNotification,
+} from '../../../modules/platform-core/ebook-receipt-outbox.service';
 import { parseDomEventTimestamp } from '../../../infrastructure/http/dom-event-time';
 import { alertUnresolvedWebhook } from '../../../modules/billing-core/webhook-offer-resolution';
 import { quoteCardOwnerShare } from '../../../modules/financial-policy/platform-fee-schedule';
@@ -97,6 +101,15 @@ function machineOwners(): Record<string, string> {
     }),
   );
 }
+
+type LegacyNoticeContext = {
+  eventId?: string;
+  transactionId?: string;
+  amountCents?: number;
+  paymentMethod?: string;
+  installments?: number;
+  paidAt?: Date | null;
+};
 
 // ─── Interfaces internas ──────────────────────────────────────────────────────
 
@@ -214,7 +227,7 @@ export class ProcessDomWebhookUseCase {
               : []),
           ],
         },
-        select: { settlementBasis: true },
+        select: { id: true, settlementBasis: true },
       });
       if (boundEbook?.settlementBasis === 'EBOOK_V1') {
         const handled = await settleEbookPayment(
@@ -236,11 +249,31 @@ export class ProcessDomWebhookUseCase {
         if (!handled) throw new Error('EBOOK_ENROLLMENT_BINDING_REQUIRED');
         // A liquidação EBOOK_V1 não passa pelo caminho abaixo, então avisa o back-ebook aqui
         // (senão o pedido fica 'pending' lá e a biblioteca do cliente fica vazia).
-        await this.tryNotifyBackEbookOrderPaidFromDomWebhook(event.data).catch(
-          (err) =>
-            this.logger.error(
-              `[DomWebhook][ebook] falha ao notificar back-ebook (EBOOK_V1) domPaymentId=${event.data.id}: ${err instanceof Error ? err.message : String(err)}`,
-            ),
+        const settled = await this.prisma.transaction.findUnique({
+          where: { id: boundEbook.id },
+          select: {
+            id: true,
+            amount: true,
+            paymentMethod: true,
+            installments: true,
+            paidAt: true,
+          },
+        });
+        await this.tryNotifyBackEbookOrderPaidFromDomWebhook(event.data, {
+          eventId: event.signature,
+          ...(settled
+            ? {
+                transactionId: settled.id,
+                amountCents: Math.round(Number(settled.amount) * 100),
+                paymentMethod: settled.paymentMethod,
+                installments: settled.installments,
+                paidAt: settled.paidAt,
+              }
+            : {}),
+        }).catch((err) =>
+          this.logger.error(
+            `[DomWebhook][ebook] falha ao notificar back-ebook (EBOOK_V1) domPaymentId=${event.data.id}: ${err instanceof Error ? err.message : String(err)}`,
+          ),
         );
         await this.prisma.webhookEvent.update({
           where: { id: wh.id },
@@ -981,8 +1014,51 @@ export class ProcessDomWebhookUseCase {
     }
   }
 
+  /** Optional facts about the approval; whatever is unknown is left out of the notice rather than guessed. */
+  private legacyNoticeDetails(
+    data: RawDomData,
+    ctx: LegacyNoticeContext,
+  ): Record<string, unknown> {
+    const method = String(data.payment_method ?? '').toLowerCase();
+    const paymentMethod =
+      ctx.paymentMethod ??
+      (method === 'pix'
+        ? 'PIX'
+        : method === 'credit_card' || method === 'card'
+          ? 'CREDIT_CARD'
+          : undefined);
+    const installments =
+      ctx.installments ??
+      (Number.isInteger(Number(data.installments)) &&
+      Number(data.installments) >= 1
+        ? Number(data.installments)
+        : undefined);
+    const amountCents =
+      ctx.amountCents ??
+      (Number.isInteger(data.amount) && data.amount > 0
+        ? data.amount
+        : undefined);
+    const paidAt =
+      ctx.paidAt ??
+      parseDomEventTimestamp(data.updated_at) ??
+      parseDomEventTimestamp(data.created_at);
+    return {
+      ...(data.id ? { paymentId: data.id } : {}),
+      ...((ctx.transactionId ?? data.cod_external)
+        ? { transactionId: ctx.transactionId ?? data.cod_external }
+        : {}),
+      ...(amountCents !== undefined ? { amountCents } : {}),
+      currency: 'BRL',
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(installments !== undefined ? { installments } : {}),
+      ...(paidAt ? { paidAt: paidAt.toISOString() } : {}),
+      ...(ctx.eventId ? { eventId: ctx.eventId } : {}),
+    };
+  }
+
   private async tryNotifyBackEbookOrderPaidFromDomWebhook(
     data: RawDomData,
+    ctx: LegacyNoticeContext = {},
   ): Promise<boolean> {
     const st = String(data.status ?? '').toLowerCase();
     if (
@@ -1046,6 +1122,42 @@ export class ProcessDomWebhookUseCase {
       return true;
     }
 
+    const body = {
+      orderNumber,
+      status: 'COMPLETED',
+      store: 'ebook',
+      ...(email ? { email } : {}),
+      ...(descriptionLine ? { description: descriptionLine } : {}),
+      ...this.legacyNoticeDetails(data, ctx),
+    };
+    // A failure of any kind keeps the notice durable: the outbox worker retries it with backoff, so the
+    // outcome here never decides whether the DOM webhook is processed.
+    const keepForRetry = async (reason: string) => {
+      this.logger.error(
+        `[DomWebhook][ebook] back-ebook ${orderNumber} domPaymentId=${data.id}: ${reason}; reenfileirado`,
+      );
+      try {
+        await enqueueEbookPaymentNotification(
+          this.prisma,
+          `payment:${data.id}`,
+          body,
+          reason,
+        );
+      } catch (err) {
+        this.logger.error(
+          `[DomWebhook][ebook] falha ao enfileirar aviso domPaymentId=${data.id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      return true;
+    };
+    if (!backEbookUrl || !token) {
+      this.logger.warn(
+        `[DomWebhook][ebook] domPaymentId=${data.id} orderRef=${orderNumber} sem configuração: ` +
+          `BACK_EBOOK_URL=${backEbookUrl ? 'ok' : 'MISSING'} tokenConfigured=${Boolean(token)}`,
+      );
+      return keepForRetry('configuração ausente');
+    }
+
     const endpoint = `${backEbookUrl}/webhook/payment-confirmation`;
     this.logger.log(
       `[DomWebhook][ebook] POST ${endpoint} domPaymentId=${data.id} orderRef=${orderNumber} ordPattern=${matchedOrdPattern} hasEmail=${Boolean(email)} tokenLen=${token.length}`,
@@ -1057,21 +1169,11 @@ export class ProcessDomWebhookUseCase {
           'content-type': 'application/json',
           'x-internal-token': token,
         },
-        body: JSON.stringify({
-          orderNumber,
-          status: 'COMPLETED',
-          store: 'ebook',
-          ...(email ? { email } : {}),
-          ...(descriptionLine ? { description: descriptionLine } : {}),
-        }),
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const text = await res.text();
-      if (!res.ok) {
-        this.logger.error(
-          `[DomWebhook] back-ebook ${orderNumber} respondeu ${res.status}: ${text.slice(0, 600)}`,
-        );
-        return true;
-      }
+      if (!res.ok) return keepForRetry(`HTTP ${res.status}`);
       this.logger.log(
         `[DomWebhook][ebook] back-ebook HTTP ${res.status} OK ref=${orderNumber} domPaymentId=${data.id}`,
       );
@@ -1095,11 +1197,7 @@ export class ProcessDomWebhookUseCase {
 
       return true;
     } catch (e) {
-      this.logger.error(
-        `[DomWebhook][ebook] fetch back-ebook falhou orderRef=${orderNumber} domPaymentId=${data.id}: ` +
-          `${e instanceof Error ? e.message : String(e)}`,
-      );
-      return true;
+      return keepForRetry(e instanceof Error ? e.message : String(e));
     }
   }
 

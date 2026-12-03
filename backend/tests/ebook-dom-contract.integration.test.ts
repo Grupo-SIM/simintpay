@@ -593,3 +593,148 @@ run(
     delete process.env.EBOOK_OUTBOX_MAX_ATTEMPTS;
   },
 );
+
+const notice = (paymentId: string) =>
+  db!.$queryRaw<
+    any[]
+  >`SELECT id, payload, attempts, "deliveredAt", "failedAt", "lastError" FROM "EbookPaymentNotification" WHERE id = ${`payment:${paymentId}`}`.then(
+    (rows) => rows[0],
+  );
+
+run(
+  'legacy payment-confirmation notice carries the payment details and is delivered inline when back-ebook answers',
+  async () => {
+    await configureBackEbook();
+    const order = await v1Order({
+      method: 'CREDIT_CARD',
+      installments: 2,
+      amount: 120,
+    });
+    backCalls.length = 0;
+    const event = domEvent(order, {
+      description: `Pedido ORD-2026-123456`,
+      customer: { email: 'buyer@test.local' },
+    });
+    await webhookUseCase().execute(event);
+    const calls = backCalls.filter(
+      (c) => c.path === '/webhook/payment-confirmation',
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0].token).toBe('fake-internal');
+    expect(calls[0].body).toEqual({
+      orderNumber: 'ORD-2026-123456',
+      status: 'COMPLETED',
+      store: 'ebook',
+      email: 'buyer@test.local',
+      paymentId: order.paymentId,
+      transactionId: order.transaction.id,
+      amountCents: 12000,
+      currency: 'BRL',
+      paymentMethod: 'CREDIT_CARD',
+      installments: 2,
+      paidAt: '2026-12-03T13:00:05.000Z',
+      eventId: event.signature,
+    });
+    expect(await notice(order.paymentId)).toBeUndefined();
+  },
+);
+
+run(
+  'legacy notice that fails (HTTP 500) is queued, retried with backoff and delivered without affecting the webhook',
+  async () => {
+    await configureBackEbook();
+    const order = await v1Order({
+      method: 'PIX',
+      installments: 1,
+      amount: 100,
+    });
+    backCalls.length = 0;
+    backStatus.set(order.paymentId, 500);
+    await webhookUseCase().execute(
+      domEvent(order, {
+        description: `Pedido ORD-2026-654321`,
+        payment_method: 'pix',
+        installments: 1,
+      }),
+    ); // resolves: the DOM webhook does not depend on back-ebook
+    const transaction = await db!.transaction.findUniqueOrThrow({
+      where: { id: order.transaction.id },
+    });
+    expect(transaction.status).toBe('COMPLETED');
+    const queued = await notice(order.paymentId);
+    expect(queued).toMatchObject({
+      attempts: 1,
+      deliveredAt: null,
+      failedAt: null,
+      lastError: 'HTTP 500',
+    });
+    expect(queued.payload).toMatchObject({
+      orderNumber: 'ORD-2026-654321',
+      paymentId: order.paymentId,
+      paymentMethod: 'PIX',
+      amountCents: 10000,
+    });
+    const outbox = new EbookReceiptOutboxService(db as any);
+    backCalls.length = 0;
+    await outbox.deliverNotifications(); // backing off
+    expect(backCalls).toHaveLength(0);
+    backStatus.delete(order.paymentId);
+    await db!
+      .$executeRaw`UPDATE "EbookPaymentNotification" SET "nextAttemptAt" = now() - interval '1 second' WHERE id = ${queued.id}`;
+    await outbox.deliverNotifications();
+    expect(backCalls).toHaveLength(1);
+    expect(backCalls[0].path).toBe('/webhook/payment-confirmation');
+    expect(backCalls[0].body).toEqual(queued.payload);
+    expect(await notice(order.paymentId)).toMatchObject({
+      attempts: 2,
+      lastError: null,
+    });
+    expect((await notice(order.paymentId)).deliveredAt).not.toBeNull();
+  },
+);
+
+run(
+  'legacy notice survives a back-ebook that is down (connection error) and a redelivered webhook does not duplicate it',
+  async () => {
+    await configureBackEbook();
+    const order = await v1Order({
+      method: 'PIX',
+      installments: 1,
+      amount: 100,
+    });
+    const platform = await db!.platform.findUniqueOrThrow({
+      where: { tag: 'EBOOK' },
+    });
+    const wasUrl = `http://127.0.0.1:${backEbook.port}`;
+    const down = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response('x'),
+    });
+    const deadPort = down.port;
+    down.stop(true);
+    await db!.platformIntegration.update({
+      where: {
+        platformId_key: { platformId: platform.id, key: 'BACKEND_URL' },
+      },
+      data: { url: `http://127.0.0.1:${deadPort}` },
+    });
+    await initializePlatformIntegrationsCache(db!);
+    const event = domEvent(order, { description: 'Pedido ORD-2026-777777' });
+    await webhookUseCase().execute(event);
+    await webhookUseCase().execute({ ...event, signature: 'sig-again' });
+    expect(
+      await db!.$queryRaw<
+        { n: number }[]
+      >`SELECT count(*)::int AS n FROM "EbookPaymentNotification" WHERE id = ${`payment:${order.paymentId}`}`,
+    ).toEqual([{ n: 1 }]);
+    expect((await notice(order.paymentId)).lastError).toBeTruthy();
+    await db!.platformIntegration.update({
+      where: {
+        platformId_key: { platformId: platform.id, key: 'BACKEND_URL' },
+      },
+      data: { url: wasUrl },
+    });
+    await initializePlatformIntegrationsCache(db!);
+  },
+);
