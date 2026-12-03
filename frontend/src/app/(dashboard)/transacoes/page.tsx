@@ -72,6 +72,23 @@ function formatDateTime(value: string | undefined | null) {
   });
 }
 
+function formatDateParts(value: string | undefined | null) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return {
+    date: d.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }),
+    time: d.toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  };
+}
+
 function toLocalYmd(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -621,20 +638,31 @@ function TransacoesContent() {
   const dateColumn = useMemo(
     () => ({
       key: 'createdAt',
-      header: 'Data da venda',
-      className: 'text-right whitespace-nowrap min-w-[180px]',
-      headerClassName: 'text-right min-w-[180px]',
-      render: (row: Transacao) => (
-        <span className="text-sm text-zinc-600 dark:text-zinc-400">
-          {formatDateTime(row.createdAt)}
-        </span>
-      ),
+      header: 'Data',
+      defaultWidth: 110,
+      className: 'whitespace-nowrap text-left',
+      headerClassName: 'text-left',
+      render: (row: Transacao) => {
+        const parts = formatDateParts(row.createdAt);
+        if (!parts) return <span className="text-sm text-zinc-400">-</span>;
+        return (
+          <div className="flex flex-col leading-tight">
+            <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              {parts.date}
+            </span>
+            <span className="text-xs text-zinc-500 tabular-nums">
+              {parts.time}
+            </span>
+          </div>
+        );
+      },
     }),
     [],
   );
 
   const columns = useMemo(
     () => [
+      dateColumn,
       {
         key: 'id',
         header: 'Código da transação',
@@ -722,7 +750,10 @@ function TransacoesContent() {
       },
       {
         key: 'paymentMethod',
-        header: 'Forma de pagamento',
+        header: '',
+        defaultWidth: 56,
+        className: '!px-2',
+        headerClassName: '!px-2',
         render: (row: Transacao) => <PaymentMethodCell row={row} />,
       },
       {
@@ -847,7 +878,6 @@ function TransacoesContent() {
               },
             },
           ]),
-      dateColumn,
     ],
     [
       isAdmin,
