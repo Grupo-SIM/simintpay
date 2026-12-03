@@ -167,3 +167,51 @@ test('equivalent Ebook historical tags share attribution and withdrawal aliases'
     historicalAttributionComplete: true,
   });
 });
+
+test('document balance uses the real wallet credit instead of the flat-fee projection', async () => {
+  const d = (n: number) => new Prisma.Decimal(n);
+  const rows = [
+    {
+      id: 't1',
+      platformTag: 'BOSQUE',
+      netAmount: d(100),
+      createdAt: new Date(),
+    },
+    {
+      id: 't2',
+      platformTag: 'BOSQUE',
+      netAmount: d(100),
+      createdAt: new Date(),
+    },
+  ];
+  const p: any = {
+    platform: {
+      findUnique: async () => ({
+        ...context,
+        isActive: true,
+        owner: { isActive: true },
+      }),
+      count: async () => 2,
+    },
+    transaction: { findMany: async () => rows },
+    balanceLog: {
+      findMany: async (q: any) => {
+        expect(q.where.transactionId).toEqual({ in: ['t1', 't2'] });
+        expect(q.where.source).toEqual({ not: 'WITHDRAW' });
+        // Only t1 has a credit; t2 falls back to the projection (net minus flat fee).
+        return [{ transactionId: 't1', balanceDelta: d(95) }];
+      },
+    },
+    withdrawRequest: { count: async () => 0, findMany: async () => [] },
+    wallet: { findUnique: async () => ({ balance: d(1000) }) },
+  };
+  const snapshot = await new PlatformAttributedBalance(p).readSnapshot(
+    p,
+    context,
+    false,
+    'merchant',
+    undefined,
+    { value: '64811463000116', includeUnattributed: true },
+  );
+  expect(snapshot.earnedCents).toBe((95 + (100 - 4)) * 100);
+});

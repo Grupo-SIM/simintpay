@@ -110,6 +110,7 @@ export class PlatformAttributedBalance {
           ...documentFilter,
         },
         select: {
+          id: true,
           platformTag: true,
           createdAt: true,
           netAmount: true,
@@ -173,6 +174,27 @@ export class PlatformAttributedBalance {
       unidentifiedTransactions = 0,
       missingNetSnapshots = 0;
     const conflictingOwnerTransactions = 0;
+    // Per-document balance must match what the wallet really received: the projection (net minus the flat service
+    // fee) can drift from the credited amount, which made a withdrawal of the whole wallet fail the document check.
+    const credited = new Map<string, Prisma.Decimal>();
+    if (merchantUserId && document && rows.length) {
+      const logs = await p.balanceLog.findMany({
+        where: {
+          userId: accountUserId,
+          transactionId: { in: rows.map((row) => row.id) },
+          source: { not: 'WITHDRAW' },
+        },
+        select: { balanceDelta: true, transactionId: true },
+      });
+      for (const log of logs)
+        if (log.transactionId)
+          credited.set(
+            log.transactionId,
+            (credited.get(log.transactionId) ?? new Prisma.Decimal(0)).plus(
+              log.balanceDelta,
+            ),
+          );
+    }
     for (const row of rows) {
       // Transaction.platformTag is the only attribution source; there is a single tag per row, so the
       // old "conflicting markers" state cannot exist anymore (kept at 0 for response compatibility).
@@ -197,7 +219,10 @@ export class PlatformAttributedBalance {
         !!merchantUserId &&
         /\[AFFILIATE_COMMISSION\]/i.test(row.description ?? '');
       if (recordOnly) continue;
-      earned = earned.plus(ownerAmount ?? 0).minus(saleFeeAt(row.createdAt));
+      const walletCredit = credited.get(row.id);
+      earned = walletCredit
+        ? earned.plus(walletCredit)
+        : earned.plus(ownerAmount ?? 0).minus(saleFeeAt(row.createdAt));
       identifiedTransactions++;
     }
     // Settlement allocations (OWNER/AFFILIATE/COPRODUCER) and credited canonical commissions (EBOOK_COMMISSION) already net of fee and reversals: the sum of
