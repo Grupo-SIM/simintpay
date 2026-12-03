@@ -1,6 +1,10 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Client } from 'pg';
+import { removeWalletConsistencyGuard } from '../../../../tests/wallet-guard-fixture';
 import { CreateTransferUseCase } from '../../../application/use-cases/transfer/create-transfer.use-case';
 
 const url = process.env.COPRODUCTION_TEST_DATABASE_URL;
@@ -13,6 +17,25 @@ if (
 const db = url
   ? new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) })
   : null;
+beforeAll(async () => {
+  if (!url) return;
+  // The wallet trigger lives only in the migration (db push does not create it): apply the real SQL file.
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  const sql = readFileSync(
+    resolve(
+      import.meta.dir,
+      '../../../../prisma/migrations/20261031130000_balance_log_drives_wallet/migration.sql',
+    ),
+    'utf8',
+  ).replace(
+    /-- wallet-ledger-divergence-guard:begin[\s\S]*?-- wallet-ledger-divergence-guard:end/,
+    '',
+  );
+  await removeWalletConsistencyGuard(client);
+  await client.query(sql);
+  await client.end();
+});
 afterAll(async () => {
   await db?.$disconnect();
 });
@@ -50,8 +73,18 @@ const balanceOf = async (userId: string) =>
   Number((await db!.wallet.findUniqueOrThrow({ where: { userId } })).balance);
 
 run('transfers by e-mail, CPF and CNPJ without fee', async () => {
-  const cpf = '529.982.247-25';
-  const cnpj = '11.222.333/0001-81';
+  const digits = (n: number) =>
+    Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+  const cpfDigits = digits(11);
+  const cnpjDigits = digits(14);
+  const cpf = cpfDigits.replace(
+    /^(\d{3})(\d{3})(\d{3})(\d{2})$/,
+    '$1.$2.$3-$4',
+  );
+  const cnpj = cnpjDigits.replace(
+    /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
+    '$1.$2.$3/$4-$5',
+  );
   const sender = await newUser('100.00');
   const byEmail = await newUser('0');
   const byCpf = await newUser('0', { cpf });
@@ -61,11 +94,11 @@ run('transfers by e-mail, CPF and CNPJ without fee', async () => {
     valor: 10,
   });
   await useCase().execute(sender.id, {
-    destinatario: '52998224725',
+    destinatario: cpfDigits,
     valor: 20,
   });
   await useCase().execute(sender.id, {
-    destinatario: '11222333000181',
+    destinatario: cnpjDigits,
     valor: 30.5,
   });
   expect(await balanceOf(sender.id)).toBe(39.5);

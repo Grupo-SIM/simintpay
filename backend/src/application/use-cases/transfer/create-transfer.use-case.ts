@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
-import { applyWalletEntry } from '../../../modules/wallet-ledger/wallet-ledger';
+import {
+  applyWalletEntry,
+  lockWalletLedger,
+} from '../../../modules/wallet-ledger/wallet-ledger';
 import type { CreateTransferDto } from '../../dtos/transfer/create-transfer.dto';
 import {
   findTransferRecipient,
@@ -31,91 +34,86 @@ export class CreateTransferUseCase {
       );
     }
 
-    const result = await this.prisma.$transaction(
-      async (tx) => {
-        const recipient = await findTransferRecipient(tx, dto.destinatario);
-        if (!recipient || !isTransferableAccount(recipient)) {
-          throw new NotFoundException('Conta de destino não encontrada');
-        }
-        if (recipient.id === senderId) {
-          throw new UnprocessableEntityException(
-            'Não é possível transferir para a própria conta',
-          );
-        }
-        const sender = await tx.user.findUnique({
-          where: { id: senderId },
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            isActive: true,
-            isPurged: true,
-          },
-        });
-        if (!sender || !isTransferableAccount(sender)) {
-          throw new UnprocessableEntityException('Conta de origem inativa');
-        }
-
-        // Garante as duas carteiras e as trava em ordem de id (evita deadlock entre transferências cruzadas).
-        await tx.wallet.upsert({
-          where: { userId: recipient.id },
-          update: {},
-          create: { userId: recipient.id },
-        });
-        await tx.wallet.upsert({
-          where: { userId: senderId },
-          update: {},
-          create: { userId: senderId },
-        });
-        const ids = [senderId, recipient.id].sort();
-        for (const id of ids) {
-          await tx.$executeRaw`SELECT 1 FROM "Wallet" WHERE "userId" = ${id} FOR UPDATE`;
-        }
-
-        const wallet = await tx.wallet.findUniqueOrThrow({
-          where: { userId: senderId },
-        });
-        const available = new Prisma.Decimal(wallet.balance).sub(
-          wallet.lockedBalance,
+    const result = await this.prisma.$transaction(async (tx) => {
+      const recipient = await findTransferRecipient(tx, dto.destinatario);
+      if (!recipient || !isTransferableAccount(recipient)) {
+        throw new NotFoundException('Conta de destino não encontrada');
+      }
+      if (recipient.id === senderId) {
+        throw new UnprocessableEntityException(
+          'Não é possível transferir para a própria conta',
         );
-        if (amount.gt(available.toDP(2))) {
-          throw new UnprocessableEntityException(
-            `Saldo insuficiente para transferir R$ ${brl(amount)}. Seu saldo disponível é R$ ${brl(Prisma.Decimal.max(0, available))}`,
-          );
-        }
+      }
+      const sender = await tx.user.findUnique({
+        where: { id: senderId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          isActive: true,
+          isPurged: true,
+        },
+      });
+      if (!sender || !isTransferableAccount(sender)) {
+        throw new UnprocessableEntityException('Conta de origem inativa');
+      }
 
-        const transferId = crypto.randomUUID();
-        const note = dto.descricao?.trim() || null;
-        const metadata = { transferId, noFee: true };
-        const debited = await applyWalletEntry(tx, {
-          userId: senderId,
-          action: 'TRANSFER_OUT',
-          source: 'INTERNAL_TRANSFER',
-          nature: 'TRANSFER',
-          platformTag: null,
-          balanceDelta: amount.neg(),
-          description: `Transferência para ${recipient.name ?? recipient.email}${note ? ` — ${note}` : ''}`,
-          metadata: { ...metadata, counterpartyUserId: recipient.id },
-        });
-        await applyWalletEntry(tx, {
-          userId: recipient.id,
-          action: 'TRANSFER_IN',
-          source: 'INTERNAL_TRANSFER',
-          nature: 'TRANSFER',
-          platformTag: null,
-          balanceDelta: amount,
-          description: `Transferência de ${sender.name ?? sender.email}${note ? ` — ${note}` : ''}`,
-          metadata: { ...metadata, counterpartyUserId: senderId },
-        });
+      // Garante as duas carteiras e as trava em ordem de id (evita deadlock entre transferências cruzadas).
+      await tx.wallet.upsert({
+        where: { userId: recipient.id },
+        update: {},
+        create: { userId: recipient.id },
+      });
+      await tx.wallet.upsert({
+        where: { userId: senderId },
+        update: {},
+        create: { userId: senderId },
+      });
+      const ids = [senderId, recipient.id].sort();
+      for (const id of ids) await lockWalletLedger(tx, id);
 
-        return {
-          transferId,
-          recipientName: recipient.name,
-          balanceAfter: debited,
-        };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+      const wallet = await tx.wallet.findUniqueOrThrow({
+        where: { userId: senderId },
+      });
+      const available = new Prisma.Decimal(wallet.balance).sub(
+        wallet.lockedBalance,
+      );
+      if (amount.gt(available.toDP(2))) {
+        throw new UnprocessableEntityException(
+          `Saldo insuficiente para transferir R$ ${brl(amount)}. Seu saldo disponível é R$ ${brl(Prisma.Decimal.max(0, available))}`,
+        );
+      }
+
+      const transferId = crypto.randomUUID();
+      const note = dto.descricao?.trim() || null;
+      const metadata = { transferId, noFee: true };
+      const debited = await applyWalletEntry(tx, {
+        userId: senderId,
+        action: 'TRANSFER_OUT',
+        source: 'INTERNAL_TRANSFER',
+        nature: 'TRANSFER',
+        platformTag: null,
+        balanceDelta: amount.neg(),
+        description: `Transferência para ${recipient.name ?? recipient.email}${note ? ` — ${note}` : ''}`,
+        metadata: { ...metadata, counterpartyUserId: recipient.id },
+      });
+      await applyWalletEntry(tx, {
+        userId: recipient.id,
+        action: 'TRANSFER_IN',
+        source: 'INTERNAL_TRANSFER',
+        nature: 'TRANSFER',
+        platformTag: null,
+        balanceDelta: amount,
+        description: `Transferência de ${sender.name ?? sender.email}${note ? ` — ${note}` : ''}`,
+        metadata: { ...metadata, counterpartyUserId: senderId },
+      });
+
+      return {
+        transferId,
+        recipientName: recipient.name,
+        balanceAfter: debited,
+      };
+    });
 
     return {
       data: {
