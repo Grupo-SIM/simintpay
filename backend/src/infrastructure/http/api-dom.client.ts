@@ -1,3 +1,4 @@
+import { domRealApiUrl } from './dom-api-url';
 import { HttpService } from '@nestjs/axios';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
@@ -73,10 +74,7 @@ export class ApiDomClient implements IPaymentGateway {
   }
 
   private get domRealApiUrl(): string {
-    const base =
-      process.env.DOM_REAL_API_URL ??
-      'https://apiv3.dompagamentos.com.br/checkout/production';
-    return base.replace(/\/$/, '');
+    return domRealApiUrl();
   }
 
   private normalizeDomApiResponse(

@@ -1,3 +1,4 @@
+import { domRealApiUrl } from '../../infrastructure/http/dom-api-url';
 import { legacyOriginOf } from '../../modules/offer/offer-legacy-origin';
 import {
   enrollEbook,
@@ -614,8 +615,7 @@ export class CheckoutController {
           financialQuote,
         );
     // Chamar DOM API diretamente para criar transação de cartão
-    const domUrl =
-      'https://apiv3.dompagamentos.com.br/checkout/production/transactions';
+    const domUrl = `${domRealApiUrl()}/transactions`;
     const domBody = {
       cod_external: transaction.id,
       customer: {

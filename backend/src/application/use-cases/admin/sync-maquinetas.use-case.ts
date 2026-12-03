@@ -1,3 +1,4 @@
+import { domRealApiUrl } from '../../../infrastructure/http/dom-api-url';
 import { transactionPlatformTagData } from '../../../modules/platform-core/transaction-platform';
 import {
   loadChargePolicy,
@@ -379,10 +380,7 @@ export class SyncMaquinetasUseCase {
     platforms: MaquinetaPlatform[],
     daysBack?: number,
   ): Promise<Array<{ tx: any; platform: MaquinetaPlatform }>> {
-    const baseUrl = (
-      process.env.DOM_REAL_API_URL ??
-      'https://apiv3.dompagamentos.com.br/checkout/production'
-    ).replace(/\/$/, '');
+    const baseUrl = domRealApiUrl();
     const url = `${baseUrl}/transactions`;
 
     let beginDate: string;

@@ -1,3 +1,4 @@
+import { domRealApiUrl } from '../../infrastructure/http/dom-api-url';
 import {
   BadRequestException,
   ForbiddenException,
@@ -225,10 +226,7 @@ export class AcquirerFeesService {
     const token = process.env.DOM_TOKEN;
     if (!token)
       throw new ServiceUnavailableException('Credencial DOM não configurada');
-    const base = (
-      process.env.DOM_REAL_API_URL ??
-      'https://apiv3.dompagamentos.com.br/checkout/production'
-    ).replace(/\/$/, '');
+    const base = domRealApiUrl();
     let response: unknown;
     try {
       const result = await firstValueFrom(
