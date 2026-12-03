@@ -77,6 +77,7 @@ export async function bindAdoptedEbookEntry(
     acquirer: Acquirer;
     method: 'PIX' | 'CREDIT_CARD';
     installments: number;
+    pixExpire?: Date | null;
   },
 ): Promise<boolean> {
   const bound = await prisma.transaction.updateMany({
@@ -94,6 +95,7 @@ export async function bindAdoptedEbookEntry(
           ? PaymentMethod.PIX
           : PaymentMethod.CREDIT_CARD,
       installments: payment.installments,
+      ...(payment.pixExpire ? { pixExpire: payment.pixExpire } : {}),
     },
   });
   return bound.count === 1;

@@ -1,4 +1,5 @@
 import { domRealApiUrl } from '../../infrastructure/http/dom-api-url';
+import { parseGatewayPixExpire } from '../../infrastructure/http/dom-pix-expire';
 import { legacyOriginOf } from '../../modules/offer/offer-legacy-origin';
 import {
   enrollEbook,
@@ -318,6 +319,8 @@ export class CheckoutController {
       documentType,
     });
 
+    // Real expiry of this attempt, only when the gateway reported one (never derived from our own request).
+    const pixExpiresAt = parseGatewayPixExpire(payment.gatewayPixExpire);
     if (enrolled)
       await bindEbookPayment(this.prisma, transaction.id, payment.id);
     // Persiste a adquirente e o id externo. Para a DOM, mantém domPaymentId
@@ -332,6 +335,7 @@ export class CheckoutController {
         acquirer,
         method: 'PIX',
         installments: 1,
+        pixExpire: pixExpiresAt,
       });
     } else
       await this.prisma.transaction.update({
@@ -341,6 +345,7 @@ export class CheckoutController {
           acquirer,
           externalPaymentId: payment.id,
           ...(acquirer === Acquirer.DOM ? { domPaymentId: payment.id } : {}),
+          ...(pixExpiresAt ? { pixExpire: pixExpiresAt } : {}),
 
           ...trackingUpdate(body.tracking),
         },
@@ -354,7 +359,9 @@ export class CheckoutController {
       pix_copy_paste: payment.pixContent,
       qr_code: payment.qrCode,
       pix_qrcode: payment.qrCode,
+      // Kept for compatibility (fixed 24h nominal); `expires_at` is the real expiry or null when unknown.
       expires_in: 1440,
+      expires_at: pixExpiresAt ? pixExpiresAt.toISOString() : null,
     };
   }
 

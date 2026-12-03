@@ -129,6 +129,7 @@ export class FrendzClient implements IPaymentGateway {
     pixContent: string | null;
     qrCode: string | null;
     pixExpire: string | null;
+    gatewayPixExpire?: string | null;
     amount: number;
   }> {
     const token = this.resolveToken(apiToken);
@@ -241,6 +242,7 @@ export class FrendzClient implements IPaymentGateway {
       pixContent,
       qrCode,
       pixExpire,
+      gatewayPixExpire: pixExpire,
       amount: input.amount,
     };
   }

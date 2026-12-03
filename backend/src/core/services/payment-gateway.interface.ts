@@ -534,6 +534,8 @@ export interface IPaymentGateway {
     pixContent: string | null;
     qrCode: string | null;
     pixExpire: string | null;
+    /** Expiry exactly as the gateway returned it; null when absent (never a locally requested value). */
+    gatewayPixExpire?: string | null;
     amount: number;
   }>;
 }
@@ -565,6 +567,7 @@ export type PixChargeResult = {
   pixContent: string | null;
   qrCode: string | null;
   pixExpire: string | null;
+  gatewayPixExpire?: string | null;
   amount: number;
 };
 

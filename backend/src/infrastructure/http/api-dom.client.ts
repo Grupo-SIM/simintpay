@@ -1655,6 +1655,8 @@ export class ApiDomClient implements IPaymentGateway {
     pixContent: string | null;
     qrCode: string | null;
     pixExpire: string | null;
+    /** `pix_expire` exactly as returned by the gateway; null when it returned none (no fallback). */
+    gatewayPixExpire: string | null;
     amount: number;
   }> {
     const url = `${this.domRealApiUrl}/transactions`;
@@ -1725,10 +1727,11 @@ export class ApiDomClient implements IPaymentGateway {
       }
     }
 
-    const pixExpire =
+    const gatewayPixExpire =
       this.pickString(this.getObject(root), 'pix_expire_at') ??
       this.pickString(this.getObject(root), 'pix_expire') ??
-      pixExpireFormatted;
+      null;
+    const pixExpire = gatewayPixExpire ?? pixExpireFormatted;
 
     return {
       id,
@@ -1736,6 +1739,7 @@ export class ApiDomClient implements IPaymentGateway {
       pixContent,
       qrCode,
       pixExpire,
+      gatewayPixExpire,
       amount: input.amount,
     };
   }
