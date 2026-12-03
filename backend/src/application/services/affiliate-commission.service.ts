@@ -108,10 +108,50 @@ export class AffiliateCommissionService {
 
     await this.adjustWalletBalance(p, {
       userId: commission.affiliateUserId,
-      delta: commission.commissionAmount.negated(),
+      // Partial refunds already reverted part of the commission.
+      delta: commission.commissionAmount
+        .sub(commission.reversedAmount)
+        .negated(),
       action: 'AFFILIATE_COMMISSION_REVERSE',
       transactionId,
       missingWalletMessage: `[AffiliateCommission] Afiliado ${commission.affiliateUserId} sem wallet — pulando reversão`,
+    });
+  }
+
+  /**
+   * Estorno parcial: reverte a comissão até `cumulativeTarget` (acumulado, nunca acima de `commissionAmount`).
+   * A comissão segue `CREDITED`; o estorno total posterior reverte só o que falta.
+   */
+  async reversePartialForTransaction(
+    p: PrismaTx,
+    transactionId: string,
+    cumulativeTarget: Prisma.Decimal,
+  ): Promise<void> {
+    const commission = await p.affiliateCommission.findUnique({
+      where: { transactionId },
+    });
+    if (!commission || commission.status !== 'CREDITED') return;
+    const target = Prisma.Decimal.min(
+      cumulativeTarget,
+      commission.commissionAmount,
+    );
+    const delta = target.sub(commission.reversedAmount);
+    if (delta.lte(0)) return;
+    const claimed = await p.affiliateCommission.updateMany({
+      where: {
+        id: commission.id,
+        status: 'CREDITED',
+        reversedAmount: commission.reversedAmount,
+      },
+      data: { reversedAmount: target },
+    });
+    if (claimed.count === 0) return;
+    await this.adjustWalletBalance(p, {
+      userId: commission.affiliateUserId,
+      delta: delta.negated(),
+      action: 'AFFILIATE_COMMISSION_PARTIAL_REVERSE',
+      transactionId,
+      missingWalletMessage: `[AffiliateCommission] Afiliado ${commission.affiliateUserId} sem wallet — pulando reversão parcial`,
     });
   }
 

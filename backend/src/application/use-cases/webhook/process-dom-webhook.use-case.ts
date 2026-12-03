@@ -21,6 +21,16 @@ import {
   linkChargeReference,
   settleFinalNet,
 } from '../../../modules/platform-core/link-settlement';
+import {
+  applyPartialRefund,
+  partialRefundWalletDebited,
+  type PartialRefundResult,
+} from '../../../modules/platform-core/partial-refund';
+import {
+  domLastRefundDate,
+  domRefundedTotalReais,
+  type DomRefunds,
+} from '../../helpers/dom-refunds.helper';
 import { PlatformEventsService } from '../../../modules/platform-core/platform-events.service';
 import { EBOOK_PENDING_PREFIX } from '../../../modules/platform-core/ebook-pending-adoption';
 import { platformTaxaTagForTransaction } from '../../helpers/dom-fee-estimate.helper';
@@ -113,6 +123,8 @@ interface RawDomData {
     document?: string;
   };
   liquid_amount?: number | null;
+  /** Estornos da transação (centavos). Parcial mantém `status=paid`. */
+  refunds?: DomRefunds | null;
   dom_fee?: number;
   /** Bandeira do cartão — no POS é o que distingue débito de crédito. */
   card_brand?: string | null;
@@ -352,17 +364,36 @@ export class ProcessDomWebhookUseCase {
       : PaymentMethod.PIX;
   }
 
+  /** Hook for notifications of a recorded partial refund (events are wired in the sales-events service). */
+  protected afterPartialRefund(
+    existing: { id: string },
+    refund: PartialRefundResult,
+    paymentId: string,
+  ): void {
+    if (refund.applied)
+      this.logger.log(
+        `[DomWebhook] Estorno parcial #${refund.sequence} da tx ${existing.id} (domPaymentId=${paymentId}): ${refund.amount}, total ${refund.totalRefunded}`,
+      );
+    else if (refund.reason === 'exceeds-balance')
+      this.logger.error(
+        `[DomWebhook] Estorno acima do saldo na tx ${existing.id} (domPaymentId=${paymentId}); ignorado`,
+      );
+  }
+
   // ─── Transação regular ────────────────────────────────────────────────────
 
   private async handleTransaction(event: RawDomWebhook): Promise<void> {
     const { data } = event;
-    const nextStatus = this.mapStatus(data.status);
-    if (!nextStatus) {
+    const mappedStatus = this.mapStatus(data.status);
+    if (!mappedStatus) {
       this.logger.warn(
         `[DomWebhook] Status desconhecido "${data.status}" – ignorando`,
       );
       return;
     }
+
+    // Reassigned when a refund closes the sale; typed so closures keep the non-null status.
+    let nextStatus: TransactionStatus = mappedStatus;
 
     // DOM Pagamentos envia amount e liquid_amount em CENTAVOS → dividir por 100
     const amountDec = new Prisma.Decimal(data.amount / 100);
@@ -403,6 +434,29 @@ export class ProcessDomWebhookUseCase {
     }
 
     if (existing) {
+      const refundedTotal = domRefundedTotalReais(data.refunds);
+      if (
+        refundedTotal != null &&
+        existing.status === TransactionStatus.COMPLETED &&
+        (nextStatus === TransactionStatus.COMPLETED ||
+          nextStatus === TransactionStatus.REFUNDED) &&
+        refundedTotal > Number(existing.refundedAmount)
+      ) {
+        const closing = refundedTotal >= Number(existing.amount);
+        const refund = await this.prisma.$transaction((p) =>
+          applyPartialRefund(p, existing, {
+            totalRefunded: refundedTotal,
+            source: 'DOM_WEBHOOK',
+            occurredAt: domLastRefundDate(data.refunds),
+            closing: closing || nextStatus === TransactionStatus.REFUNDED,
+          }),
+        );
+        this.afterPartialRefund(existing, refund, data.id);
+        // Partial: the sale stays COMPLETED. Fully refunded: the status flow below closes it.
+        if (!closing && nextStatus === TransactionStatus.COMPLETED) return;
+        nextStatus = TransactionStatus.REFUNDED;
+      }
+
       if (existing.status === nextStatus) {
         if (
           this.queue &&
@@ -509,6 +563,12 @@ export class ProcessDomWebhookUseCase {
           ].includes(nextStatus as never)
         ) {
           delta = await creditedSettlementAmount(p, existing.id, delta);
+          // Partial refunds already returned part of the credit: only the remainder is reverted.
+          if (
+            nextStatus === TransactionStatus.REFUNDED ||
+            nextStatus === TransactionStatus.CHARGEBACK
+          )
+            delta = delta.sub(await partialRefundWalletDebited(p, existing.id));
         }
         // Só aplica se o status ainda for o lido acima: dois webhooks simultâneos não creditam duas vezes.
         const statusChange = await p.transaction.updateMany({

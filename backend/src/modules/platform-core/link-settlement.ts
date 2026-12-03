@@ -8,6 +8,7 @@ import {
   ebookOrderFromDescription,
   fundEbookCommission,
 } from './ebook-commission-funding';
+import { partialRefundWalletDebited } from './partial-refund';
 import { canonicalTransactionPlatformTag } from './transaction-platform';
 import { ConflictException } from '@nestjs/common';
 import { Prisma, TransactionStatus, type Transaction } from '@prisma/client';
@@ -63,6 +64,9 @@ export async function settleFinalNet(
       orderBy: { createdAt: 'asc' },
     });
     if (credit) value = new Prisma.Decimal(credit.balanceDelta);
+    // Partial refunds already returned part of the credit: only the remainder is reverted.
+    if (status === 'REFUNDED' || status === 'CHARGEBACK')
+      value = value.sub(await partialRefundWalletDebited(p, row.id));
   }
   if (status === 'COMPLETED') {
     balance = value;

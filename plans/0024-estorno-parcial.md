@@ -1,6 +1,6 @@
 # Estorno parcial (Dom)
 
-Plano proposto em 2026-11-13. **Nada foi executado.** Nenhuma migração foi aplicada em banco real; o dono executa as migrações.
+Plano proposto em 2026-11-13. **Em execução (2026-12-03): fases 1 a 3 implementadas, exceto reconciliação por polling e coprodução/afiliado de snapshot; fases 0, 4 e 5 pendentes.** Nenhuma migração foi aplicada em banco real; o dono executa as migrações.
 
 ## 1. Objetivo
 

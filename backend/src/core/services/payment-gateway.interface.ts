@@ -243,6 +243,8 @@ export type DomTransactionItem = {
   product_first?: string | null;
   fee_total?: number | null;
   dom_fee?: number | null;
+  /** Estornos (centavos); parcial mantém `status=paid`. */
+  refunds?: { total_refunds?: number | null; details?: unknown } | null;
 };
 
 export type DomListTransactionsOutput = {
