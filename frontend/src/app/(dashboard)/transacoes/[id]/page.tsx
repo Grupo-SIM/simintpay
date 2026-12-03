@@ -222,7 +222,7 @@ export default function TransacaoDetailPage() {
 
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-widest text-emerald-100/70 mb-1">
-                      Código de referência
+                      Código externo
                     </div>
                     <div className="flex items-center gap-2 group">
                       <span className="text-sm font-medium opacity-90 truncate">
@@ -260,7 +260,7 @@ export default function TransacaoDetailPage() {
               {isAdmin && (
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-100/50">
-                    Método de captura
+                    Adquirente
                   </div>
                   <div className="mt-0.5 text-xs font-medium">
                     {order.origin}
