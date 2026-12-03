@@ -41,6 +41,23 @@ export function formatDocument(doc: string | null | undefined): string {
   return doc;
 }
 
+export function formatPhone(phone: string | null | undefined): string {
+  if (!phone) return '-';
+  let digits = phone.replace(/\D/g, '');
+  const hasCountry =
+    (digits.length === 12 || digits.length === 13) && digits.startsWith('55');
+  if (hasCountry) digits = digits.slice(2);
+
+  let formatted: string | null = null;
+  if (digits.length === 11) {
+    formatted = digits.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
+  } else if (digits.length === 10) {
+    formatted = digits.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
+  }
+  if (!formatted) return phone;
+  return hasCountry ? `+55 ${formatted}` : formatted;
+}
+
 function isValidCpf(digits: string): boolean {
   if (/^(\d)\1{10}$/.test(digits)) return false;
   const check = (len: number) => {

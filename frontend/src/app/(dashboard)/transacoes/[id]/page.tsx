@@ -21,7 +21,12 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
-import { formatTransacaoDescricaoUi, transacaoPlataformaUi } from '@/lib/utils';
+import {
+  formatDocument,
+  formatPhone,
+  formatTransacaoDescricaoUi,
+  transacaoPlataformaUi,
+} from '@/lib/utils';
 import { platformLabel } from '@/components/ui/platform-label';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { useToast } from '@/components/ui/Toast';
@@ -425,7 +430,11 @@ export default function TransacaoDetailPage() {
               />
               <InfoRow
                 label="Documento"
-                value={order.client_document}
+                value={
+                  order.client_document
+                    ? formatDocument(order.client_document)
+                    : order.client_document
+                }
                 right={
                   <CopyButton
                     value={String(order.client_document ?? '')}
@@ -435,7 +444,11 @@ export default function TransacaoDetailPage() {
               />
               <InfoRow
                 label="Telefone"
-                value={order.client_phone}
+                value={
+                  order.client_phone
+                    ? formatPhone(order.client_phone)
+                    : order.client_phone
+                }
                 right={
                   <div className="flex items-center gap-1">
                     <CopyButton
