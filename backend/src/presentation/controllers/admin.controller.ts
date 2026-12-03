@@ -3555,6 +3555,23 @@ export class AdminController {
       totalLucroSaque = Number(profitIncAgg._sum.bookkeepingAmount || 0);
     }
     const lucroSimpayNum = Number(totalLucroSimpay.toFixed(2));
+    // Lucro bruto de recorrência: transações que quitam um ciclo de contrato recorrente.
+    const recorrentes = txRowsLucro.length
+      ? new Set(
+          (
+            await this.prisma.$queryRaw<{ transactionId: string }[]>`
+              SELECT "transactionId" FROM "Charge"
+              WHERE "contractId" IS NOT NULL
+                AND "transactionId" = ANY(${txRowsLucro.map((t) => t.id)}::text[])`
+          ).map((r) => r.transactionId),
+        )
+      : new Set<string>();
+    const lucroRecorrenteValor = Number(
+      txRowsLucro
+        .filter((t) => recorrentes.has(t.id))
+        .reduce((s, t) => s + lucroSimpayUmaTransacaoConsolidado(t), 0)
+        .toFixed(2),
+    );
     const lucroTotalMaster = Number(
       (lucroSimpayNum + totalLucroSaque - totalTaxaSaque).toFixed(2),
     );
@@ -3886,6 +3903,13 @@ export class AdminController {
       valorLiquido: valorLiquidoPlataformas,
       valorLiquidoCriterio,
       lucroSimpay: lucroSimpayNum,
+      lucroRecorrente: {
+        valor: lucroRecorrenteValor,
+        quantidade: recorrentes.size,
+        percentual: lucroSimpayNum
+          ? Number(((lucroRecorrenteValor / lucroSimpayNum) * 100).toFixed(2))
+          : 0,
+      },
       totalTaxaSaque,
       totalLucroSaque,
       lucroTotalMaster,
