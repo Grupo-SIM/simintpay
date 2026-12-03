@@ -1,3 +1,4 @@
+import { parseDomEventTimestamp } from '../../../infrastructure/http/dom-event-time';
 import { alertUnresolvedWebhook } from '../../../modules/billing-core/webhook-offer-resolution';
 import { settleEbookPayment } from '../../../modules/platform-core/ebook-settlement';
 import {
@@ -44,6 +45,8 @@ type DomWebhookPayload = {
     status: string;
     amountWithoutAllFee: number;
     amount?: number;
+    updated_at?: string;
+    created_at?: string;
     payment_method?: string;
     description?: string;
     installments?: number;
@@ -240,6 +243,13 @@ export class ProcessWebhookUseCase {
           domPaymentId,
           parsed.data.status,
           trx.id,
+          {
+            occurredAt:
+              parseDomEventTimestamp(parsed.data.updated_at) ??
+              parseDomEventTimestamp(parsed.data.created_at),
+            eventId: parsed.signature,
+            source: 'DOM_WEBHOOK_GENERIC',
+          },
         );
         if (!handled) throw new Error('EBOOK_ENROLLMENT_BINDING_REQUIRED');
         await this.events.markProcessed(event.id);

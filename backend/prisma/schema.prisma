@@ -237,6 +237,8 @@ model Transaction {
   pixQrCode        String?
   pixContent       String?
   pixExpire        DateTime?
+  /// When the acquirer approved the payment (event time reported by the acquirer, or receipt time when it sent none).
+  paidAt           DateTime?
   cardBrand        String?
   cardBin          String?
   cardCodeAuth     String?

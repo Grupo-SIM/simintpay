@@ -1,3 +1,4 @@
+import { parseDomEventTimestamp } from '../../../infrastructure/http/dom-event-time';
 import { alertUnresolvedWebhook } from '../../../modules/billing-core/webhook-offer-resolution';
 import { quoteCardOwnerShare } from '../../../modules/financial-policy/platform-fee-schedule';
 import { settleEbookPayment } from '../../../modules/platform-core/ebook-settlement';
@@ -102,6 +103,7 @@ function machineOwners(): Record<string, string> {
 interface RawDomData {
   id: string;
   created_at?: string;
+  updated_at?: string;
   amount: number;
   status: string;
   payment_method?: string;
@@ -220,6 +222,16 @@ export class ProcessDomWebhookUseCase {
           event.data.id,
           event.data.status,
           event.data.cod_external ?? event.data.external_reference,
+          {
+            occurredAt:
+              parseDomEventTimestamp(event.data.updated_at) ??
+              parseDomEventTimestamp(event.data.created_at),
+            eventId: event.signature,
+            reportedAmount: Number.isFinite(Number(event.data.amount))
+              ? Number(event.data.amount)
+              : null,
+            source: 'DOM_WEBHOOK',
+          },
         );
         if (!handled) throw new Error('EBOOK_ENROLLMENT_BINDING_REQUIRED');
         // A liquidação EBOOK_V1 não passa pelo caminho abaixo, então avisa o back-ebook aqui

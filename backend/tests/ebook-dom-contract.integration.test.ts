@@ -5,6 +5,13 @@ import { PrismaClient } from '@prisma/client';
 import { CheckoutController } from '../src/presentation/controllers/checkout.controller';
 import { ApiDomClient } from '../src/infrastructure/http/api-dom.client';
 import { parseGatewayPixExpire } from '../src/infrastructure/http/dom-pix-expire';
+import { ProcessDomWebhookUseCase } from '../src/application/use-cases/webhook/process-dom-webhook.use-case';
+import {
+  ebookHash,
+  validateEbookManifest,
+} from '../src/modules/platform-core/ebook-manifest';
+import { buildEbookFunding } from '../src/modules/platform-core/ebook-settlement';
+import { parseDomEventTimestamp } from '../src/infrastructure/http/dom-event-time';
 import { initializePlatformRegistryCache } from '../src/modules/module.registry';
 import { initializePlatformIntegrationsCache } from '../src/modules/platform-integrations/platform-integrations.store';
 import { emptyPolicy } from '../src/modules/financial-policy/financial-policy';
@@ -240,3 +247,212 @@ test('parseGatewayPixExpire reads naive values as UTC and honors explicit zones'
   expect(parseGatewayPixExpire(null)).toBeNull();
   expect(parseGatewayPixExpire('amanhã')).toBeNull();
 });
+
+/** An EBOOK_V1 order ready to be paid: transaction + settlement bound to `paymentId`, as the checkout leaves it. */
+async function v1Order(opts: {
+  method: 'PIX' | 'CREDIT_CARD';
+  installments: number;
+  amount: number;
+}) {
+  const users = await Promise.all(
+    ['owner', 'affiliate'].map((name) =>
+      db!.user.create({
+        data: {
+          name,
+          email: `${name}-${crypto.randomUUID()}@test.local`,
+          password: 'disabled',
+          wallet: { create: {} },
+        },
+      }),
+    ),
+  );
+  const [owner, affiliate] = users.map((u) => u.id);
+  const manifestId = crypto.randomUUID();
+  const orderNumber = `ORD-2026-${manifestId.slice(0, 6)}`;
+  const manifest = validateEbookManifest({
+    version: 1,
+    manifestId,
+    orderId: 7,
+    orderNumber,
+    currency: 'BRL',
+    grossCents: 10000,
+    fixedFeeSnapshot: { version: 1 },
+    items: [
+      {
+        itemId: 'item-1',
+        productId: 1,
+        quantity: 1,
+        grossCents: 10000,
+        fixedFeeCents: 0,
+        owner: { externalUserId: 'owner', document: '52998224725' },
+        affiliate: {
+          externalUserId: 'affiliate',
+          document: '11144477735',
+          linkId: 1,
+          linkCode: 'TEST',
+          commissionRateBps: 2000,
+        },
+        buyer: { externalUserId: 'buyer', document: null },
+      },
+    ],
+  });
+  const transaction = await db!.transaction.create({
+    data: {
+      userId: owner,
+      amount: opts.amount,
+      netAmount: 90,
+      status: 'PENDING',
+      settlementBasis: 'EBOOK_V1',
+      platformTag: 'EBOOK',
+      paymentMethod: opts.method,
+      installments: opts.installments,
+      customerEmail: 'buyer@test.local',
+    },
+  });
+  const funding = buildEbookFunding(manifest, 1000, { owner, affiliate }, [], {
+    fixedFeeCents: 1000,
+  });
+  const paymentId = `pay-${crypto.randomUUID()}`;
+  const settlementId = `enrollment-${crypto.randomUUID()}`;
+  await db!
+    .$executeRaw`INSERT INTO "EbookSettlement" (id,"manifestId","orderNumber","manifestHash",manifest,identities,"capabilityHash",funding,state,"providerPaymentId","transactionId") VALUES (${settlementId},${manifestId},${orderNumber},${ebookHash(manifest)},${JSON.stringify(manifest)}::jsonb,'{}'::jsonb,'test',${JSON.stringify(funding)}::jsonb,'PENDING',${paymentId},${transaction.id})`;
+  return { transaction, paymentId, settlementId, orderNumber };
+}
+const webhookUseCase = () =>
+  new ProcessDomWebhookUseCase(
+    db as any,
+    {} as any,
+    { onTransactionStatusChanged: async () => {} } as any,
+  );
+const domEvent = (
+  order: { paymentId: string; transaction: { id: string } },
+  over: Record<string, unknown> = {},
+) => ({
+  event: 'transaction',
+  signature: `sig-${crypto.randomUUID()}`,
+  data: {
+    id: order.paymentId,
+    status: 'paid',
+    amount: 12_000,
+    cod_external: order.transaction.id,
+    payment_method: 'credit_card',
+    installments: 2,
+    created_at: '2026-12-03 09:59:00',
+    updated_at: '2026-12-03 10:00:05',
+    ...over,
+  },
+});
+
+test('parseDomEventTimestamp reads naive DOM timestamps as UTC-03:00', () => {
+  expect(parseDomEventTimestamp('2026-12-03 10:00:05')?.toISOString()).toBe(
+    '2026-12-03T13:00:05.000Z',
+  );
+  expect(parseDomEventTimestamp('2026-12-03T10:00:05Z')?.toISOString()).toBe(
+    '2026-12-03T10:00:05.000Z',
+  );
+  expect(parseDomEventTimestamp(undefined)).toBeNull();
+});
+
+run(
+  'approval records paidAt from the DOM event, status history and the enriched receipt',
+  async () => {
+    const order = await v1Order({
+      method: 'CREDIT_CARD',
+      installments: 2,
+      amount: 120,
+    });
+    const event = domEvent(order);
+    await webhookUseCase().execute(event);
+    await webhookUseCase().execute(domEvent(order)); // redelivery: no second receipt, paidAt unchanged
+    const transaction = await db!.transaction.findUniqueOrThrow({
+      where: { id: order.transaction.id },
+    });
+    expect(transaction.status).toBe('COMPLETED');
+    expect(transaction.paidAt?.toISOString()).toBe('2026-12-03T13:00:05.000Z');
+    const history = await db!.transactionStatusHistory.findMany({
+      where: { transactionId: transaction.id },
+    });
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      fromStatus: 'PENDING',
+      toStatus: 'COMPLETED',
+    });
+    expect(history[0].metadata).toMatchObject({
+      source: 'DOM_WEBHOOK',
+      eventId: event.signature,
+      providerEventAt: '2026-12-03T13:00:05.000Z',
+      paidAt: '2026-12-03T13:00:05.000Z',
+      paidAtSource: 'PROVIDER_EVENT',
+    });
+    const receipts = await db!.$queryRaw<
+      { id: string; payload: any }[]
+    >`SELECT id,payload FROM "EbookSettlementReceipt" WHERE "settlementId" = ${order.settlementId}`;
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0].payload).toMatchObject({
+      version: 1,
+      receiptId: `${order.settlementId}:1`,
+      status: 'SETTLED',
+      grossCents: 10000,
+      paymentId: order.paymentId,
+      currency: 'BRL',
+      paymentMethod: 'CREDIT_CARD',
+      installments: 2,
+      amountCents: 12000,
+      paidAt: '2026-12-03T13:00:05.000Z',
+    });
+    expect(receipts[0].payload.refundedAmountCents).toBeUndefined();
+  },
+);
+
+run(
+  'without a DOM timestamp paidAt falls back to the receipt time',
+  async () => {
+    const order = await v1Order({
+      method: 'PIX',
+      installments: 1,
+      amount: 100,
+    });
+    const before = Date.now();
+    await webhookUseCase().execute(
+      domEvent(order, { created_at: undefined, updated_at: undefined }),
+    );
+    const transaction = await db!.transaction.findUniqueOrThrow({
+      where: { id: order.transaction.id },
+    });
+    expect(transaction.paidAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    const history = await db!.transactionStatusHistory.findFirstOrThrow({
+      where: { transactionId: transaction.id },
+    });
+    expect((history.metadata as any).paidAtSource).toBe('RECEIVED_AT');
+  },
+);
+
+run(
+  'a refund after approval keeps paidAt and reports the refunded amount',
+  async () => {
+    const order = await v1Order({
+      method: 'CREDIT_CARD',
+      installments: 2,
+      amount: 120,
+    });
+    await webhookUseCase().execute(domEvent(order));
+    await webhookUseCase().execute(
+      domEvent(order, {
+        status: 'refunded',
+        updated_at: '2026-12-04 08:00:00',
+      }),
+    );
+    const receipts = await db!.$queryRaw<
+      { payload: any }[]
+    >`SELECT payload FROM "EbookSettlementReceipt" WHERE "settlementId" = ${order.settlementId} ORDER BY "createdAt"`;
+    expect(receipts.map((r) => r.payload.status)).toEqual([
+      'SETTLED',
+      'REVERSED',
+    ]);
+    expect(receipts[1].payload).toMatchObject({
+      paidAt: '2026-12-03T13:00:05.000Z',
+      refundedAmountCents: 12000,
+      amountCents: 12000,
+    });
+  },
+);

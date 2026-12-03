@@ -107,7 +107,23 @@ type StoredEnrollment = {
   state: string;
   revision: number;
   transactionId: string | null;
+  providerPaymentId: string | null;
 };
+
+/** What the acquirer reported about the event that drives a settlement transition. */
+export type EbookSettlementEvent = {
+  /** Event time reported by the acquirer (DOM updated_at/created_at). Absent: the receipt time is used. */
+  occurredAt?: Date | null;
+  /** Acquirer event identifier (webhook signature), kept in the status history for audit. */
+  eventId?: string | null;
+  /** Amount in the acquirer's own unit, kept in the status history for audit only. */
+  reportedAmount?: number | null;
+  source?: string;
+};
+
+const cents = (value: Prisma.Decimal.Value) =>
+  new Prisma.Decimal(value).mul(100).toDecimalPlaces(0).toNumber();
+
 /** Exclusive route: true means an enrolled payment, including blocked/duplicate/unsupported events. */
 export async function settleEbookPayment(
   prisma: {
@@ -118,6 +134,7 @@ export async function settleEbookPayment(
   paymentId: string,
   status: string,
   transactionReference?: string,
+  event: EbookSettlementEvent = {},
 ): Promise<boolean> {
   return prisma.$transaction(async (p) => {
     const rows = await p.$queryRaw<
@@ -163,11 +180,50 @@ export async function settleEbookPayment(
     const transaction = await p.transaction.findUniqueOrThrow({
       where: { id: row.transactionId },
     });
+    const receivedAt = new Date();
+    // paidAt keeps the first approval: a later re-settlement after mediation must not move it.
+    const approvedNow =
+      nextStatus === TransactionStatus.COMPLETED && !transaction.paidAt;
+    const paidAt = approvedNow
+      ? (event.occurredAt ?? receivedAt)
+      : transaction.paidAt;
     const claim = await p.transaction.updateMany({
       where: { id: row.transactionId, status: transaction.status },
-      data: { status: nextStatus, previousStatus: transaction.status },
+      data: {
+        status: nextStatus,
+        previousStatus: transaction.status,
+        ...(approvedNow ? { paidAt } : {}),
+      },
     });
     if (claim.count !== 1) return true;
+    await p.transactionStatusHistory.create({
+      data: {
+        transactionId: row.transactionId,
+        fromStatus: transaction.status,
+        toStatus: nextStatus,
+        metadata: {
+          source: event.source ?? 'EBOOK_V1_SETTLEMENT',
+          providerStatus: status,
+          settlementState: target,
+          providerPaymentId: row.providerPaymentId,
+          ...(event.eventId ? { eventId: event.eventId } : {}),
+          ...(event.occurredAt
+            ? { providerEventAt: event.occurredAt.toISOString() }
+            : {}),
+          ...(event.reportedAmount != null
+            ? { providerReportedAmount: event.reportedAmount }
+            : {}),
+          ...(approvedNow && paidAt
+            ? {
+                paidAt: paidAt.toISOString(),
+                paidAtSource: event.occurredAt
+                  ? 'PROVIDER_EVENT'
+                  : 'RECEIVED_AT',
+              }
+            : {}),
+        },
+      },
+    });
     for (const allocation of row.funding.allocations) {
       const amount = new Prisma.Decimal(allocation.amountCents).div(100);
       const beforeBalance =
@@ -203,6 +259,14 @@ export async function settleEbookPayment(
     }
     const revision = row.revision + 1;
     const receiptId = `${row.id}:${revision}`;
+    const amountCents = cents(transaction.amount);
+    const refundedCents = cents(transaction.refundedAmount);
+    const refundedAmountCents =
+      target === 'REVERSED'
+        ? refundedCents > 0
+          ? refundedCents
+          : amountCents
+        : refundedCents;
     const receipt = {
       version: 1,
       receiptId,
@@ -215,6 +279,14 @@ export async function settleEbookPayment(
       revision,
       status: target,
       grossCents: row.manifest.grossCents,
+      // Additive fields: what the buyer was actually charged and how, for the order's payment record.
+      paymentId: row.providerPaymentId,
+      currency: 'BRL',
+      paymentMethod: transaction.paymentMethod,
+      installments: transaction.installments,
+      amountCents,
+      ...(paidAt ? { paidAt: paidAt.toISOString() } : {}),
+      ...(refundedAmountCents > 0 ? { refundedAmountCents } : {}),
       allocations: row.funding.allocations.map((a) => ({
         ...a,
         beneficiaryId: a.userId,

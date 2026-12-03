@@ -62,13 +62,14 @@ beforeAll(async () => {
   const pg = new Client({ connectionString: url });
   await pg.connect();
   await pg.query(
-    'DROP TABLE IF EXISTS "EbookSettlementReceipt", "EbookSettlement", "EbookBeneficiaryIdentity" CASCADE',
+    'DROP TABLE IF EXISTS "EbookPaymentNotification", "EbookSettlementReceipt", "EbookSettlement", "EbookBeneficiaryIdentity" CASCADE',
   );
   for (const migration of [
     '20261031130000_balance_log_drives_wallet',
     '20261102120000_ebook_settlement_v1',
     '20261118090000_transaction_settlement_basis_ebook_v1',
     '20261118100000_ebook_settlement_capability_hashes',
+    '20261203120000_ebook_outbox_backoff',
   ])
     await pg.query(
       readFileSync(
@@ -596,7 +597,7 @@ run(
       await db!.transactionStatusHistory.count({
         where: { transactionId: t.id },
       }),
-    ).toBe(1);
+    ).toBe(2); // the recovery binding plus the single approval recorded by its settlement
     await settleEbookPayment(db as any, 'recovered-fake-payment', 'paid', t.id);
     expect(await db!.balanceLog.count({ where: { transactionId: t.id } })).toBe(
       2,
