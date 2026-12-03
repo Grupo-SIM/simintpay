@@ -12,6 +12,7 @@ import {
 } from '../src/modules/platform-core/ebook-manifest';
 import { buildEbookFunding } from '../src/modules/platform-core/ebook-settlement';
 import { parseDomEventTimestamp } from '../src/infrastructure/http/dom-event-time';
+import { EbookReceiptOutboxService } from '../src/modules/platform-core/ebook-receipt-outbox.service';
 import { initializePlatformRegistryCache } from '../src/modules/module.registry';
 import { initializePlatformIntegrationsCache } from '../src/modules/platform-integrations/platform-integrations.store';
 import { emptyPolicy } from '../src/modules/financial-policy/financial-policy';
@@ -454,5 +455,141 @@ run(
       refundedAmountCents: 12000,
       amountCents: 12000,
     });
+  },
+);
+
+/** Fake back-ebook: records every call and answers with the status chosen per receiptId/orderNumber. */
+const backCalls: { path: string; token: string | null; body: any }[] = [];
+const backStatus = new Map<string, number>();
+const backEbook = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(req) {
+    const body = await req.json();
+    const path = new URL(req.url).pathname;
+    backCalls.push({ path, token: req.headers.get('x-internal-token'), body });
+    const key = body.receiptId ?? body.paymentId ?? body.orderNumber;
+    return new Response('{}', { status: backStatus.get(key) ?? 200 });
+  },
+});
+afterAll(() => backEbook.stop(true));
+
+async function configureBackEbook() {
+  process.env.PLATFORM_CONFIG_ENCRYPTION_KEY = 'ab'.repeat(32);
+  const platform = await db!.platform.findUniqueOrThrow({
+    where: { tag: 'EBOOK' },
+  });
+  await db!.platform.update({
+    where: { id: platform.id },
+    data: { isActive: true },
+  });
+  const { encryptPlatformSecret } =
+    await import('../src/modules/platform-integrations/platform-secrets');
+  for (const [key, data] of [
+    ['BACKEND_URL', { url: `http://127.0.0.1:${backEbook.port}` }],
+    ['INTERNAL_TOKEN', { encryptedValue: encryptPlatformSecret('fake-token') }],
+  ] as const)
+    await db!.platformIntegration.upsert({
+      where: { platformId_key: { platformId: platform.id, key } },
+      create: { platformId: platform.id, key, ...data },
+      update: data,
+    });
+  process.env.INTERNAL_SERVICE_TOKEN = 'fake-internal';
+  await initializePlatformIntegrationsCache(db!);
+}
+const receiptRow = (id: string) =>
+  db!.$queryRaw<
+    any[]
+  >`SELECT id, attempts, "deliveredAt", "failedAt", "lastError", "nextAttemptAt" > now() AS waiting FROM "EbookSettlementReceipt" WHERE id = ${id}`.then(
+    (rows) => rows[0],
+  );
+const makeDue = (id: string) =>
+  db!
+    .$executeRaw`UPDATE "EbookSettlementReceipt" SET "nextAttemptAt" = now() - interval '1 second' WHERE id = ${id}`;
+
+run(
+  'receipt outbox: a failing receipt backs off without blocking the others, then succeeds',
+  async () => {
+    await configureBackEbook();
+    await db!
+      .$executeRaw`UPDATE "EbookSettlementReceipt" SET "deliveredAt" = now() WHERE "deliveredAt" IS NULL`;
+    const orders = await Promise.all(
+      [0, 1, 2].map(() =>
+        v1Order({ method: 'PIX', installments: 1, amount: 100 }),
+      ),
+    );
+    const ids = orders.map((o) => `${o.settlementId}:rcpt`);
+    for (const [i, o] of orders.entries())
+      await db!
+        .$executeRaw`INSERT INTO "EbookSettlementReceipt" (id, "settlementId", payload) VALUES (${ids[i]}, ${o.settlementId}, ${JSON.stringify({ receiptId: ids[i] })}::jsonb)`;
+    backCalls.length = 0;
+    backStatus.set(ids[0], 500); // the oldest receipt fails: it used to block everything behind it
+    const outbox = new EbookReceiptOutboxService(db as any);
+    await outbox.deliverReceipts();
+    expect(backCalls.map((c) => c.body.receiptId).sort()).toEqual(
+      [...ids].sort(),
+    );
+    expect(backCalls.every((c) => c.token === 'fake-token')).toBe(true);
+    expect(backCalls[0].path).toBe('/internal/ebook/settlements/receipts');
+    const failed = await receiptRow(ids[0]);
+    expect(failed).toMatchObject({
+      attempts: 1,
+      deliveredAt: null,
+      failedAt: null,
+      lastError: 'HTTP 500',
+      waiting: true,
+    });
+    expect((await receiptRow(ids[1])).deliveredAt).not.toBeNull();
+    expect((await receiptRow(ids[2])).deliveredAt).not.toBeNull();
+    backCalls.length = 0;
+    await outbox.deliverReceipts(); // still backing off: nothing is sent
+    expect(backCalls).toHaveLength(0);
+    backStatus.delete(ids[0]);
+    await makeDue(ids[0]);
+    await outbox.deliverReceipts();
+    expect(backCalls.map((c) => c.body.receiptId)).toEqual([ids[0]]);
+    expect(await receiptRow(ids[0])).toMatchObject({
+      attempts: 2,
+      lastError: null,
+    });
+    expect((await receiptRow(ids[0])).deliveredAt).not.toBeNull();
+  },
+);
+
+run(
+  'receipt outbox: gives up visibly after the attempt limit and keeps revisions of a settlement in order',
+  async () => {
+    process.env.EBOOK_OUTBOX_MAX_ATTEMPTS = '2';
+    const order = await v1Order({
+      method: 'PIX',
+      installments: 1,
+      amount: 100,
+    });
+    const first = `${order.settlementId}:1`;
+    const second = `${order.settlementId}:2`;
+    for (const id of [first, second])
+      await db!
+        .$executeRaw`INSERT INTO "EbookSettlementReceipt" (id, "settlementId", payload) VALUES (${id}, ${order.settlementId}, ${JSON.stringify({ receiptId: id })}::jsonb)`;
+    await db!
+      .$executeRaw`UPDATE "EbookSettlementReceipt" SET "createdAt" = now() - interval '1 minute' WHERE id = ${first}`;
+    backCalls.length = 0;
+    backStatus.set(first, 503);
+    const outbox = new EbookReceiptOutboxService(db as any);
+    await outbox.deliverReceipts();
+    // revision 2 waits for revision 1 of the same settlement
+    expect(backCalls.map((c) => c.body.receiptId)).toEqual([first]);
+    await makeDue(first);
+    await outbox.deliverReceipts();
+    expect(await receiptRow(first)).toMatchObject({
+      attempts: 2,
+      deliveredAt: null,
+      lastError: 'HTTP 503',
+    });
+    expect((await receiptRow(first)).failedAt).not.toBeNull();
+    backStatus.delete(first);
+    backCalls.length = 0;
+    await outbox.deliverReceipts(); // abandoned receipts are never retried, and stop blocking revision 2
+    expect(backCalls.map((c) => c.body.receiptId)).toEqual([second]);
+    delete process.env.EBOOK_OUTBOX_MAX_ATTEMPTS;
   },
 );
