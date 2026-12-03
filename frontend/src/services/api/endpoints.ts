@@ -41,6 +41,10 @@ export const endpoints = {
     comprovante: (id: string) =>
       `/saques/${encodeURIComponent(id)}/comprovante`,
   },
+  transferencias: {
+    create: '/transferencias',
+    recipient: '/transferencias/destinatario',
+  },
   extrato: {
     list: '/extrato',
   },
