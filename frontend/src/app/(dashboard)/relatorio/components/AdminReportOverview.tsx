@@ -75,6 +75,8 @@ const METRIC_TT = {
   lucroLiquido: 'Margem de taxas + taxas de saque - custos de saque.',
   lucroLiquidoPlataforma: 'Margem de taxas das vendas da plataforma.',
   roi: 'Lucro líquido ÷ receita total.',
+  lucroRecorrente:
+    'Lucro bruto das cobranças de ciclos de assinaturas e ofertas recorrentes. A porcentagem é sobre o lucro bruto total.',
   totalRepasse: 'Líquido das vendas destinado aos clientes.',
   saquesPendentes: 'Saques aguardando aprovação.',
   lucroSaque: 'Arrecadado com taxas de saque.',
@@ -95,6 +97,11 @@ const METRIC_TT = {
 type ConsolidadoResponse = {
   valorBruto?: number;
   lucroTotalMaster?: number;
+  lucroRecorrente?: {
+    valor?: number;
+    quantidade?: number;
+    percentual?: number;
+  };
   totalTransacoes?: number;
   totalRepasseConsolidado?: number;
   customersCount?: number;
@@ -455,6 +462,19 @@ export default function AdminReportOverview({
             valueClassName="text-amber-600 dark:text-amber-400"
             icon={DollarSign}
             iconClassName="text-amber-600 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-400"
+          />
+          <MetricCard
+            label="Lucro recorrente"
+            tooltip={METRIC_TT.lucroRecorrente}
+            value={
+              isLoadingConsolidado
+                ? 'Carregando...'
+                : formatBRL(consolidado?.lucroRecorrente?.valor ?? 0)
+            }
+            detail={`${(consolidado?.lucroRecorrente?.percentual ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% do lucro bruto`}
+            valueClassName="text-teal-600 dark:text-teal-400"
+            icon={Activity}
+            iconClassName="text-teal-600 bg-teal-50 dark:bg-teal-950/30 dark:text-teal-400"
           />
           <MetricCard
             label="Margem de Lucro Líquido"
