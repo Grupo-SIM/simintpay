@@ -4,7 +4,6 @@ const CLIENT_SHARED_ROUTES = [
   '/painel',
   '/transacoes',
   '/saques',
-  '/saque',
   '/extrato',
   '/cobrancas',
   '/relatorio',
