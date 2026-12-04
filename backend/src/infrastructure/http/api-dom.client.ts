@@ -1628,6 +1628,44 @@ export class ApiDomClient implements IPaymentGateway {
     throw new Error(`Transaction ${id} not found`);
   }
 
+  /** `POST /transactions/{id}/refund`; `amount` em centavos, ausente estorna o saldo restante. */
+  async refundTransaction(
+    domToken: string,
+    id: string,
+    input: { amountCents?: number; message?: string },
+  ): Promise<{ accepted: true }> {
+    try {
+      await firstValueFrom(
+        this.http.post<unknown>(
+          `${this.domRealApiUrl}/transactions/${encodeURIComponent(id)}/refund`,
+          {
+            ...(input.amountCents != null ? { amount: input.amountCents } : {}),
+            ...(input.message ? { msg: input.message } : {}),
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${domToken}`,
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+            },
+            timeout: 15_000,
+          },
+        ),
+      );
+      return { accepted: true };
+    } catch (err) {
+      const e = err as AxiosError<{ message?: string; msg?: string }>;
+      this.logger.error(
+        `[DOM Refund] ${id} status=${e.response?.status} error=${JSON.stringify(e.response?.data ?? e.message)}`,
+      );
+      throw new BadRequestException(
+        e.response?.data?.message ??
+          e.response?.data?.msg ??
+          'A DOM recusou o estorno',
+      );
+    }
+  }
+
   async createLead(): Promise<{ data: { id: string }; message: string }> {
     return {
       data: { id: 'local-' + Date.now() },

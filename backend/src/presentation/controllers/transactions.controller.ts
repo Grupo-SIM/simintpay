@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,8 @@ import { CurrentUser } from '../../infrastructure/security/decorators/current-us
 import type { JwtPayload } from '../../infrastructure/security/strategies/jwt.strategy';
 import { ListTransactionsQueryDto } from '../../application/dtos/transactions/list-transactions.query.dto';
 import { ListTransactionsUseCase } from '../../application/use-cases/transactions/list-transactions.use-case';
+import { RefundTransactionDto } from '../../application/dtos/transactions/refund-transaction.dto';
+import { RefundTransactionUseCase } from '../../application/use-cases/transactions/refund-transaction.use-case';
 import { GetTransactionDetailsUseCase } from '../../application/use-cases/transactions/get-transaction-details.use-case';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { canonicalTransactionPlatformTag } from '../../modules/platform-core/transaction-platform';
@@ -34,6 +37,7 @@ export class TransactionsController {
   constructor(
     private readonly list: ListTransactionsUseCase,
     private readonly detail: GetTransactionDetailsUseCase,
+    private readonly refund: RefundTransactionUseCase,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -124,6 +128,25 @@ export class TransactionsController {
       id,
     });
     return out;
+  }
+
+  @Post(':id/estorno')
+  @ApiOperation({
+    summary:
+      'Estornar (total ou parcial) na adquirente; somente administrador. O saldo é revertido quando a adquirente confirma',
+  })
+  async refundRoute(
+    @CurrentUser() user: JwtPayload | undefined,
+    @Param('id') id: string,
+    @Body() body: RefundTransactionDto,
+  ) {
+    return this.refund.execute({
+      userId: user?.sub ?? '',
+      role: user?.role ?? '',
+      id,
+      amount: body?.amount,
+      reason: body?.reason,
+    });
   }
 
   @Patch(':id/plataforma')

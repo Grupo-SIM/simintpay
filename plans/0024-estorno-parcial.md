@@ -136,7 +136,7 @@ Falha com dinheiro real não é testada: gateways reais e bancos compartilhados 
 
 ## 8. Fora do escopo
 
-- Iniciar estorno parcial pelo SimIntPay (chamar `POST /transactions/{id}/refund`). Hoje o estorno é feito fora do sistema, e este plano apenas reage a ele. "Estorno automático permanece indisponível" (`docs/guides/delivery-canonical-integration.md`).
+- ~~Iniciar estorno parcial pelo SimIntPay~~: implementado depois (`POST /transacoes/:id/estorno`, ver `docs/business-rules.md`); este plano continua cobrindo só a reação ao estorno. "Estorno automático permanece indisponível" (`docs/guides/delivery-canonical-integration.md`).
 - Backfill financeiro de transações antigas.
 
 ## 9. Pendências de validação

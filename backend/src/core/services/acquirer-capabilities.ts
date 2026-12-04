@@ -12,6 +12,8 @@ export type AcquirerCapabilities = {
   maxInstallments: number;
   /** Cobra um cartão previamente salvo sem o comprador presente. */
   chargeStoredCard: boolean;
+  /** Estorna (total/parcial) pela API da adquirente, iniciado na SimIntPay. */
+  refund: boolean;
 };
 
 const CAPABILITIES: Record<Acquirer, AcquirerCapabilities> = {
@@ -28,12 +30,14 @@ const CAPABILITIES: Record<Acquirer, AcquirerCapabilities> = {
     // (o token do link é do frontend; o reutilizável só sai de customers/:id/card-token,
     // que exige PAN no servidor, ou da assinatura DOM). Não validado em produção.
     chargeStoredCard: true,
+    refund: true,
   },
   // Escopo v1 da Frendz: PIX ponta a ponta (ver FrendzClient).
   [Acquirer.FRENDZ]: {
     methods: new Set<PaymentMethod>(['PIX']),
     maxInstallments: 1,
     chargeStoredCard: false,
+    refund: false,
   },
 };
 

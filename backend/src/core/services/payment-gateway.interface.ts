@@ -419,6 +419,17 @@ export interface IPaymentGateway {
 
   getDomTransactionDetail(domToken: string, id: string): Promise<any>;
 
+  /**
+   * Estorna (total ou parcial) uma transação na adquirente. Opcional: só adquirentes com
+   * `refund` em `acquirerCapabilities` implementam. O resultado financeiro local chega pelo
+   * webhook/sincronização da adquirente, nunca por esta chamada.
+   */
+  refundTransaction?(
+    domToken: string,
+    id: string,
+    input: { amountCents?: number; message?: string },
+  ): Promise<{ accepted: true }>;
+
   createSubscriptionFromCheckout(
     domToken: string,
     input: {

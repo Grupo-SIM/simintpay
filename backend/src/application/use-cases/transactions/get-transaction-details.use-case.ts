@@ -321,8 +321,16 @@ export class GetTransactionDetailsUseCase {
         afiliacao,
       };
     const refund = tx ? partialRefundSummary(tx) : null;
+    // Estorno iniciado na SimIntPay: só admin, venda aprovada, adquirente com suporte e saldo a estornar.
+    const refundable =
+      input.role === 'ADMIN' &&
+      tx != null &&
+      tx.status === TransactionStatus.COMPLETED &&
+      this.gatewayResolver.capabilitiesFor(toAcquirer(tx.acquirer)).refund &&
+      tx.amount.minus(tx.refundedAmount).gt(0);
     return {
       ...detail,
+      refundable,
       refund,
       platformTag: tx?.platformTag ?? null,
       acquirer: tx?.acquirer ?? null,
