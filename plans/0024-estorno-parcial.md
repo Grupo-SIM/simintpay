@@ -97,10 +97,10 @@ Decisão (2026-11-13): **evento separado**. `purchase_refunded` continua signifi
 
 ### Fase 5: relatórios, dashboard e frontend
 
-- [ ] Relatórios que somam `netAmount` com `status IN ('REFUNDED','CHARGEBACK')` (`owned-platform-reports.service.ts:345-358`, `platform-dashboard-reports.ts`, `platform-customer-reports.ts`, `platform-overview-reports.ts`, `dashboard-summary.use-case.ts`) passam a usar `refundedNetAmount` (mais o histórico antigo sem a coluna) para valores de estorno, e a receita líquida desconta só a parte estornada.
-- [ ] Contagem de "estornos" inclui transações com estorno parcial; receita e "vendas" não perdem a venda inteira.
-- [ ] Frontend: mostrar valor estornado e saldo restante na transação (i18n em todos os locales no mesmo commit; status/enum via `t()` com `defaultValue`). Validar com a skill `ui-screenshot-validation`.
-- [ ] Seguir a regra existente: respostas do dono nunca incluem custo da adquirente nem margens.
+- [x] Relatórios que somam `netAmount` com `status IN ('REFUNDED','CHARGEBACK')` (`owned-platform-reports.service.ts:345-358`, `platform-dashboard-reports.ts`, `platform-customer-reports.ts`, `platform-overview-reports.ts`, `dashboard-summary.use-case.ts`) passam a usar `refundedNetAmount` (mais o histórico antigo sem a coluna) para valores de estorno, e a receita líquida desconta só a parte estornada.
+- [x] Contagem de "estornos" inclui transações com estorno parcial; receita e "vendas" não perdem a venda inteira.
+- [x] Frontend: mostrar valor estornado e saldo restante na transação (i18n em todos os locales no mesmo commit; status/enum via `t()` com `defaultValue`). Validar com a skill `ui-screenshot-validation`.
+- [x] Seguir a regra existente: respostas do dono nunca incluem custo da adquirente nem margens.
 
 ### Fase 6: escopo excluído e documentação
 
