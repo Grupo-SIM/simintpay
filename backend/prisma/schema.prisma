@@ -229,7 +229,7 @@ model Transaction {
   // ── Múltiplas adquirentes ──
   // `acquirer` identifica quem processou (default DOM p/ retrocompat). Os campos
   // `external*` são os IDs neutros da adquirente — para a DOM espelham os `dom*`
-  // acima; para a Frendz guardam o `hash` da transação. O webhook localiza a
+  // acima; as adquirentes futuras guardam aqui seus IDs. O webhook localiza a
   // transação por (acquirer, externalPaymentId).
   acquirer              Acquirer @default(DOM)
   externalTransactionId String?
@@ -360,7 +360,7 @@ model WithdrawRequest {
   platform        String?        @db.VarChar(50)
   // ── Múltiplas adquirentes ──
   // `acquirer` indica por onde o saque é processado (default DOM). `externalWithdrawId`
-  // é o ID neutro do saque na adquirente (para a Frendz, o `transferHash`).
+  // é o ID neutro do saque na adquirente.
   acquirer           Acquirer @default(DOM)
   externalWithdrawId String?
   integrationRequestId String?        @unique
@@ -636,7 +636,6 @@ enum PaymentMethod {
 /// DOM é o padrão histórico — registros antigos assumem DOM via @default.
 enum Acquirer {
   DOM
-  FRENDZ
 }
 
 enum BillingIntervalType {
