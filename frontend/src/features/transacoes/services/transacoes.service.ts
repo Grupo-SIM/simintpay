@@ -290,3 +290,15 @@ export async function listTransacoes(
 export async function getTransacaoDetail(api: ApiClient, id: string) {
   return api.get<TransacaoDetail>(endpoints.transacoes.detail(id));
 }
+
+/** Estorna na adquirente (somente admin); o saldo é revertido quando ela confirma. */
+export async function refundTransacao(
+  api: ApiClient,
+  id: string,
+  input: { amount?: number; reason?: string },
+) {
+  return api.post<{ status: string; requestedAmount: string }>(
+    endpoints.transacoes.refund(id),
+    input,
+  );
+}

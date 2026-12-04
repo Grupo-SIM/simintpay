@@ -39,6 +39,7 @@ import {
   hasCoproducers,
   ownerSplit,
 } from '@/features/transacoes/participations';
+import { RefundTransactionDialog } from '@/components/transactions/RefundTransactionDialog';
 import { NetChainCard } from '@/components/transactions/NetChainCard';
 import { ParticipationsDetailCard } from '@/components/transactions/ParticipationsDetailCard';
 import { isAffiliateOnly } from '@/features/affiliates/affiliation';
@@ -99,7 +100,7 @@ export default function TransacaoDetailPage() {
   const id = params?.id;
   const router = useRouter();
   const { toast } = useToast();
-  const { data, loading, error } = useTransacaoDetail(id);
+  const { data, loading, error, reload } = useTransacaoDetail(id);
   const { user, loading: loadingUser } = useCurrentUser();
   const { platforms: catalogPlatforms } = useProductPlatforms();
   const isAdmin = user?.isAdmin ?? false;
@@ -187,7 +188,15 @@ export default function TransacaoDetailPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3"></div>
+        <div className="flex items-center gap-3">
+          {isAdmin && id && data?.refundable && (
+            <RefundTransactionDialog
+              transactionId={id}
+              remainingAmount={safeNum(data.refund?.remainingAmount)}
+              onRefunded={reload}
+            />
+          )}
+        </div>
       </div>
 
       {/* Main Top Card */}

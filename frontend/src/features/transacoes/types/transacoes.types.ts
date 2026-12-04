@@ -90,6 +90,8 @@ export type TransacaoItem = {
 };
 
 export type TransacaoDetail = {
+  /** Admin pode estornar na adquirente por esta transação. */
+  refundable?: boolean;
   /** Valores estornados e restantes (decimais em reais, como string). */
   refund?: {
     refundedAmount: string;

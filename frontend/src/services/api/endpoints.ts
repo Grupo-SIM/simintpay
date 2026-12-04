@@ -31,6 +31,7 @@ export const endpoints = {
   transacoes: {
     list: '/transacoes',
     detail: (id: string) => `/transacoes/${id}`,
+    refund: (id: string) => `/transacoes/${id}/estorno`,
   },
   saque: {
     list: '/saques',

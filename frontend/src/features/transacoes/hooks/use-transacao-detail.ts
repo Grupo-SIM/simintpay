@@ -21,6 +21,7 @@ export function useTransacaoDetail(id: string | undefined) {
   const [state, setState] = useState<State & { id?: string }>({
     loading: true,
   });
+  const [reloadKey, setReloadKey] = useState(0);
   if (state.id !== id) setState({ id, loading: Boolean(id) });
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function useTransacaoDetail(id: string | undefined) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, reloadKey]);
 
-  return state;
+  return { ...state, reload: () => setReloadKey((k) => k + 1) };
 }
