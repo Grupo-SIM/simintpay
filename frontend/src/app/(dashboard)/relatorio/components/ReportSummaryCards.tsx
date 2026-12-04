@@ -2,14 +2,17 @@ import {
   ArrowDownToLine,
   Banknote,
   CreditCard,
+  DollarSign,
   Hash,
   Percent,
+  Receipt,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import { ReportMovementSections } from './ReportMovementSections';
 import { MetricCard } from './MetricCard';
 import { ReportMetricSection } from './ReportMetricSection';
+import { SaleCostBreakdown } from './SaleCostBreakdown';
 import type { ReportSummary } from './report-types';
 import { reportMoney } from './report-types';
 
@@ -20,6 +23,9 @@ export function ReportSummaryCards({ data }: { data: ReportSummary }) {
   const coCents = data.coproducao?.creditedCents ?? 0;
   // Comissões de afiliado creditadas entram no lucro, nunca como receita integral da venda.
   const affiliateCents = data.afiliacao?.creditedCents ?? 0;
+  const grossProfitCents = s.netCents + coCents + affiliateCents;
+  const saleCostsCents = s.saleCosts?.costsCents ?? 0;
+  const netProfitCents = grossProfitCents - saleCostsCents;
   return (
     <div className="flex flex-col gap-8">
       <ReportMetricSection title="Visão Geral">
@@ -41,11 +47,23 @@ export function ReportSummaryCards({ data }: { data: ReportSummary }) {
         />
         <MetricCard
           label="Lucro bruto"
-          value={reportMoney(s.netCents + coCents + affiliateCents)}
+          value={reportMoney(grossProfitCents)}
           icon={Banknote}
           tooltip="Líquido das vendas, participações de coprodução e comissões de afiliado antes dos custos."
           valueClassName="text-cyan-600 dark:text-cyan-400"
           iconClassName="text-cyan-600 dark:text-cyan-400"
+        />
+        <MetricCard
+          label="Lucro líquido"
+          value={reportMoney(netProfitCents)}
+          icon={DollarSign}
+          tooltip="Lucro bruto menos os custos por venda (definidos na oferta ou informados pela plataforma)."
+          valueClassName={
+            netProfitCents < 0
+              ? 'text-rose-600 dark:text-rose-400'
+              : 'text-amber-600 dark:text-amber-400'
+          }
+          iconClassName="text-amber-600 dark:text-amber-400"
         />
         <MetricCard
           label="Quantidade de clientes"
@@ -89,7 +107,17 @@ export function ReportSummaryCards({ data }: { data: ReportSummary }) {
           valueClassName="text-rose-600 dark:text-rose-400"
           iconClassName="text-rose-600 dark:text-rose-400"
         />
+        <MetricCard
+          label="Custos por venda"
+          value={reportMoney(saleCostsCents)}
+          detail={`${(s.saleCosts?.salesWithCosts ?? 0).toLocaleString('pt-BR')} vendas com custo`}
+          icon={Receipt}
+          tooltip="Custos reais das vendas aprovadas do período (ex.: domínio, servidor), da oferta ou informados pela plataforma."
+          valueClassName="text-rose-600 dark:text-rose-400"
+          iconClassName="text-rose-600 dark:text-rose-400"
+        />
       </ReportMetricSection>
+      <SaleCostBreakdown costs={s.saleCosts} />
       <ReportMovementSections
         summary={s}
         coproducao={data.coproducao}

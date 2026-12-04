@@ -40,6 +40,8 @@ import { ReportSkeleton } from './ReportSkeleton';
 import { ReportError } from './ReportError';
 import { ReportMetricSection } from './ReportMetricSection';
 import { MetricCard } from './MetricCard';
+import { SaleCostBreakdown } from './SaleCostBreakdown';
+import { reportMoney, type SaleCostsSummary } from './report-types';
 import { type LucroSimpayDetalhe } from './LucroSimpayDetalhePanel';
 import { TransactionDistributionCard } from './TransactionDistributionCard';
 import { ReportDistributionPieCard } from './ReportDistributionPieCard';
@@ -122,6 +124,8 @@ type ConsolidadoResponse = {
     taxaSaque: number;
   };
   naoIdentificadas?: { valor?: number; quantidade?: number };
+  /** Custos dos vendedores nas vendas do consolidado e repasse menos esses custos (centavos). */
+  custosVendas?: SaleCostsSummary & { lucroLiquidoPlataformasCents: number };
 };
 
 export default function AdminReportOverview({
@@ -485,6 +489,35 @@ export default function AdminReportOverview({
             iconClassName="text-purple-600 bg-purple-50 dark:bg-purple-950/30 dark:text-purple-400"
           />
         </ReportMetricSection>
+
+        {/* ── Custos e lucro dos vendedores (não afetam o lucro SimIntPay) ── */}
+        <ReportMetricSection title="Vendedores">
+          <MetricCard
+            label="Custos por venda"
+            tooltip="Custos reais dos vendedores nas vendas do período (definidos na oferta ou informados pela plataforma). Não alteram o lucro SimIntPay."
+            value={reportMoney(consolidado?.custosVendas?.costsCents ?? 0)}
+            detail={`${(consolidado?.custosVendas?.salesWithCosts ?? 0).toLocaleString('pt-BR')} vendas com custo`}
+            valueClassName="text-rose-600 dark:text-rose-400"
+            icon={Receipt}
+            iconClassName="text-rose-600 bg-rose-50 dark:bg-rose-950/30 dark:text-rose-400"
+          />
+          <MetricCard
+            label="Lucro líquido dos vendedores"
+            tooltip="Total de repasse menos os custos por venda."
+            value={reportMoney(
+              consolidado?.custosVendas?.lucroLiquidoPlataformasCents ??
+                Math.round((consolidado?.totalRepasseConsolidado ?? 0) * 100),
+            )}
+            valueClassName={cn(
+              (consolidado?.custosVendas?.lucroLiquidoPlataformasCents ?? 0) < 0
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-cyan-600 dark:text-cyan-400',
+            )}
+            icon={Banknote}
+            iconClassName="text-cyan-600 bg-cyan-50 dark:bg-cyan-950/30 dark:text-cyan-400"
+          />
+        </ReportMetricSection>
+        <SaleCostBreakdown costs={consolidado?.custosVendas} />
 
         {/* ── Taxas Sim Int Pay: somente a margem aplicada ── */}
         <section className="flex flex-col gap-3">

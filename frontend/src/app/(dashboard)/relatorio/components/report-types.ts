@@ -10,6 +10,13 @@ export type ReportPage<T> = {
   page: number;
   pageSize: number;
 };
+/** Custos do vendedor nas vendas aprovadas (centavos). */
+export type SaleCostsSummary = {
+  costsCents: number;
+  salesWithCosts: number;
+  byName: { name: string; amountCents: number; salesCount: number }[];
+};
+
 export type ReportSummary = {
   unit: 'cents';
   participationOnly?: boolean;
@@ -33,6 +40,7 @@ export type ReportSummary = {
   afiliados?: { count: number; commissionCents: number };
   platformsCount: number;
   summary: {
+    saleCosts?: SaleCostsSummary;
     salesCount: number;
     grossCents: number;
     feesCents: number;
