@@ -1,3 +1,4 @@
+import { saleCostBreakdown } from '../../modules/sale-costs/sale-costs';
 import { generateOfferCode } from '../../modules/offer/offer-code';
 import {
   listAreaflixOfferOrders,
@@ -3893,7 +3894,17 @@ export class AdminController {
           : s + snapshotBuyerTotal(tx) - Number(tx.netAmount ?? 0),
       0,
     );
+    // Custos dos vendedores (oferta + informados pela plataforma) nas vendas do consolidado.
+    const saleCosts = await saleCostBreakdown(
+      this.prisma,
+      Prisma.sql`SELECT unnest(${txRowsLucro.map((t) => t.id)}::text[]) AS id`,
+    );
     const payload: Record<string, unknown> = {
+      custosVendas: {
+        ...saleCosts,
+        lucroLiquidoPlataformasCents:
+          Math.round(totalRepasseReal * 100) - saleCosts.costsCents,
+      },
       totalTransacoes,
       customersCount,
       valorBruto: brutoTotal,

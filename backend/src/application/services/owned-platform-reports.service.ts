@@ -1,3 +1,4 @@
+import { saleCostBreakdown } from '../../modules/sale-costs/sale-costs';
 import { canonicalTransactionPlatformTag } from '../../modules/platform-core/transaction-platform';
 import {
   BadRequestException,
@@ -412,6 +413,11 @@ export class OwnedPlatformReportsService {
         this.withdrawals(db, scope, filters),
         this.attributionGaps(db, scope, filters),
       ]);
+      // Seller costs of approved sales (offer + platform-reported); they only reduce net profit.
+      const saleCosts = await saleCostBreakdown(
+        db,
+        Prisma.sql`SELECT id FROM (${this.transactions(scope, filters)}) scoped WHERE status = 'COMPLETED'`,
+      );
       const afiliacao =
         actor.role === 'ADMIN'
           ? undefined
@@ -476,6 +482,7 @@ export class OwnedPlatformReportsService {
           ),
           withdrawalsCents: cents(sum(['APPROVED', 'COMPLETED'])),
           pendingWithdrawalsCents: cents(sum(['PENDING'])),
+          saleCosts,
           missingNetSnapshots: Number(row.missing),
           unattributedEntries: gaps,
           historicalAttributionComplete:

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { Prisma, TransactionStatus } from '@prisma/client';
+import { Prisma, type TransactionStatus } from '@prisma/client';
 import type { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 
 export const MAX_SALE_COSTS = 20;
@@ -180,4 +180,64 @@ export async function replaceTransactionCosts(
     }),
   ]);
   return next;
+}
+
+export type SaleCostBreakdown = {
+  costsCents: number;
+  salesWithCosts: number;
+  /** Totals per cost name (case-insensitive), largest first. */
+  byName: { name: string; amountCents: number; salesCount: number }[];
+};
+
+/**
+ * Aggregates the costs of the sales selected by `salesSql` (a query with an `id` column of
+ * Transaction ids), applying the same rules as `loadSaleCosts`: offer costs in force at the
+ * sale, replaced by same-named sale costs.
+ */
+export async function saleCostBreakdown(
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  salesSql: Prisma.Sql,
+): Promise<SaleCostBreakdown> {
+  const rows = await db.$queryRaw<
+    {
+      total: number;
+      name: string;
+      amountCents: bigint;
+      salesCount: bigint;
+    }[]
+  >(Prisma.sql`
+    WITH sales AS (
+      SELECT t.id, t."offerId", t."createdAt"
+      FROM "Transaction" t WHERE t.id IN (SELECT selected.id FROM (${salesSql}) selected)
+    ), lines AS (
+      SELECT s.id, tc.name, tc."amountCents" FROM sales s
+      JOIN "TransactionCost" tc ON tc."transactionId" = s.id
+      UNION ALL
+      SELECT s.id, oc.name, oc."amountCents" FROM sales s
+      JOIN "OfferCost" oc ON oc."offerId" = s."offerId"
+        AND oc."createdAt" <= s."createdAt"
+        AND (oc."removedAt" IS NULL OR oc."removedAt" > s."createdAt")
+      WHERE NOT EXISTS (
+        SELECT 1 FROM "TransactionCost" tc WHERE tc."transactionId" = s.id
+          AND lower(btrim(tc.name)) = lower(btrim(oc.name))
+      )
+    )
+    SELECT GROUPING(lower(btrim(name)))::int AS total, min(name) AS name,
+      coalesce(sum("amountCents"), 0) AS "amountCents",
+      count(DISTINCT id) FILTER (WHERE "amountCents" > 0) AS "salesCount"
+    FROM lines GROUP BY GROUPING SETS ((lower(btrim(name))), ())
+    ORDER BY 1 DESC, 3 DESC, 2`);
+  const total = rows.find((row) => row.total === 1);
+  const byName = rows
+    .filter((row) => row.total === 0)
+    .map((row) => ({
+      name: row.name,
+      amountCents: Number(row.amountCents),
+      salesCount: Number(row.salesCount),
+    }));
+  return {
+    costsCents: Number(total?.amountCents ?? 0),
+    salesWithCosts: Number(total?.salesCount ?? 0),
+    byName,
+  };
 }
