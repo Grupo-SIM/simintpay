@@ -3886,6 +3886,11 @@ export class AdminController {
     };
 
     const adquirentesResumo = buildAdquirentesResumo(txRowsLucro);
+    // Custo total realizado das adquirentes (fixo, % e juros) nas transações com snapshot.
+    const custoAdquirenteRealizado = txRowsLucro.reduce(
+      (s, tx) => s + (realizedAcquirerCost(tx) ?? 0),
+      0,
+    );
     // Parte da Sim por transação com snapshot: total do comprador − líquido gravado.
     const parteSimSnapshot = txRowsLucro.reduce(
       (s, tx) =>
@@ -3913,12 +3918,18 @@ export class AdminController {
         ...a,
         taxaSaque: a.adquirente === 'DOM' ? taxaSaqueDOM : 0,
       })),
+      // Lucro SimIntPay já líquido do custo das adquirentes: a soma das três
+      // linhas é igual a lucroTotalMaster (taxa + parcelamento = lucroSimpay).
       margemSimIntPay: {
         taxaPercentual: Number(
-          (parteSimSnapshot - totalParcelamentoSimIntPay).toFixed(2),
+          (
+            parteSimSnapshot -
+            custoAdquirenteRealizado -
+            totalParcelamentoSimIntPay
+          ).toFixed(2),
         ),
         parcelamento: Number(totalParcelamentoSimIntPay.toFixed(2)),
-        taxaSaque: Number(totalLucroSaque.toFixed(2)),
+        taxaSaque: Number((totalLucroSaque - totalTaxaSaque).toFixed(2)),
       },
       boleto,
       taxaParcelamentoBruto: Math.round(totalParcelamentoBruto * 100) / 100,
