@@ -3,6 +3,8 @@ import { CanonicalCardsController } from './canonical-cards.controller';
 import { CanonicalCardsService } from './canonical-cards.service';
 import { ReportSessionGuard } from './report-session.guard';
 import { PlatformLinksController } from './platform-links.controller';
+import { PlatformMachineController } from './platform-machine.controller';
+import { PlatformMachineService } from './platform-machine.service';
 import { PlatformCostsController } from './platform-costs.controller';
 import { PlatformSalesEventsController } from './platform-sales-events.controller';
 import { PlatformSalesEventsService } from './platform-sales-events.service';
@@ -42,6 +44,7 @@ import { PlatformEventsModule } from './platform-events.module';
     CanonicalCardsController,
     PlatformLinksController,
     PlatformCostsController,
+    PlatformMachineController,
     PlatformSalesEventsController,
     PlatformReportProjectionsController,
     PlatformSubscriptionCapabilitiesController,
@@ -64,6 +67,7 @@ import { PlatformEventsModule } from './platform-events.module';
     PaymentAttemptsService,
     PlatformPaymentsService,
     PlatformMerchantsService,
+    PlatformMachineService,
   ],
   exports: [
     PlatformContextService,

@@ -7,6 +7,7 @@ import { correlationIdMiddleware } from './presentation/middlewares/correlation-
 import { AllExceptionsFilter } from './presentation/filters/all-exceptions.filter';
 import { ptbrValidationExceptionFactory } from './infrastructure/validation/ptbr-validation.factory';
 import { PrismaService } from './infrastructure/database/prisma/prisma.service';
+import { initializePlatformMachineRegistry } from './modules/platform-core/platform-machine-registry';
 import { initializePlatformIntegrationsCache } from './modules/platform-integrations/platform-integrations.store';
 import { initializePlatformRegistryCache } from './modules/module.registry';
 import { initializePlatformTaxasCache } from './modules/platform-taxas/platform-taxas.store';
@@ -23,9 +24,16 @@ async function bootstrap() {
   // CORS — Liberando para todos os locallhosts em desenvolvimento
   const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
   app.enableCors({
-    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
       // Allow any localhost origin in development
-      if (!origin || origin.indexOf('localhost') !== -1 || origin.indexOf('127.0.0.1') !== -1) {
+      if (
+        !origin ||
+        origin.indexOf('localhost') !== -1 ||
+        origin.indexOf('127.0.0.1') !== -1
+      ) {
         callback(null, true);
         return;
       }
@@ -46,10 +54,12 @@ async function bootstrap() {
   });
 
   // Security headers
-  app.use(helmet({ 
-    crossOriginResourcePolicy: false,
-    referrerPolicy: { policy: 'no-referrer-when-downgrade' }
-  }));
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: false,
+      referrerPolicy: { policy: 'no-referrer-when-downgrade' },
+    }),
+  );
 
   // Middlewares
   app.use(correlationIdMiddleware);
@@ -71,6 +81,7 @@ async function bootstrap() {
   await initializePlatformRegistryCache(app.get(PrismaService));
   await initializePlatformTaxasCache(app.get(PrismaService));
   await initializePlatformIntegrationsCache(app.get(PrismaService));
+  await initializePlatformMachineRegistry(app.get(PrismaService));
 
   const port = process.env.PORT ?? 3001;
   await app.listen(port);

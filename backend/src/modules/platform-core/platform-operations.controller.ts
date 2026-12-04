@@ -168,6 +168,12 @@ export class PlatformOperationsController {
     });
   }
 
+  @Get('finance/machines/serials')
+  @Operation('finance:read')
+  machineSerials(@Req() request: PlatformRequest) {
+    return this.finance.machineSerials(request.platformContext);
+  }
+
   @Get('finance/transactions')
   @Operation('finance:read')
   transactions(

@@ -20,6 +20,7 @@ import {
   platformFeeSchedule,
   quotePaidAmount,
 } from '../../financial-policy/platform-fee-schedule';
+import { platformSerials } from '../../platform-core/platform-machine-registry';
 import { PlatformLedger } from './platform-ledger';
 import { fundEbookCommission } from '../../platform-core/ebook-commission-funding';
 import {
@@ -859,6 +860,17 @@ export class PlatformFinanceService {
 
   machines(context: FinancePlatformContext, query: MachinesQuery = {}) {
     return platformMachines(this.prisma, context.id, query);
+  }
+
+  /** Serials the authenticated platform owns, scoped by its own context (never by parameter). */
+  async machineSerials(context: FinancePlatformContext) {
+    const serials = await platformSerials(this.prisma, context.id, context.tag);
+    return {
+      serials: serials.map(({ serial, assignedAt }) => ({
+        serial,
+        assignedAt,
+      })),
+    };
   }
 
   async report(context: FinancePlatformContext) {
