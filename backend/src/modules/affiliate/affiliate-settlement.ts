@@ -12,6 +12,7 @@ type Allocation = {
   userId: string;
   amount: Prisma.Decimal;
   state: 'AVAILABLE' | 'LOCKED' | 'REVERSED';
+  reversedAmount: Prisma.Decimal;
 };
 
 /**
@@ -36,7 +37,7 @@ export async function settleAffiliate(
   if (!target) return;
   let allocations = await tx.$queryRaw<
     Allocation[]
-  >`SELECT "userId", amount, state FROM "AffiliateAllocation" WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`;
+  >`SELECT "userId", amount, state, "reversedAmount" FROM "AffiliateAllocation" WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`;
   if (!allocations.length) {
     if (!snapshot.affiliate || row.netAmount == null) return;
     if (row.status !== 'PENDING' && row.status !== 'DRAFT')
@@ -46,12 +47,18 @@ export async function settleAffiliate(
     const amount = affiliateAmount(snapshot, row.netAmount);
     await tx.$executeRaw`INSERT INTO "AffiliateAllocation" ("transactionId", "userId", amount, state, "isRenewal") VALUES (${row.id}, ${snapshot.affiliate.userId}, ${amount}, 'REVERSED', ${!!snapshot.affiliate.isRenewal})`;
     allocations = [
-      { userId: snapshot.affiliate.userId, amount, state: 'REVERSED' },
+      {
+        userId: snapshot.affiliate.userId,
+        amount,
+        state: 'REVERSED',
+        reversedAmount: new Prisma.Decimal(0),
+      },
     ];
   }
   for (const share of allocations) {
     if (share.state === target) continue;
-    const value = new Prisma.Decimal(share.amount);
+    // Partial refunds already reverted part of the amount: only the remainder moves.
+    const value = new Prisma.Decimal(share.amount).sub(share.reversedAmount);
     const balanceDelta = (
       target === 'REVERSED' ? new Prisma.Decimal(0) : value
     ).sub(share.state === 'REVERSED' ? 0 : value);
@@ -76,6 +83,6 @@ export async function settleAffiliate(
         platformId: snapshot.affiliate?.platformId ?? null,
       },
     });
-    await tx.$executeRaw`UPDATE "AffiliateAllocation" SET state = ${target} WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`;
+    await tx.$executeRaw`UPDATE "AffiliateAllocation" SET state = ${target}::text, "reversedAmount" = CASE WHEN ${target}::text = 'REVERSED' THEN amount ELSE "reversedAmount" END WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`;
   }
 }

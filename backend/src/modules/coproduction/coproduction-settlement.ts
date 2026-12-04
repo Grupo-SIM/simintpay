@@ -14,6 +14,7 @@ type Allocation = {
   userId: string;
   amount: Prisma.Decimal;
   state: 'AVAILABLE' | 'LOCKED' | 'REVERSED';
+  reversedAmount: Prisma.Decimal;
 };
 
 /** Status CAS is held by the caller. Allocation, every wallet and audits share its transaction. */
@@ -46,7 +47,7 @@ export async function settleCoproduction(
   if (!target) return true;
   let allocations = await tx.$queryRaw<
     Allocation[]
-  >`SELECT "userId", amount, state FROM "CoproductionAllocation" WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`;
+  >`SELECT "userId", amount, state, "reversedAmount" FROM "CoproductionAllocation" WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`;
   if (!allocations.length) {
     if (row.status !== 'PENDING' && row.status !== 'DRAFT')
       throw new ConflictException('Distribuição original ausente');
@@ -55,12 +56,17 @@ export async function settleCoproduction(
     const shares = allocateNet(snapshot, row.netAmount);
     for (const share of shares)
       await tx.$executeRaw`INSERT INTO "CoproductionAllocation" ("transactionId", "userId", amount, state) VALUES (${row.id}, ${share.userId}, ${share.amount}, 'REVERSED')`;
-    allocations = shares.map((s) => ({ ...s, state: 'REVERSED' }));
+    allocations = shares.map((s) => ({
+      ...s,
+      state: 'REVERSED',
+      reversedAmount: new Prisma.Decimal(0),
+    }));
   }
   // Stable ordering prevents deadlocks between sales sharing several beneficiaries.
   for (const share of allocations) {
     if (share.state === target) continue;
-    const value = new Prisma.Decimal(share.amount);
+    // Partial refunds already reverted part of the amount: only the remainder moves.
+    const value = new Prisma.Decimal(share.amount).sub(share.reversedAmount);
     // Wallet balance includes reserved principal; availability subtracts lockedBalance once.
     const balanceDelta = (
       target === 'REVERSED' ? new Prisma.Decimal(0) : value
@@ -89,7 +95,7 @@ export async function settleCoproduction(
         ...(share.userId === snapshot.ownerUserId ? ownerMetadata : {}),
       },
     });
-    await tx.$executeRaw`UPDATE "CoproductionAllocation" SET state = ${target} WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`;
+    await tx.$executeRaw`UPDATE "CoproductionAllocation" SET state = ${target}::text, "reversedAmount" = CASE WHEN ${target}::text = 'REVERSED' THEN amount ELSE "reversedAmount" END WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`;
   }
   return true;
 }

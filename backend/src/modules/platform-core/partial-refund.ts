@@ -1,5 +1,6 @@
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
 import { snapshotFrom } from '../coproduction/coproduction';
+import { canonicalTransactionPlatformTag } from './transaction-platform';
 import { AffiliateCommissionService } from '../../application/services/affiliate-commission.service';
 import { Logger } from '@nestjs/common';
 import { Prisma, type Transaction } from '@prisma/client';
@@ -62,14 +63,152 @@ export async function partialRefundWalletDebited(
   );
 }
 
+type ReversalContext = {
+  total: Prisma.Decimal;
+  gross: Prisma.Decimal;
+  sequence: number;
+  source: PartialRefundInput['source'];
+};
+
+async function reverseOwnerCredit(
+  p: Prisma.TransactionClient,
+  row: Transaction,
+  ctx: ReversalContext,
+): Promise<Prisma.Decimal> {
+  const credit = await p.balanceLog.findFirst({
+    where: {
+      transactionId: row.id,
+      action: {
+        in: [
+          'DOM_WEBHOOK_COMPLETED',
+          'CHARGE_APPROVED_COMPLETED',
+          'LINK_SETTLEMENT_COMPLETED',
+        ],
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (!credit || !new Prisma.Decimal(credit.balanceDelta).gt(0)) {
+    logger.error(
+      `Tx ${row.id}: crédito original não encontrado; estorno parcial registrado sem débito`,
+    );
+    return new Prisma.Decimal(0);
+  }
+  const alreadyDebited = await partialRefundWalletDebited(p, row.id);
+  const debit = proportionalShare(
+    credit.balanceDelta,
+    ctx.total,
+    ctx.gross,
+  ).sub(alreadyDebited);
+  if (debit.gt(0)) {
+    await applyWalletEntry(p, {
+      userId: row.userId,
+      transactionId: row.id,
+      action:
+        row.settlementBasis === 'FINAL_NET'
+          ? 'LINK_SETTLEMENT_PARTIAL_REFUND'
+          : 'DOM_WEBHOOK_PARTIAL_REFUND',
+      balanceDelta: debit.neg(),
+      lockedDelta: 0,
+      source: ctx.source,
+      metadata: {
+        refundSequence: ctx.sequence,
+        totalRefunded: ctx.total.toString(),
+      },
+    });
+  }
+  return debit.gt(0) ? debit : new Prisma.Decimal(0);
+}
+
+type AllocationTable = {
+  table:
+    | 'CoproductionAllocation'
+    | 'AffiliateAllocation'
+    | 'MarginAffiliateAllocation';
+  action: string;
+  nature: 'COPRODUCTION' | 'AFFILIATE';
+};
+
+const ALLOCATION_TABLES: AllocationTable[] = [
+  {
+    table: 'CoproductionAllocation',
+    action: 'COPRODUCTION_PARTIAL_REFUND',
+    nature: 'COPRODUCTION',
+  },
+  {
+    table: 'AffiliateAllocation',
+    action: 'AFFILIATE_PARTIAL_REFUND',
+    nature: 'AFFILIATE',
+  },
+  {
+    table: 'MarginAffiliateAllocation',
+    action: 'AFFILIATE_MARGIN_PARTIAL_REFUND',
+    nature: 'AFFILIATE',
+  },
+];
+
+type AllocationRow = {
+  userId: string;
+  amount: Prisma.Decimal;
+  state: 'AVAILABLE' | 'LOCKED' | 'REVERSED';
+  reversedAmount: Prisma.Decimal;
+};
+
+/**
+ * Reverts each stored allocation by round(amount x refunded / gross) minus what earlier partial refunds
+ * already took, so rounding never accumulates. Rows are locked FOR UPDATE ordered by userId (same as the
+ * settlers); the state is untouched until the status flow reverts the remainder. LOCKED shares also
+ * release the matching reserve. Returns the total debited across all beneficiaries.
+ */
+async function reverseAllocationsProportionally(
+  p: Prisma.TransactionClient,
+  row: Transaction,
+  ctx: ReversalContext,
+): Promise<Prisma.Decimal> {
+  let debited = new Prisma.Decimal(0);
+  for (const { table, action, nature } of ALLOCATION_TABLES) {
+    const allocations = await p.$queryRaw<AllocationRow[]>(
+      Prisma.sql`SELECT "userId", amount, state, "reversedAmount" FROM ${Prisma.raw(`"${table}"`)} WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`,
+    );
+    for (const share of allocations) {
+      if (share.state === 'REVERSED') continue;
+      const amount = new Prisma.Decimal(share.amount);
+      const target = proportionalShare(amount, ctx.total, ctx.gross);
+      const debit = target.sub(share.reversedAmount);
+      if (debit.lte(0)) continue;
+      await applyWalletEntry(p, {
+        userId: share.userId,
+        transactionId: row.id,
+        action,
+        source: ctx.source,
+        platformTag:
+          canonicalTransactionPlatformTag(row.platformTag) === 'EBOOK'
+            ? 'EBOOK'
+            : row.platformTag,
+        nature,
+        balanceDelta: debit.neg(),
+        lockedDelta: share.state === 'LOCKED' ? debit.neg() : 0,
+        metadata: {
+          refundSequence: ctx.sequence,
+          totalRefunded: ctx.total.toString(),
+        },
+      });
+      await p.$executeRaw(
+        Prisma.sql`UPDATE ${Prisma.raw(`"${table}"`)} SET "reversedAmount" = ${target} WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`,
+      );
+      debited = debited.add(debit);
+    }
+  }
+  return debited;
+}
+
 /**
  * Registers the difference between what the acquirer reports as refunded and what is recorded, and reverts
  * the matching share of the owner credit and of the legacy affiliate commission. The caller owns `p`: record,
  * wallet and audit commit or roll back together. Idempotent through the cumulative total (`externalRef`).
  *
- * Sales with a settlement snapshot (coproduction, affiliate, margin) are recorded but not debited here: their
- * allocations are per-beneficiary and are reverted by the full-refund flow, so a partial reversal needs
- * its own decision. That case is logged and flagged in the status history.
+ * Sales with a settlement snapshot (coproduction, affiliate, margin) revert every beneficiary's allocation
+ * proportionally and record it in `reversedAmount`; the full-refund flow reverts only the remainder.
  */
 export async function applyPartialRefund(
   p: Prisma.TransactionClient,
@@ -119,49 +258,30 @@ export async function applyPartialRefund(
     },
   });
 
-  const hasSnapshot = snapshotFrom(row.financialSnapshot) != null;
+  const snapshot = snapshotFrom(row.financialSnapshot);
+  const hasSnapshot = snapshot != null;
   let walletDebit = new Prisma.Decimal(0);
-  if (!closing && !hasSnapshot) {
-    const credit = await p.balanceLog.findFirst({
-      where: {
-        transactionId: row.id,
-        action: {
-          in: [
-            'DOM_WEBHOOK_COMPLETED',
-            'CHARGE_APPROVED_COMPLETED',
-            'LINK_SETTLEMENT_COMPLETED',
-          ],
-        },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-    if (credit && new Prisma.Decimal(credit.balanceDelta).gt(0)) {
-      const alreadyDebited = await partialRefundWalletDebited(p, row.id);
-      walletDebit = proportionalShare(credit.balanceDelta, total, gross).sub(
-        alreadyDebited,
-      );
-      if (walletDebit.gt(0)) {
-        await applyWalletEntry(p, {
-          userId: row.userId,
-          transactionId: row.id,
-          action:
-            row.settlementBasis === 'FINAL_NET'
-              ? 'LINK_SETTLEMENT_PARTIAL_REFUND'
-              : 'DOM_WEBHOOK_PARTIAL_REFUND',
-          balanceDelta: walletDebit.neg(),
-          lockedDelta: 0,
+  if (!closing) {
+    // Beneficiaries with a stored allocation (coproduction incl. the owner, affiliate, margin) are reverted
+    // per allocation; the owner of a sale without coproduction participants follows the regular credit.
+    const allocationDebit = hasSnapshot
+      ? await reverseAllocationsProportionally(p, row, {
+          total,
+          gross,
+          sequence,
           source: input.source,
-          metadata: {
-            refundSequence: sequence,
-            totalRefunded: total.toString(),
-          },
-        });
-      }
-    } else {
-      logger.error(
-        `Tx ${row.id}: crédito original não encontrado; estorno parcial registrado sem débito`,
-      );
+        })
+      : new Prisma.Decimal(0);
+    const ownerHasAllocation = (snapshot?.participants.length ?? 0) > 0;
+    if (!ownerHasAllocation) {
+      walletDebit = await reverseOwnerCredit(p, row, {
+        total,
+        gross,
+        sequence,
+        source: input.source,
+      });
     }
+    walletDebit = walletDebit.add(allocationDebit);
     const commission = await p.affiliateCommission.findUnique({
       where: { transactionId: row.id },
     });
@@ -172,10 +292,6 @@ export async function applyPartialRefund(
         proportionalShare(commission.commissionAmount, total, gross),
       );
     }
-  } else if (hasSnapshot) {
-    logger.error(
-      `Tx ${row.id} tem snapshot de liquidação (coprodução/afiliado): estorno parcial registrado sem reversão automática`,
-    );
   }
 
   await p.transactionStatusHistory.create({
@@ -191,7 +307,6 @@ export async function applyPartialRefund(
         totalRefunded: total.toString(),
         fullyRefunded: total.eq(gross),
         walletDebit: walletDebit.toString(),
-        ...(hasSnapshot ? { pendingAllocationReversal: true } : {}),
       },
     },
   });

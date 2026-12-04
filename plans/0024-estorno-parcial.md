@@ -1,6 +1,6 @@
 # Estorno parcial (Dom)
 
-Plano proposto em 2026-11-13. **Em execução (2026-12-03): fases 1 a 3 implementadas, exceto reconciliação por polling e coprodução/afiliado de snapshot; fases 0, 4 e 5 pendentes.** Nenhuma migração foi aplicada em banco real; o dono executa as migrações.
+Plano proposto em 2026-11-13. **Em execução (2026-12-03): fases 1 a 3 implementadas, exceto reconciliação por polling (coprodução/afiliado/margem de snapshot implementados com `reversedAmount` por alocação); fases 0, 4 e 5 pendentes.** Nenhuma migração foi aplicada em banco real; o dono executa as migrações.
 
 ## 1. Objetivo
 
@@ -35,7 +35,7 @@ Fonte: [dom-pagamentos.readme.io](https://dom-pagamentos.readme.io) (Estornar tr
 - Dois caminhos de liquidação de estorno, ambos total e com `netAmount` integral:
   - `settleFinalNet` (`modules/platform-core/link-settlement.ts`), para `settlementBasis=FINAL_NET`, que reverte o crédito registrado em `BalanceLog` (`LINK_SETTLEMENT_COMPLETED`);
   - ramo legado de `process-dom-webhook.use-case.ts` (~linha 484-560), com `creditedSettlementAmount`.
-- Coprodução (`settleCoproduction`) marca cada `CoproductionAllocation` como `REVERSED` por inteiro (estado por alocação, sem valor parcial).
+- (Antes da implementação) Coprodução (`settleCoproduction`) marcava cada `CoproductionAllocation` como `REVERSED` por inteiro (estado por alocação, sem valor parcial).
 - Afiliado (`AffiliateCommissionService.reverseForTransaction`) reverte a comissão inteira (`CREDITED` → `REVERSED`).
 - Avisos ao webhook externo:
   - caminho não assinado: `notifyPaymentLinkExternalWebhook` (`process-dom-webhook.use-case.ts:1760`), com `amountCharged` e `netAmount` originais;

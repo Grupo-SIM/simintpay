@@ -1106,6 +1106,8 @@ model CoproductionAllocation {
   userId String
   amount Decimal @db.Decimal(12, 2)
   state String
+  /// Part of amount already reverted by partial refunds.
+  reversedAmount Decimal @default(0) @db.Decimal(12, 2)
   createdAt DateTime @default(now())
   @@id([transactionId, userId])
   @@index([userId])
@@ -1462,6 +1464,8 @@ model AffiliateAllocation {
   userId String
   amount Decimal @db.Decimal(12, 2)
   state String
+  /// Part of amount already reverted by partial refunds.
+  reversedAmount Decimal @default(0) @db.Decimal(12, 2)
   isRenewal Boolean @default(false)
   createdAt DateTime @default(now())
   @@id([transactionId, userId])
@@ -1507,6 +1511,8 @@ model MarginAffiliateAllocation {
   userId String
   amount Decimal @db.Decimal(12, 2)
   state String
+  /// Part of amount already reverted by partial refunds.
+  reversedAmount Decimal @default(0) @db.Decimal(12, 2)
   isRenewal Boolean @default(false)
   createdAt DateTime @default(now())
   @@id([transactionId, userId])
