@@ -644,13 +644,18 @@ export class OwnedPlatformReportsService {
     });
   }
 
-  /** All-time totals of the same population, ignoring period and search. */
-  async walletBalanceTotals(user: JwtPayload, admin: boolean) {
+  /** Totals of the same population: received and withdrawn follow the period, search is ignored. */
+  async walletBalanceTotals(
+    user: JwtPayload,
+    filters: Filters,
+    admin: boolean,
+  ) {
+    const range = reportPeriod(filters);
     return this.snapshot(async (db) => {
       const actor = await this.actor(db, user);
       if (admin && actor.role !== 'ADMIN')
         throw new ForbiddenException('Exige administrador');
-      return walletBalanceTotals(db, admin ? undefined : actor.id);
+      return walletBalanceTotals(db, admin ? undefined : actor.id, range);
     });
   }
 

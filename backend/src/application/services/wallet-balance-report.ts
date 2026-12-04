@@ -201,8 +201,17 @@ async function walletPeople(
   });
 }
 
-/** All-time totals of every listed wallet (same population as the list), never filtered by period or search. */
-export async function walletBalanceTotals(db: Db, onlyUserId?: string) {
+/**
+ * Totals of every listed wallet (same population as the list), never filtered by search. The available balance and
+ * pending withdrawals are current; received (Faturado) and withdrawn (Saque) follow the period when one is given.
+ */
+export async function walletBalanceTotals(
+  db: Db,
+  onlyUserId?: string,
+  range: Range = {},
+) {
+  const inPeriod = (column: string) =>
+    Prisma.sql`${Prisma.raw(column)} >= ${range.start ?? new Date(0)} AND ${Prisma.raw(column)} < ${range.end ?? new Date('9999-01-01')}`;
   const scope = Prisma.sql`SELECT w."userId" FROM "Wallet" w JOIN "User" u ON u.id = w."userId"
     WHERE (w.balance <> 0 OR w."lockedBalance" <> 0)
     ${onlyUserId ? Prisma.sql`AND u.id = ${onlyUserId}` : Prisma.sql`AND u.role <> 'ADMIN'`}`;
@@ -212,10 +221,10 @@ export async function walletBalanceTotals(db: Db, onlyUserId?: string) {
     ),
     db.$queryRaw<{ received: Prisma.Decimal }[]>(
       Prisma.sql`SELECT coalesce(sum("balanceDelta"), 0) AS received FROM "BalanceLog" bl
-        WHERE "userId" IN (${scope}) AND NOT ${ownMovementSql}`,
+        WHERE "userId" IN (${scope}) AND NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}`,
     ),
     db.$queryRaw<{ withdrawn: Prisma.Decimal; pending: Prisma.Decimal }[]>(
-      Prisma.sql`SELECT coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED')), 0) AS withdrawn,
+      Prisma.sql`SELECT coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED') AND ${inPeriod('"createdAt"')}), 0) AS withdrawn,
         coalesce(sum("grossAmount") FILTER (WHERE status = 'PENDING'), 0) AS pending
         FROM "WithdrawRequest" WHERE "userId" IN (${scope})`,
     ),

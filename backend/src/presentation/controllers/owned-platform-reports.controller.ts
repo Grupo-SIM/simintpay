@@ -22,8 +22,11 @@ export class OwnedPlatformReportsController {
   ) {
     return this.reports.ownBalances(user, query);
   }
-  @Get('saldos-carteira/resumo') walletTotals(@CurrentUser() user: JwtPayload) {
-    return this.reports.walletBalanceTotals(user, false);
+  @Get('saldos-carteira/resumo') walletTotals(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: Filters,
+  ) {
+    return this.reports.walletBalanceTotals(user, query, false);
   }
   @Get('saldos-carteira') walletBalances(
     @CurrentUser() user: JwtPayload,
@@ -102,8 +105,9 @@ export class PlatformReportBalancesController {
   }
   @Get('saldos-carteiras/resumo') walletTotals(
     @CurrentUser() user: JwtPayload,
+    @Query() query: Filters,
   ) {
-    return this.reports.walletBalanceTotals(user, true);
+    return this.reports.walletBalanceTotals(user, query, true);
   }
   @Get('saldos-carteiras') walletBalances(
     @CurrentUser() user: JwtPayload,
