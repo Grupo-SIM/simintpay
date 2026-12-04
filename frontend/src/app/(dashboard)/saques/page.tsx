@@ -1,11 +1,9 @@
 'use client';
 
 import { useState, Suspense, useCallback, useMemo, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
-  ArrowLeftRight,
   ArrowUpRight,
   Clock,
   AlertCircle,
@@ -371,12 +369,6 @@ function SaquesContent() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/saques/transferir">
-            <ActionButton>
-              <ArrowLeftRight className="h-4 w-4" />
-              Transferir saldo
-            </ActionButton>
-          </Link>
           <ActionButton
             variant="primary"
             onClick={() => setModalOpen(true)}
