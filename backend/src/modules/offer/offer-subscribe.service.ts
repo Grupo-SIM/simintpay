@@ -363,6 +363,7 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
         pricing.financialSnapshot,
         coproduction,
       ),
+      offerId: offer.id,
       userId: offer.ownerUserId,
       amount: new Prisma.Decimal(pricing.totalAmount),
       netAmount: new Prisma.Decimal(pricing.netAmount),

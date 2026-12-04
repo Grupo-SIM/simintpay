@@ -548,6 +548,7 @@ export class OfferRenewalService {
         frozen.financialSnapshot,
         coproduction,
       ),
+      offerId: offer.id,
       userId: offer.ownerUserId,
       amount: new Prisma.Decimal(amount),
       netAmount: new Prisma.Decimal(frozen.netAmount),

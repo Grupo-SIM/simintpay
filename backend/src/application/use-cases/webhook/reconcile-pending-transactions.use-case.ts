@@ -774,6 +774,7 @@ export class ReconcilePendingTransactionsUseCase {
         await p.transaction.create({
           data: {
             id: txId,
+            offerId: offer.id,
             status: 'PENDING',
             acquirer: 'DOM',
             settlementBasis: 'FINAL_NET',

@@ -116,6 +116,7 @@ export async function recordCyclePayment(
   const row = await tx.transaction.create({
     data: {
       userId: charge.ownerUserId,
+      offerId: offer.id,
       amount: new Prisma.Decimal(quote.totalAmount),
       netAmount: new Prisma.Decimal(quote.netAmount),
       totalFee: new Prisma.Decimal(totalFee),

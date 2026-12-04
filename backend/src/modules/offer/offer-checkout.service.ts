@@ -249,6 +249,7 @@ export class OfferCheckoutService {
         financialQuote.financialSnapshot,
         coproduction,
       ),
+      offerId: offer.id,
       userId: offer.ownerUserId,
       amount: new Prisma.Decimal(totalAmount),
       netAmount: new Prisma.Decimal(netAmount),
