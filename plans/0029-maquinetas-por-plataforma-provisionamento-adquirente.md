@@ -15,10 +15,19 @@ a lógica já está aqui e nada precisa ser portado.
 - A **listagem** `GET /transactions` não traz `serial_number`; vendas físicas têm `type_operation = fisical`.
 - O **detalhe** `GET /transactions/:id` traz `serial_number`, mas com o texto genérico "Pagamento referente à transação
   realizada em ponto de venda físico." — **a DOM não expõe o serial do terminal**.
-- Logo, o casamento por serial de `SyncMaquinetasUseCase.matchMachinePlatform` nunca acerta. As vendas físicas hoje caem
-  por `customer_document` (CNPJ de 14 dígitos, mesmo CNPJ nas 6 vendas observadas) ou por nome genérico
-  (`Cliente POS`, `PAYWAVE/VISA`) para a plataforma padrão.
-- Consequência: **a chave de atribuição disponível é o CNPJ (estabelecimento) da venda**, não o serial.
+- O **webhook** `CHARGE-*` documenta `type = physical` e `serial_number` com serial real (exemplo `2BG55VCAV8`), e
+  `process-dom-webhook.use-case.ts` (`detectSerial`/`handleMachineSync`) já atribui a venda pelo serial. Ou seja, o
+  caminho principal é o webhook, por **serial**. O sync periódico (listagem, sem serial) é só rede de segurança e cai no
+  CNPJ (`customer_document`) ou nome genérico.
+- Ressalva: no único detalhe consultado o `serial_number` veio com o texto genérico acima, então o serial pode faltar em
+  algumas vendas. Antes da Fase 2, medir em webhooks reais (`WebhookEvent`, banco local/cópia) a taxa de vendas físicas
+  com serial válido.
+- Hoje o serial vem de `MACHINE_SERIALS` (texto separado por vírgula) em `PlatformIntegration`, lido em dois lugares
+  (webhook e sync). O fluxo troca isso por tabela com um único leitor.
+
+## Decisão
+
+Chave de atribuição = **serial** (webhook) com **CNPJ** como fallback do sync. Dono único por serial.
 
 ## (Versão anterior, a revisar após decisão sobre a chave de atribuição)
 
