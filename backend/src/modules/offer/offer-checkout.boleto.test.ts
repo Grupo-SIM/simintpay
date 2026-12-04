@@ -310,16 +310,12 @@ describe('offer boleto charge', () => {
     }
   });
 
-  test('refused when not accepted by the offer, or unsupported by the acquirer', async () => {
+  test('refused when not accepted by the offer, or ', async () => {
     const pixOnly = setup({ acceptedMethods: ['PIX'] });
     await expect(pixOnly.charge()).rejects.toThrow(
       'Esta oferta não aceita pagamento via boleto',
     );
-    const frendz = setup({}, { acquirer: Acquirer.FRENDZ });
-    await expect(frendz.charge()).rejects.toThrow(
-      'O adquirente desta oferta não suporta boleto',
-    );
-    for (const s of [pixOnly, frendz]) {
+    for (const s of [pixOnly]) {
       expect(s.db.base.rows()).toHaveLength(0);
       expect(s.db.charges).toHaveLength(0);
       expect(s.offer.usedCount).toBe(0);

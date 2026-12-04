@@ -117,7 +117,7 @@ test('inactive product, account and unsupported acquirer block writes', async ()
     if (mode === 'acquirer')
       p.platform.findUnique.mockImplementation(async () => ({
         isActive: true,
-        acquirer: 'FRENDZ',
+        acquirer: 'UNSUPPORTED',
         owner: { isActive: true },
       }));
     await expect(ledger.record('PAGATG', input, true)).rejects.toThrow();

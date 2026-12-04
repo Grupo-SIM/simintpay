@@ -9,8 +9,6 @@
 export enum Acquirer {
   /** DOM Pagamentos — adquirente original (apiv3.dompagamentos.com.br). */
   DOM = 'DOM',
-  /** Frendz — segunda adquirente (api.frendz.com.br/api/public/v1). */
-  FRENDZ = 'FRENDZ',
 }
 
 /** Adquirente usada quando nenhuma está explicitamente configurada para a loja. */

@@ -49,7 +49,6 @@ import {
 } from '../../core/services/payment-gateway.interface';
 import { PaymentGatewayResolver } from '../../infrastructure/http/payment-gateway.resolver';
 import { Acquirer } from '../../core/services/acquirer.enum';
-import { getFrendzApiToken } from '../../modules/frendz/frendz.config';
 import { Prisma } from '@prisma/client';
 import { VoucherService } from '../../application/use-cases/voucher/voucher.service';
 import { CheckoutEventsService } from '../../application/services/checkout-events.service';
@@ -293,12 +292,9 @@ export class CheckoutController {
       });
     }
 
-    // Roteia para a adquirente da loja. Token: api_token p/ Frendz, DOM_TOKEN p/ DOM.
+    // Roteia para a adquirente da loja (DOM_TOKEN).
     const gateway = this.gatewayResolver.byAcquirer(acquirer);
-    const gatewayToken =
-      acquirer === Acquirer.FRENDZ
-        ? (getFrendzApiToken(storeSlug) ?? '')
-        : domToken;
+    const gatewayToken = domToken;
 
     const enrolled = adopted
       ? false
@@ -324,9 +320,7 @@ export class CheckoutController {
     if (enrolled)
       await bindEbookPayment(this.prisma, transaction.id, payment.id);
     // Persiste a adquirente e o id externo. Para a DOM, mantém domPaymentId
-    // (consumido pelo webhook/sync atuais). Para a Frendz, o webhook localiza
-    // por (acquirer, externalPaymentId) — não escreve em domPaymentId, que é
-    // @unique e exclusivo do fluxo DOM.
+    // (consumido pelo webhook/sync atuais).
     if (adopted) {
       // A entrada do vendedor mantém a chave EBOOK_PENDING_ (reenvio de finance/entries não duplica);
       // o webhook a encontra por (externalPaymentId) e a conclui uma única vez.

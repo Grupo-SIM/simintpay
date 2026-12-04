@@ -51,7 +51,7 @@ com documento, nome e e-mail completos; donos externos identificados por tags;
 vínculos por documento com contas existentes; carteiras ausentes com saldo zero.
 Cadastros existentes são preservados. Donos excluídos/inativos não são reativados.
 Dados incompletos são contabilizados, sem inventar CPF, e-mail ou senha.
-Tags reconhecidas: EBOOK/EBOOKSIM, RENOVADA, REVALIDA, BOSQUE, PAGATG, FRENDZ e ATLAS.
+Tags reconhecidas: EBOOK/EBOOKSIM, RENOVADA, REVALIDA, BOSQUE, PAGATG e ATLAS.
 
 Criações usam `skipDuplicates`. Interrupção pode deixar parte dos cadastros criada;
 nova execução completa os restantes. Não há exclusões nem incrementos de receita.

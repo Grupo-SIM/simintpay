@@ -60,39 +60,6 @@ describe('PlatformWebhookController', () => {
       processor.execute.mock.calls[0][0].payload.data.amountWithoutAllFee,
     ).toBe(9);
   });
-  test('Frendz validates configured payload token without permissive fallback', async () => {
-    const { controller, platform, prisma, processor } = fixture();
-    platform.acquirer = 'FRENDZ';
-    prisma.transaction.findFirst.mockResolvedValue({
-      id: 'local',
-      acquirer: 'FRENDZ',
-      description: '[TENANT:SHOP]',
-      platformTag: 'SHOP',
-      netAmount: new Prisma.Decimal(9),
-      amount: new Prisma.Decimal(10),
-    } as never);
-    await controller.handle(
-      'SHOP',
-      'frendz',
-      '',
-      {},
-      {
-        token: 'secret',
-        status: 'paid',
-        transaction: { id: 'payment', amount: 1000 },
-      },
-    );
-    expect(processor.execute).toHaveBeenCalledTimes(1);
-    await expect(
-      controller.handle(
-        'SHOP',
-        'frendz',
-        '',
-        {},
-        { token: 'wrong', status: 'paid', transaction: { id: 'payment' } },
-      ),
-    ).rejects.toMatchObject({ status: 401 });
-  });
   test('rejects forged signature before lookup or persistence', async () => {
     const { controller, prisma, processor } = fixture();
     await expect(
@@ -112,7 +79,7 @@ describe('PlatformWebhookController', () => {
   test('does not select different acquirer or allow unconfigured secret', async () => {
     const { controller, prisma } = fixture();
     await expect(
-      controller.handle('SHOP', 'frendz', signature, { rawBody }, body),
+      controller.handle('SHOP', 'other', signature, { rawBody }, body),
     ).rejects.toMatchObject({ status: 422 });
     prisma.platformIntegration.findUnique.mockResolvedValue(null as never);
     await expect(

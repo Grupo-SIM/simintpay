@@ -87,7 +87,7 @@ describe('charge outcome classification', () => {
     expect(
       classifyChargeOutcome(
         markChargeAttempt(new BadRequestException('failed'), {
-          provider: 'FRENDZ',
+          provider: 'DOM',
           httpStatus: 422,
           providerCode: 'INVALID_CUSTOMER',
         }),
@@ -96,7 +96,7 @@ describe('charge outcome classification', () => {
       safeToRetry: false,
       evidenceType: 'ambiguous',
       requestDispatched: true,
-      provider: 'FRENDZ',
+      provider: 'DOM',
       httpStatus: 422,
       providerCode: 'INVALID_CUSTOMER',
     });

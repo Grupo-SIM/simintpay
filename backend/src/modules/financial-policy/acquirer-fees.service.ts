@@ -147,7 +147,7 @@ export class AcquirerFeesService {
     await this.admin(user);
     if (typeof active !== 'boolean')
       throw new BadRequestException('Estado inválido');
-    if (active && !['DOM', 'FRENDZ'].includes(code))
+    if (active && code !== 'DOM')
       throw new BadRequestException('Adquirente sem processamento disponível');
     return {
       data: await this.serializable(async (tx) => {

@@ -79,10 +79,7 @@ test('rejects absent central credential with actionable error and no writes', as
   expect(db.paymentIntegrationProfile.upsert).not.toHaveBeenCalled();
 });
 test('never reactivates disabled profiles or changes their acquirer', async () => {
-  for (const profile of [
-    { isActive: false, acquirer: 'DOM' },
-    { isActive: true, acquirer: 'FRENDZ' },
-  ]) {
+  for (const profile of [{ isActive: false, acquirer: 'DOM' }]) {
     const { db, run } = fixture(profile);
     process.env.DOM_TOKEN = 'admin-account';
     await expect(run()).rejects.toMatchObject({ status: 422 });

@@ -26,7 +26,6 @@ const platformByTenant: Record<string, string> = {
   REVALIDA: 'revalida',
   BOSQUE: 'bosque',
   PAGATG: 'pagatg',
-  FRENDZ: 'frendz',
   ATLAS: 'atlas',
 };
 const batchSize = 500;

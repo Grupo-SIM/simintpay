@@ -56,7 +56,7 @@ export type FinancePlatformContext = {
   id: string;
   tag: string;
   ownerUserId: string;
-  acquirer: 'DOM' | 'FRENDZ';
+  acquirer: 'DOM';
 };
 export type FinancePage = { page?: number; limit?: number; status?: string };
 export type FinanceTransactionsQuery = FinancePage & {
@@ -1018,7 +1018,7 @@ export class PlatformFinanceService {
     reserveWallet?: boolean;
     /** @deprecated Ignored: every wallet reservation is logged. */
     logBalance?: boolean;
-    acquirer?: 'DOM' | 'FRENDZ';
+    acquirer?: 'DOM';
     integrationRequestId?: string;
     context?: FinancePlatformContext;
     merchantId?: string;

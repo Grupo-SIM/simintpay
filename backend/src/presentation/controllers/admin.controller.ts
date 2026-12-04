@@ -1334,7 +1334,7 @@ export class AdminController {
    * Fonte única dos relatórios por produto: o ledger local.
    *
    * A listagem DOM é somente uma integração de adquirente. Usá-la nos cards
-   * fazia a tela perder Frendz e qualquer adquirente futura, além de divergir
+   * fazia a tela perder qualquer adquirente futura, além de divergir
    * da tabela do produto, que já lê Transaction.
    */
   private async findLocalPlatformReportTransactions(

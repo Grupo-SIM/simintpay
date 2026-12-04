@@ -72,7 +72,7 @@ describe('corporate subscription capabilities', () => {
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(f.execute).not.toHaveBeenCalled();
     f.context.tag = 'PAGATG';
-    f.context.acquirer = 'FRENDZ';
+    (f.context as any).acquirer = 'UNSUPPORTED';
     await expect(
       f.service.createPlan(f.context, {
         name: 'Plan',

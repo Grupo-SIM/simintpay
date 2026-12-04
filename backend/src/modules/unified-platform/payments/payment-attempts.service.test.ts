@@ -48,7 +48,7 @@ function fixture(status: PaymentAttemptStatus = PaymentAttemptStatus.RESERVED) {
 describe('durable payment attempts', () => {
   test('blocks a replay when a provider dispatch is already uncertain', async () => {
     const { service, db } = fixture(PaymentAttemptStatus.DISPATCHING);
-    expect((await service.reserve('transaction-1', Acquirer.FRENDZ)).kind).toBe(
+    expect((await service.reserve('transaction-1', Acquirer.DOM)).kind).toBe(
       'blocked',
     );
     expect(db.paymentAttempt.create).not.toHaveBeenCalled();
@@ -56,12 +56,12 @@ describe('durable payment attempts', () => {
 
   test('allocates an immutable distinct reference only after proven pre-creation failure', async () => {
     const { service, db } = fixture(PaymentAttemptStatus.PRE_CREATION_FAILED);
-    const result = await service.reserve('transaction-1', Acquirer.FRENDZ);
+    const result = await service.reserve('transaction-1', Acquirer.DOM);
     expect(result.kind).toBe('reserved');
     expect(db.paymentAttempt.create).toHaveBeenCalledWith({
       data: {
         transactionId: 'transaction-1',
-        provider: Acquirer.FRENDZ,
+        provider: Acquirer.DOM,
         sequence: 2,
         externalReference: 'pay_transaction-1_2',
         status: PaymentAttemptStatus.RESERVED,
@@ -72,11 +72,11 @@ describe('durable payment attempts', () => {
   test('terminal nonpayable evidence unlocks the next attempt, generic failure does not', async () => {
     const terminal = fixture(PaymentAttemptStatus.TERMINAL_NONPAYABLE);
     expect(
-      (await terminal.service.reserve('transaction-1', Acquirer.FRENDZ)).kind,
+      (await terminal.service.reserve('transaction-1', Acquirer.DOM)).kind,
     ).toBe('reserved');
     const generic = fixture(PaymentAttemptStatus.FAILED);
     expect(
-      (await generic.service.reserve('transaction-1', Acquirer.FRENDZ)).kind,
+      (await generic.service.reserve('transaction-1', Acquirer.DOM)).kind,
     ).toBe('blocked');
   });
 
@@ -173,7 +173,7 @@ describe('durable payment attempts', () => {
     db.$queryRaw.mockResolvedValue([
       { id: 'transaction-1', status: TransactionStatus.FAILED },
     ]);
-    expect(await service.reserve('transaction-1', Acquirer.FRENDZ)).toEqual({
+    expect(await service.reserve('transaction-1', Acquirer.DOM)).toEqual({
       kind: 'transaction_blocked',
       status: TransactionStatus.FAILED,
     });

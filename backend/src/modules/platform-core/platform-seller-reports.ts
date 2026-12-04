@@ -12,7 +12,6 @@ const OWNER_BALANCE_TAGS = new Set([
   'RENOVADA',
   'REVALIDA',
   'PAGATG',
-  'FRENDZ',
   'BOSQUE',
 ]);
 export class PlatformSellerReports {
@@ -325,7 +324,7 @@ export class PlatformSellerReports {
     }
 
     // ── Plataformas cujo saldo vive na conta do próprio dono ─────────────────
-    // Renovada, Revalida, PagaTG, Frendz e Bosque não têm vendedores externos:
+    // Renovada, Revalida, PagaTG e Bosque não têm vendedores externos:
     // o saldo mostrado no card de "Saldos por Plataforma" vem do ledger do dono
     // (AVAILABLE_SOURCE 'owner'/'bosque' em /admin/plataformas/saldos-resumo).
     // Sem este bloco a busca cairia em ExternalPlatformUser e voltaria vazia,

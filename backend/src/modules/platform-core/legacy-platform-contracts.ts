@@ -883,16 +883,6 @@ export const ORIGINAL_LEGACY_PLATFORM_CONTRACTS = [
     sse: false,
   },
   {
-    method: 'POST',
-    path: '/webhook/frendz',
-    source: 'src/presentation/controllers/frendz-webhook.controller.ts',
-    handler: 'handle',
-    auth: 'token Frendz condicional',
-    equivalent: '/platforms/:tag/webhooks',
-    response: '200 / payload do adquirente',
-    sse: false,
-  },
-  {
     method: 'GET',
     path: '/internal/areaflix/finance/wallet',
     source:

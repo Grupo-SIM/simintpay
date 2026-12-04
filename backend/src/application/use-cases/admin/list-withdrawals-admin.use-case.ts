@@ -8,7 +8,6 @@ const USE_MAIN_WALLET_FOR_CAPITAL = new Set([
   'bosque',
   'revalida',
   'atlas',
-  'frendz',
   'comunidade',
 ]);
 

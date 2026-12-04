@@ -32,13 +32,6 @@ const CAPABILITIES: Record<Acquirer, AcquirerCapabilities> = {
     chargeStoredCard: true,
     refund: true,
   },
-  // Escopo v1 da Frendz: PIX ponta a ponta (ver FrendzClient).
-  [Acquirer.FRENDZ]: {
-    methods: new Set<PaymentMethod>(['PIX']),
-    maxInstallments: 1,
-    chargeStoredCard: false,
-    refund: false,
-  },
 };
 
 export function acquirerCapabilities(acquirer: Acquirer): AcquirerCapabilities {

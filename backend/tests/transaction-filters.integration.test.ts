@@ -56,7 +56,7 @@ describe('transaction filter transport and ledger integration', () => {
       pageSize: 20,
       status: 'COMPLETED',
       paymentMethod: 'DEBIT_CARD',
-      acquirer: 'FRENDZ',
+      acquirer: 'DOM',
       dataInicio: '2026-10-01',
       dataFim: '2026-10-31',
       q: ' reference ',
@@ -71,7 +71,7 @@ describe('transaction filter transport and ledger integration', () => {
     expect(captured.q).toBe('reference');
     expect(predicates).toContainEqual({ status: 'COMPLETED' });
     expect(predicates).toContainEqual({ paymentMethod: 'DEBIT_CARD' });
-    expect(predicates).toContainEqual({ acquirer: 'FRENDZ' });
+    expect(predicates).toContainEqual({ acquirer: 'DOM' });
     expect(predicates).toContainEqual({
       customerName: { contains: 'Maria', mode: 'insensitive' },
     });

@@ -61,7 +61,7 @@ test('missing token and unsupported acquirer fail before reconciliation', async 
   await expect(service.run('RENOVADA')).rejects.toMatchObject({
     response: { code: 'PLATFORM_CAPABILITY_UNAVAILABLE' },
   });
-  (platform as any).acquirer = 'FRENDZ';
+  (platform as any).acquirer = 'UNSUPPORTED';
   await expect(service.run('RENOVADA')).rejects.toThrow();
   expect(reconciliation.execute).not.toHaveBeenCalled();
 });

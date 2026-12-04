@@ -26,7 +26,7 @@ const context = {
   id: 'platform',
   tag: 'SHOP',
   ownerUserId: 'owner',
-  acquirer: 'FRENDZ' as const,
+  acquirer: 'DOM' as const,
 };
 const decimal = (value: number) => new Prisma.Decimal(value);
 function fixture() {
@@ -129,7 +129,7 @@ describe('Shared platform finance', () => {
     expect(log.lockedDelta).toEqual(decimal(100));
     expect(prisma.withdrawRequest.create.mock.calls[0][0].data).toMatchObject({
       remainingBalanceAfterWithdrawal: decimal(380),
-      acquirer: 'FRENDZ',
+      acquirer: 'DOM',
       platform: 'SHOP',
       integrationRequestId: 'platform:platform:order-1',
     });

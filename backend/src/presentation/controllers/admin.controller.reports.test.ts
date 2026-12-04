@@ -25,7 +25,7 @@ test('monthly sales count and recorded fees include every acquirer, and honor ex
       amount: 200,
       netAmount: 180,
       acquirerFee: 2.25,
-      acquirer: 'FRENDZ',
+      acquirer: 'DOM',
       createdAt: new Date('2026-10-06T12:00:00Z'),
       description: '[TENANT:RENOVADA]',
       installments: 1,

@@ -27,7 +27,7 @@ const input = {
 };
 
 function fixture(
-  acquirer: 'DOM' | 'FRENDZ' = 'DOM',
+  acquirer: 'DOM' = 'DOM',
   feeMode: 'ADDITIVE_ONLY' | 'SIMINTPAY_ONLY' = 'ADDITIVE_ONLY',
 ) {
   process.env.PLATFORM_CONFIG_ENCRYPTION_KEY = 'a'.repeat(64);
@@ -39,7 +39,7 @@ function fixture(
     owner: { isActive: true, isPurged: false },
     integrations: [
       {
-        key: acquirer === 'DOM' ? 'DOM_TOKEN' : 'FRENDZ_TOKEN',
+        key: 'DOM_TOKEN',
         encryptedValue: encryptPlatformSecret('mock-token'),
       },
     ],
@@ -49,7 +49,7 @@ function fixture(
     lanes: {} as Record<string, any>,
     owner: {},
   };
-  for (const provider of ['DOM', 'FRENDZ'])
+  for (const provider of ['DOM'])
     for (const method of ['PIX', 'CREDIT_CARD'])
       for (let n = 1; n <= (method === 'CREDIT_CARD' ? 12 : 1); n++)
         document.lanes[`${provider}/${method}/ONLINE/${n}`] = {
@@ -180,29 +180,6 @@ function fixture(
   };
 }
 
-function allowFallback(f: ReturnType<typeof fixture>) {
-  f.platform.integrations.push({
-    key: 'FRENDZ_TOKEN',
-    encryptedValue: encryptPlatformSecret('frendz-token'),
-  });
-  f.prisma.acquirerCatalogue.findMany.mockResolvedValue([
-    { code: 'DOM', active: true },
-    { code: 'FRENDZ', active: true },
-  ]);
-  f.prisma.acquirerFeeSchedule.findMany.mockResolvedValue(
-    (['DOM', 'FRENDZ'] as const).map((acquirerCode, index) => ({
-      id: acquirerCode,
-      acquirerCode,
-      fixedCents: index * 10,
-      ratePpm: 0,
-      interestPpm: 0,
-      base: 'ORIGINAL',
-      source: 'manual',
-      createdAt: new Date('2026-01-01'),
-    })),
-  );
-}
-
 describe('platform payment core', () => {
   test('missing editable policy blocks the draft, reservation and gateway', async () => {
     // ADDITIVE_ONLY needs no SimIntPay lane (the seller pays nothing); seller-paying modes do.
@@ -228,55 +205,6 @@ describe('platform payment core', () => {
     expect(
       (prisma.transaction.create.mock.calls as any)[0][0].data.amount,
     ).toEqual(new Prisma.Decimal('123.45'));
-  });
-
-  test('Frendz receives cents without silently selecting DOM', async () => {
-    const { service, charge, gateways } = fixture('FRENDZ');
-    await service.create({ ...context, acquirer: 'FRENDZ' }, input);
-    expect((charge.mock.calls as any)[0][1].amount).toBe(12345);
-    expect(gateways.byAcquirer).toHaveBeenCalledWith('FRENDZ');
-  });
-
-  test('routes PIX to cheapest active credentialed gateway and snapshots its cost', async () => {
-    const { service, platform, prisma, gateways } = fixture();
-    platform.integrations.push({
-      key: 'FRENDZ_TOKEN',
-      encryptedValue: encryptPlatformSecret('frendz-token'),
-    });
-    prisma.acquirerCatalogue.findMany.mockResolvedValue([
-      { code: 'DOM', active: true },
-      { code: 'FRENDZ', active: true },
-    ]);
-    prisma.acquirerFeeSchedule.findMany.mockResolvedValue([
-      {
-        id: 'dom',
-        acquirerCode: 'DOM',
-        fixedCents: 100,
-        ratePpm: 50000,
-        interestPpm: 0,
-        base: 'ORIGINAL',
-        source: 'manual',
-        createdAt: new Date('2026-01-01'),
-      },
-      {
-        id: 'frendz',
-        acquirerCode: 'FRENDZ',
-        fixedCents: 50,
-        ratePpm: 10000,
-        interestPpm: 0,
-        base: 'ORIGINAL',
-        source: 'manual',
-        createdAt: new Date('2026-01-01'),
-      },
-    ]);
-    await service.create(context, input);
-    expect(gateways.byAcquirer).toHaveBeenCalledWith('FRENDZ');
-    const row = (prisma.transaction.create.mock.calls as any)[0][0].data;
-    expect(row.acquirer).toBe('FRENDZ');
-    expect(row.financialSnapshot.acquirerCost).toMatchObject({
-      acquirer: 'FRENDZ',
-      realizedCents: 173,
-    });
   });
 
   test('inactive catalogue gateway fails closed before reserve', async () => {
@@ -341,138 +269,8 @@ describe('platform payment core', () => {
     expect(prisma.transaction.create).not.toHaveBeenCalled();
   });
 
-  test('open circuit before dispatch tries another provider with a distinct reference', async () => {
-    const f = fixture();
-    allowFallback(f);
-    f.breaker.begin.mockImplementation(
-      async (provider: string, operation: string) => {
-        if (provider === 'DOM')
-          throw new CircuitOpenException(provider, operation);
-        return {
-          provider,
-          operation,
-          token: 'fallback-permit',
-          fence: 1n,
-          probe: false,
-        };
-      },
-    );
-    const result = await f.service.create(context, input);
-    expect(result.paymentId).toBe('gateway-payment');
-    expect(f.attempts.reserve).toHaveBeenCalledTimes(2);
-    expect(f.attempts.markReservedPreDispatchFailed).toHaveBeenCalledTimes(1);
-    expect(f.attempts.claimDispatch).toHaveBeenCalledTimes(1);
-    expect(f.gateways.byAcquirer).toHaveBeenCalledWith('FRENDZ');
-    expect((f.charge.mock.calls as any)[0][1]).toMatchObject({
-      codExternal: `pay_${(f.prisma.transaction.create.mock.calls as any)[0][0].data.id}_2`,
-      amount: 12345,
-    });
-    expect(f.breaker.complete).toHaveBeenCalledTimes(1);
-    expect(await f.service.create(context, input)).toEqual(result);
-    expect(f.attempts.reserve).toHaveBeenCalledTimes(2);
-  });
-
-  test('fallback snapshots actual provider cost without repricing buyer or settlement', async () => {
-    const baseline = fixture();
-    allowFallback(baseline);
-    const fallback = fixture();
-    allowFallback(fallback);
-    for (const f of [baseline, fallback]) {
-      f.prisma.acquirerFeeSchedule.findMany.mockResolvedValue([
-        {
-          id: 'dom-fee',
-          acquirerCode: 'DOM',
-          fixedCents: 80,
-          ratePpm: 10000,
-          interestPpm: 0,
-          base: 'ORIGINAL',
-          source: 'manual',
-          createdAt: new Date('2026-01-01'),
-        },
-        {
-          id: 'frendz-fee',
-          acquirerCode: 'FRENDZ',
-          fixedCents: 150,
-          ratePpm: 30000,
-          interestPpm: 0,
-          base: 'ORIGINAL',
-          source: 'manual',
-          createdAt: new Date('2026-01-01'),
-        },
-      ]);
-    }
-    fallback.breaker.begin.mockImplementation(
-      async (provider: string, operation: string) => {
-        if (provider === 'DOM')
-          throw new CircuitOpenException(provider, operation);
-        return {
-          provider,
-          operation,
-          token: 'fallback-permit',
-          fence: 1n,
-          probe: false,
-        };
-      },
-    );
-    const original = await baseline.service.create(context, input);
-    const actual = await fallback.service.create(context, input);
-    const before = (baseline.prisma.transaction.create.mock.calls as any)[0][0]
-      .data;
-    const fallbackDraft = (
-      fallback.prisma.transaction.create.mock.calls as any
-    )[0][0].data;
-    expect(actual).toMatchObject({
-      amountCents: original.amountCents,
-      netAmountCents: original.netAmountCents,
-    });
-    expect(fallbackDraft.amount).toEqual(before.amount);
-    expect(fallbackDraft.netAmount).toEqual(before.netAmount);
-    expect(fallbackDraft.settlementBasis).toEqual(before.settlementBasis);
-    expect(fallbackDraft.financialSnapshot.originalCents).toBe(
-      before.financialSnapshot.originalCents,
-    );
-    expect(fallbackDraft.financialSnapshot.acquirerCost).toMatchObject({
-      acquirer: 'DOM',
-      realizedCents: 203,
-    });
-    const persisted = (await fallback.prisma.transaction.findUnique({})) as any;
-    expect(persisted).toMatchObject({ acquirer: 'FRENDZ' });
-    expect(persisted.amount).toEqual(before.amount);
-    expect(persisted.netAmount).toEqual(before.netAmount);
-    expect(persisted.settlementBasis).toEqual(before.settlementBasis);
-    expect(persisted.financialSnapshot).toMatchObject({
-      originalCents: before.financialSnapshot.originalCents,
-      acquirerCost: {
-        acquirer: 'FRENDZ',
-        fixedCents: 150,
-        ratePpm: 30000,
-        realizedCents: 520,
-      },
-    });
-    expect((fallback.charge.mock.calls as any)[0][1].amount).toBe(
-      (baseline.charge.mock.calls as any)[0][1].amount * 100,
-    );
-  });
-
-  test('failed reserved-to-pre-dispatch CAS stops fallback without dispatch', async () => {
-    const f = fixture();
-    allowFallback(f);
-    f.breaker.begin.mockRejectedValue(
-      new CircuitOpenException('DOM', 'CREATE_PIX'),
-    );
-    f.attempts.markReservedPreDispatchFailed.mockResolvedValue(false);
-    await expect(f.service.create(context, input)).rejects.toMatchObject({
-      response: { code: 'PAYMENT_PROCESSING' },
-    });
-    expect(f.attempts.markReservedPreDispatchFailed).toHaveBeenCalledTimes(1);
-    expect(f.attempts.reserve).toHaveBeenCalledTimes(1);
-    expect(f.attempts.claimDispatch).not.toHaveBeenCalled();
-    expect(f.charge).not.toHaveBeenCalled();
-  });
-
   test('unavailable circuit fails closed without trying another provider', async () => {
     const f = fixture();
-    allowFallback(f);
     f.breaker.begin.mockRejectedValue(new CircuitUnavailableException());
     await expect(f.service.create(context, input)).rejects.toMatchObject({
       status: 503,
@@ -482,31 +280,8 @@ describe('platform payment core', () => {
     expect(f.charge).not.toHaveBeenCalled();
   });
 
-  test('verified no-charge rejection permits fallback but keeps the original financial amount', async () => {
-    const f = fixture();
-    allowFallback(f);
-    f.charge.mockImplementationOnce(async () => {
-      throw markDefinitiveDomRejection(new Error('verified no charge'));
-    });
-    expect(await f.service.create(context, input)).toMatchObject({
-      paymentId: 'gateway-payment',
-      amountCents: input.amountCents,
-    });
-    expect(f.attempts.markPreCreationFailed).toHaveBeenCalledTimes(1);
-    expect(f.attempts.reserve).toHaveBeenCalledTimes(2);
-    expect(f.charge).toHaveBeenCalledTimes(2);
-    const calls = f.charge.mock.calls as any;
-    expect(calls[0][1]).toMatchObject({ amount: 123.45 });
-    expect(calls[1][1]).toMatchObject({ amount: 12345 });
-    expect(calls[0][1].codExternal).not.toBe(calls[1][1].codExternal);
-    expect(
-      (f.prisma.transaction.create.mock.calls as any)[0][0].data.amount,
-    ).toEqual(new Prisma.Decimal('123.45'));
-  });
-
   test('failed provider-response CAS never marks the draft paid or retries', async () => {
     const f = fixture();
-    allowFallback(f);
     f.attempts.recordProviderResponse.mockResolvedValue(false);
     await expect(f.service.create(context, input)).rejects.toMatchObject({
       response: { code: 'PAYMENT_PROCESSING' },
@@ -521,9 +296,8 @@ describe('platform payment core', () => {
     expect(f.charge).toHaveBeenCalledTimes(1);
   });
 
-  test('ambiguous gateway failure blocks fallback and idempotent retry', async () => {
+  test('ambiguous gateway failure blocks idempotent retry', async () => {
     const f = fixture();
-    allowFallback(f);
     f.charge.mockImplementation(async () => {
       throw new Error('timeout');
     });
@@ -606,15 +380,6 @@ describe('canonical card acquirer', () => {
       }),
     ).rejects.toMatchObject({ status: 409 });
     expect(transport).toHaveBeenCalledTimes(1);
-  });
-
-  test('unsupported Frendz card fails before draft and never switches to DOM', async () => {
-    const { service, prisma, gateways } = fixture('FRENDZ');
-    await expect(
-      service.create({ ...context, acquirer: 'FRENDZ' }, cardInput),
-    ).rejects.toThrow();
-    expect(prisma.transaction.create).not.toHaveBeenCalled();
-    expect(gateways.byAcquirer).not.toHaveBeenCalled();
   });
 
   test('uncertain card transport failure retains draft and never charges retry', async () => {

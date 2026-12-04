@@ -138,7 +138,6 @@ export class PlatformOverviewReports {
       'ATLAS',
       'CONTROLE-MOTORISTA',
       'CONTROLE-PATRIMONIAL',
-      'FRENDZ',
       'BETAI',
       'GLOBAL',
     ].includes(upperTag);
@@ -255,7 +254,6 @@ export class PlatformOverviewReports {
       'ATLAS',
       'CONTROLE-MOTORISTA',
       'CONTROLE-PATRIMONIAL',
-      'FRENDZ',
       'BETAI',
       'GLOBAL',
     ].includes(upperTag);

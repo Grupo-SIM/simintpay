@@ -105,7 +105,7 @@ export class PlatformsController {
       name?: string;
       isActive?: boolean;
       ownerUserId?: string;
-      acquirer?: 'DOM' | 'FRENDZ';
+      acquirer?: 'DOM';
       absorbCustomerInterest?: boolean;
     },
   ) {

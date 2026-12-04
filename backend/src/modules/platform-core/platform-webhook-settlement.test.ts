@@ -74,7 +74,7 @@ test('attempt reference settles only the matching platform and records a late su
 
 test('fallback webhook can correlate by provider attempt despite stale transaction acquirer', async () => {
   const { core, prisma, processor, platform, payment } = fixture();
-  payment.acquirer = 'FRENDZ' as any;
+  payment.acquirer = 'UNSUPPORTED' as any;
   const reference = `pay_${'a'.repeat(64)}_2`;
   const attempt = {
     id: 'attempt-2',

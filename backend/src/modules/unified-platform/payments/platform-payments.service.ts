@@ -65,7 +65,7 @@ export type PaymentPlatformContext = {
   id: string;
   tag: string;
   ownerUserId: string;
-  acquirer: 'DOM' | 'FRENDZ';
+  acquirer: 'DOM';
   delivery?: PlatformContext['delivery'];
 };
 
@@ -438,8 +438,7 @@ export class PlatformPaymentsService {
         null;
     const installments =
       input.paymentMethod === 'CREDIT_CARD' ? input.card!.installments : 1;
-    const supported =
-      input.paymentMethod === 'CREDIT_CARD' ? ['DOM'] : ['DOM', 'FRENDZ'];
+    const supported = ['DOM'];
     const candidates = supported.filter((code) =>
       platform.integrations.some(
         (row) => row.key === `${code}_TOKEN` && !!row.encryptedValue,
@@ -874,10 +873,7 @@ export class PlatformPaymentsService {
               .createPixCheckout(token, {
                 cashbackDisabled: !isDomCashbackActive(args.platform.tag),
                 codExternal: attempt.externalReference,
-                amount:
-                  provider === 'FRENDZ'
-                    ? args.chargeCents
-                    : args.chargeAmount.toNumber(),
+                amount: args.chargeAmount.toNumber(),
                 description: `${args.adapter.description(args.input.description)} ${args.marker}`,
                 customerName: args.input.customer.name,
                 customerEmail: args.input.customer.email,

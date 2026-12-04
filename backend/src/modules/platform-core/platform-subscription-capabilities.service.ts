@@ -51,9 +51,8 @@ export class PlatformSubscriptionCapabilitiesService {
     body: PlatformSubscriptionPlanDto,
   ) {
     const current = await this.current(context, 'subscriptions.create');
-    // Existing subscription use case supports DOM only; never fall back from Frendz.
     if (current.acquirer !== 'DOM')
-      unsupportedCapability('subscriptions.create.FRENDZ');
+      unsupportedCapability('subscriptions.create');
     if (!Number.isSafeInteger(body.amountCents) || body.amountCents <= 0)
       throw new BadRequestException('amountCents inválido');
     const offer = await this.modules
@@ -90,7 +89,7 @@ export class PlatformSubscriptionCapabilitiesService {
       new Set(['PAGATG']),
     );
     if (current.acquirer !== 'DOM')
-      unsupportedCapability('subscriptions.import.FRENDZ');
+      unsupportedCapability('subscriptions.import');
     if (
       !Number.isSafeInteger(body.amountCents) ||
       body.amountCents <= 0 ||

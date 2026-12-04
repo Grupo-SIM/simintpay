@@ -236,21 +236,12 @@ describe('OfferCheckoutService', () => {
       }),
     ).rejects.toThrow('cartão');
 
-    const frendz = setup({}, { acquirer: Acquirer.FRENDZ });
-    await expect(
-      frendz.service.charge(frendz.offer.code, {
-        paymentMethod: 'credit_card',
-        card,
-        ...buyer,
-      }),
-    ).rejects.toThrow('adquirente');
-
     const sub = setup({ renewalMode: 'AUTO_CHARGE' });
     await expect(
       sub.service.charge(sub.offer.code, { paymentMethod: 'pix', ...buyer }),
     ).rejects.toThrow('assinatura');
 
-    for (const s of [pixOnly, over, frendz, sub]) {
+    for (const s of [pixOnly, over, sub]) {
       expect(s.db.base.rows()).toHaveLength(0);
       expect(s.db.charges).toHaveLength(0);
       expect(s.offer.usedCount).toBe(0);

@@ -61,7 +61,7 @@ function fixture(tag: string, Service: any, Controller: any) {
     id: 'product',
     tag,
     ownerUserId: 'owner',
-    acquirer: 'FRENDZ' as const,
+    acquirer: 'DOM' as const,
   };
   const platform = {
     ...context,
@@ -132,7 +132,7 @@ for (const [tag, Service, Controller, reserves] of definitions) {
       expect(old[key]).toEqual(current[key]);
     for (const key of ['amount', 'grossAmount', 'fee'])
       expect(new Prisma.Decimal(old[key]).equals(current[key])).toBe(true);
-    expect(current.acquirer).toBe('FRENDZ');
+    expect(current.acquirer).toBe('DOM');
     expect(canonical.grossAmountCents).toBe(grossCents);
     expect(canonical.amountCents + canonical.feeCents).toBe(grossCents);
     // Legacy no-reservation policies remain confined to inventoried aliases.

@@ -49,11 +49,8 @@ describe('validateOfferInput', () => {
     expect(issues({ amountCents: 0 })).toContain('R$ 0,01');
   });
 
-  test('requires methods supported by the acquirer', () => {
+  test('requires at least one accepted method', () => {
     expect(issues({ acceptedMethods: [] })).toContain('ao menos um');
-    expect(
-      issues({ acceptedMethods: ['CREDIT_CARD'], acquirer: Acquirer.FRENDZ }),
-    ).toContain('não suportados');
   });
 
   test('installments need credit card and capability', () => {
@@ -90,13 +87,6 @@ describe('validateOfferInput', () => {
       intervalCount: 1,
     };
     expect(issues({ ...recurring })).toBe('');
-    expect(
-      issues({
-        ...recurring,
-        acceptedMethods: ['PIX'],
-        acquirer: Acquirer.FRENDZ,
-      }),
-    ).toContain('cartão salvo');
   });
 
   test('boleto only flags the address requirement', () => {

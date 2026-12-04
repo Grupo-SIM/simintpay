@@ -33,9 +33,9 @@ beforeAll(async () => {
     create: { code: 'DOM', name: 'DOM' },
   });
   await db.acquirerCatalogue.upsert({
-    where: { code: 'FRENDZ' },
+    where: { code: 'OTHER' },
     update: {},
-    create: { code: 'FRENDZ', name: 'Frendz' },
+    create: { code: 'OTHER', name: 'Other' },
   });
   const owner = await db.user.create({
     data: {
@@ -101,7 +101,7 @@ run(
       acquirerCustomerId: null,
       token: 'tok_plain_secret',
     });
-    expect(await vault.resolveForContract(contract.id, 'FRENDZ')).toBeNull();
+    expect(await vault.resolveForContract(contract.id, 'OTHER')).toBeNull();
     await expect(
       (async () =>
         db!.storedCardToken.create({

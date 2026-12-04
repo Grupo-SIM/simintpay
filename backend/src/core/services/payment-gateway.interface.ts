@@ -7,16 +7,14 @@ export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');
  * PaymentGatewayResolver para rotear por loja.
  */
 export const PAYMENT_GATEWAY_DOM = Symbol('PAYMENT_GATEWAY_DOM');
-export const PAYMENT_GATEWAY_FRENDZ = Symbol('PAYMENT_GATEWAY_FRENDZ');
 
 /**
  * ──────────────────────────────────────────────────────────────────────────
  * NOTA DE ARQUITETURA — múltiplas adquirentes
  *
  * Os tipos abaixo nasceram com o prefixo `Dom*` por terem sido modelados sobre
- * a API da DOM Pagamentos, a primeira adquirente. Com a entrada da Frendz como
- * segunda adquirente, esta interface passou a ser o CONTRATO NEUTRO que toda
- * adquirente implementa (DOM e Frendz hoje; outras no futuro).
+ * a API da DOM Pagamentos, a primeira adquirente. Esta interface passou a ser o CONTRATO NEUTRO que toda
+ * adquirente implementa (a DOM hoje; outras no futuro).
  *
  * Para não quebrar os ~40 arquivos que já importam os nomes `Dom*`, mantemos
  * esses nomes como estão e expomos ALIASES neutros no final do arquivo
@@ -556,7 +554,7 @@ export interface IPaymentGateway {
  * ALIASES NEUTROS (preferir em código novo)
  *
  * Sinônimos sem o prefixo `Dom*`, para que o contrato leia como agnóstico de
- * adquirente. Cada implementação (ApiDomClient, FrendzClient, ...) traduz
+ * adquirente. Cada implementação (ApiDomClient, ...) traduz
  * destes tipos para o formato específico da sua API.
  * ──────────────────────────────────────────────────────────────────────────
  */

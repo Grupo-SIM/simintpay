@@ -9,7 +9,7 @@ export type ChargeOutcome = {
   safeToRetry: boolean;
   evidenceType: 'pre_dispatch' | 'provider_no_charge' | 'ambiguous';
   requestDispatched: boolean | null;
-  provider?: 'DOM' | 'FRENDZ';
+  provider?: 'DOM';
   httpStatus?: number;
   providerCode?: string;
 };

@@ -403,7 +403,7 @@ export class PlatformsService {
       name?: string;
       isActive?: boolean;
       ownerUserId?: string;
-      acquirer?: 'DOM' | 'FRENDZ';
+      acquirer?: 'DOM';
       absorbCustomerInterest?: boolean;
     },
   ) {
@@ -443,10 +443,7 @@ export class PlatformsService {
       throw new BadRequestException('Opção de absorção inválida');
     if (body.absorbCustomerInterest !== undefined)
       await this.assertLegacyPolicy(platform.tag);
-    if (
-      body.acquirer !== undefined &&
-      !['DOM', 'FRENDZ'].includes(body.acquirer)
-    )
+    if (body.acquirer !== undefined && body.acquirer !== 'DOM')
       throw new BadRequestException('Adquirente inválida');
     const updated = await this.prisma.platform.update({
       where: { id: platform.id },

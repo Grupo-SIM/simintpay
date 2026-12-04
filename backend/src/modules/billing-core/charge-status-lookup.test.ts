@@ -201,12 +201,6 @@ describe('DomChargeStatusLookup', () => {
     expect(await miss.lookup.find('ch-1', 2, NOW)).toBe('UNKNOWN');
   });
 
-  it('is UNKNOWN for a non-DOM acquirer', async () => {
-    const { lookup, list } = setup({ acquirer: 'FRENDZ' });
-    expect(await lookup.find('ch-1', 2, NOW)).toBe('UNKNOWN');
-    expect(list).not.toHaveBeenCalled();
-  });
-
   it('uses the executor token (the global DOM_TOKEN)', async () => {
     const { lookup, list } = setup();
     list.mockResolvedValueOnce(res([tx(KEY, 'paid')], 1));

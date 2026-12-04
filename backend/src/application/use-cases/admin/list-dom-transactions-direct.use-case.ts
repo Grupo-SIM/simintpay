@@ -47,7 +47,6 @@ function platformTagFromKeywords(text: string | undefined | null): string {
   )
     return 'CONTROLE-PATRIMONIAL';
   if (t.includes('atlas') || t.includes('atlashosting')) return 'ATLAS';
-  if (t.includes('frendz')) return 'FRENDZ';
   return 'GLOBAL';
 }
 

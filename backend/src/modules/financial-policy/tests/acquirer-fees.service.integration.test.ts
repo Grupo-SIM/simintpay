@@ -59,12 +59,12 @@ function mockService(overrides: Record<string, unknown> = {}) {
         active: true,
         syncAdapter: 'DOM',
       }),
-      findMany: async () => [{ code: 'DOM' }, { code: 'FRENDZ' }],
+      findMany: async () => [{ code: 'DOM' }],
       update: async ({ data }: { data: unknown }) => data,
     },
     acquirerFeeSchedule: {
       findFirst: async () => fee('DOM', 100_000),
-      findMany: async () => [fee('DOM', 100_000), fee('FRENDZ', 50_000)],
+      findMany: async () => [fee('DOM', 100_000)],
       create: async ({ data }: { data: Record<string, unknown> }) => {
         created.push(data);
         return data;
