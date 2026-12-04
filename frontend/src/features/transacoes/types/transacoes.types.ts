@@ -10,7 +10,7 @@ export type TransacaoStatus =
   | 'PENDING_REFUND';
 
 export type TransacaoPaymentMethod = 'PIX' | 'CREDIT_CARD' | 'BOLETO' | string;
-export type TransacaoAcquirer = 'DOM' | 'FRENDZ' | string;
+export type TransacaoAcquirer = 'DOM' | string;
 
 /** Participação do usuário via coprodução; coprodutores veem a transação somente leitura. */
 export type TransacaoCoproducao = {

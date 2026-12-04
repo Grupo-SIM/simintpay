@@ -161,7 +161,6 @@ const PLATFORM_DISPLAY: Record<string, string> = {
   ebooksim: 'EbookSim',
   atlas: 'AtlasHosting',
   pagatg: 'PagaTG',
-  frendz: 'Frendz',
 };
 
 function getPlatformLabel(plataforma: string): string {
@@ -1061,7 +1060,6 @@ function TransacoesContent() {
               options={[
                 { value: '', label: 'Todas' },
                 { value: 'DOM', label: 'DOM' },
-                { value: 'FRENDZ', label: 'Frendz' },
               ]}
             />
           )}
