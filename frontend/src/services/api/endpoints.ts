@@ -110,6 +110,19 @@ export const endpoints = {
   maquinetas: {
     list: '/maquinetas',
     sync: '/admin/sync/maquinetas',
+    serials: (tag: string) =>
+      `/platforms/${encodeURIComponent(tag)}/finance/machines/serials`,
+    registry: {
+      list: '/admin/maquinetas/registro',
+      assign: (id: string) =>
+        `/admin/maquinetas/registro/${encodeURIComponent(id)}/atribuir`,
+      release: (id: string) =>
+        `/admin/maquinetas/registro/${encodeURIComponent(id)}/liberar`,
+      retire: (id: string) =>
+        `/admin/maquinetas/registro/${encodeURIComponent(id)}/aposentar`,
+      events: (id: string) =>
+        `/admin/maquinetas/registro/${encodeURIComponent(id)}/eventos`,
+    },
   },
   admin: {
     leads: {

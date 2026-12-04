@@ -35,3 +35,47 @@ export type SyncMaquinetasResponse = {
   totalAmount: number;
   message: string;
 };
+
+export type MachineStatus = 'AVAILABLE' | 'ASSIGNED' | 'RETIRED';
+
+export type MachineEventType =
+  'CREATED' | 'ASSIGNED' | 'REASSIGNED' | 'RELEASED' | 'RETIRED' | 'BACKFILL';
+
+export type PlatformMachine = {
+  id: string;
+  serial: string;
+  platformId: string | null;
+  note: string | null;
+  status: MachineStatus;
+  assignedAt: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  platform: { id: string; tag: string; name: string } | null;
+};
+
+export type ListPlatformMachinesResponse = {
+  machines: PlatformMachine[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+};
+
+export type ListPlatformMachinesParams = {
+  page?: number;
+  limit?: number;
+  status?: string;
+  platformTag?: string;
+  search?: string;
+};
+
+export type PlatformMachineEvent = {
+  id: string;
+  machineId: string;
+  actorUserId: string | null;
+  type: MachineEventType;
+  fromPlatformId: string | null;
+  toPlatformId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};
+
+export type PlatformSerial = { serial: string; assignedAt: string | null };

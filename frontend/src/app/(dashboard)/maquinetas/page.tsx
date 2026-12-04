@@ -16,6 +16,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { Spinner } from '@/components/ui/Loading';
 
+import { usePlatformSerials } from '@/features/maquinetas/hooks/use-machine-registry';
 import {
   useMaquinetas,
   useSyncMaquinetas,
@@ -91,6 +92,43 @@ const STATUS_OPTIONS = [
   { value: 'PENDING', label: 'Pendente' },
   { value: 'FAILED', label: 'Recusado' },
 ];
+
+// This page is the Renovada terminal view; its serials come from the scoped, read-only endpoint.
+const PLATFORM_TAG = 'RENOVADA';
+
+function PlatformSerials() {
+  const { data, isPending, error } = usePlatformSerials(PLATFORM_TAG);
+  return (
+    <div className="rounded-3xl border border-white/40 bg-white/70 p-4 backdrop-blur-xl dark:border-white/10 dark:bg-white/5">
+      <h2 className="text-sm font-semibold">Seriais da plataforma</h2>
+      {isPending ? (
+        <p className="mt-2 text-sm text-zinc-500">Carregando...</p>
+      ) : error ? (
+        <p className="mt-2 text-sm text-red-600">{(error as Error).message}</p>
+      ) : data && data.length > 0 ? (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {data.map((item) => (
+            <li
+              key={item.serial}
+              className="rounded-full border border-zinc-200 px-3 py-1 font-mono text-xs dark:border-white/10"
+              title={
+                item.assignedAt
+                  ? `Atribuída em ${formatDateTime(item.assignedAt)}`
+                  : undefined
+              }
+            >
+              {item.serial}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-zinc-500">
+          Nenhuma maquineta atribuída a esta plataforma.
+        </p>
+      )}
+    </div>
+  );
+}
 
 export default function MaquinetasPage() {
   const { resolvedTheme } = useTheme();
@@ -260,6 +298,8 @@ export default function MaquinetasPage() {
           Erro ao sincronizar: {(syncError as Error).message}
         </div>
       )}
+
+      <PlatformSerials />
 
       <div className="relative z-30 rounded-3xl border border-white/40 bg-white/70 p-4 shadow-[0_16px_44px_-24px_rgba(15,23,42,0.45)] backdrop-blur-xl dark:border-white/10 dark:bg-white/5">
         <div className="grid gap-3 md:grid-cols-2">
