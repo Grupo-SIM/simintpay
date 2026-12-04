@@ -271,9 +271,9 @@ export default function TransacaoDetailPage() {
           </div>
 
           {/* Center/Right sections: Amounts */}
-          <div className="flex-1 p-8 grid md:grid-cols-[repeat(3,minmax(0,1fr))] gap-10 items-center bg-white/50 backdrop-blur-xl dark:bg-transparent">
+          <div className="flex-1 p-8 grid md:grid-cols-[repeat(3,minmax(0,1fr))] gap-10 items-stretch bg-white/50 backdrop-blur-xl dark:bg-transparent">
             {/* Total Sale */}
-            <div className="flex flex-col items-center lg:items-start">
+            <div className="flex flex-col justify-center items-center lg:items-start">
               <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 mb-2">
                 <Wallet className="h-4 w-4" />
                 <span className="text-xs font-bold uppercase tracking-wider">
@@ -288,7 +288,7 @@ export default function TransacaoDetailPage() {
             {!affiliateOnly && (
               <>
                 {/* Total Fees */}
-                <div className="flex flex-col items-center lg:items-start relative">
+                <div className="flex flex-col justify-center items-center lg:items-start relative">
                   {/* Vertical divider for md only */}
                   <div className="hidden md:block absolute -left-5 top-0 bottom-0 w-px bg-zinc-200 dark:bg-white/10" />
                   <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 mb-2">
@@ -312,7 +312,7 @@ export default function TransacaoDetailPage() {
                 </div>
 
                 {/* Lucro / Prejuízo (mesmo valor que líquido vendedor na API) */}
-                <div className="flex flex-col items-center lg:items-start relative">
+                <div className="flex flex-col justify-center items-center lg:items-start relative">
                   <div className="hidden md:block absolute -left-5 top-0 bottom-0 w-px bg-zinc-200 dark:bg-white/10" />
                   <div className="flex items-center gap-2 text-zinc-500 dark:text-zinc-400 mb-2">
                     <History className="h-4 w-4" />
