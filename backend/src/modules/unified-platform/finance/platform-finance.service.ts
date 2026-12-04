@@ -864,7 +864,7 @@ export class PlatformFinanceService {
 
   /** Serials the authenticated platform owns, scoped by its own context (never by parameter). */
   async machineSerials(context: FinancePlatformContext) {
-    const serials = await platformSerials(this.prisma, context.id, context.tag);
+    const serials = await platformSerials(this.prisma, context.id);
     return {
       serials: serials.map(({ serial, assignedAt }) => ({
         serial,

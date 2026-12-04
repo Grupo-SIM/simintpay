@@ -25,17 +25,16 @@ plataforma** para atribuir as vendas físicas, tudo centralizado na SimIntPay. H
 - Escrita em transação serializável, revalida plataforma ativa e dono ativo/não expurgado, versão otimista (409),
   reatribuição exige `reassign: true`, evento append-only por mudança.
 - Sem retroatividade: mudar dono não altera transações já sincronizadas.
-- Leitor único (`platform-machine-registry.ts`, cache de 30 s, renovado ao escrever) usado por webhook e sync. Serial
-  presente na tabela nunca cai no fallback `MACHINE_SERIALS` (deprecated, só para seriais ainda ausentes).
+- Leitor único (`platform-machine-registry.ts`, cache de 30 s, renovado ao escrever) usado por webhook e sync. A
+  tabela é a única fonte de seriais (o fallback `MACHINE_SERIALS` foi removido).
 - Taxas continuam vindo de `/admin/taxas` por tag.
 
 ## Fases
 
 - [x] **Fase 1 — Modelo e domínio.** `PlatformMachine`/`PlatformMachineEvent`, migração
       `20261204200000_platform_machine_registry`, `PlatformMachineService`.
-- [x] **Fase 2 — Webhook e sync leem a tabela.** `resolveMachineOwner`/`machinePlatforms`; backfill idempotente
-      `backend/scripts/backfill-platform-machines.ts` (simulação por padrão, `--apply` grava; **ainda não executado em
-      nenhum banco**). Depois do backfill, remover `MACHINE_SERIALS` de `PLATFORM_INTEGRATION_KEYS` e o fallback.
+- [x] **Fase 2 — Webhook e sync leem a tabela.** `resolveMachineOwner`/`machinePlatforms`; backfill único de
+      `MACHINE_SERIALS` para a tabela, já executado pelo usuário; script, chave e fallback removidos.
 - [x] **Fase 4 — API.** Admin `/admin/maquinetas/registro` (lista, cadastrar, atribuir, liberar, aposentar, eventos) e
       dono `GET /platforms/:tag/finance/machines/serials`. Testes de integração em
       `backend/tests/platform-machine-registry.integration.test.ts` (`MACHINE_TEST_DATABASE_URL`, banco local).
@@ -47,9 +46,24 @@ plataforma** para atribuir as vendas físicas, tudo centralizado na SimIntPay. H
       e seriais do dono.
 - [x] **Fase 6 — Docs.** `docs/business-rules.md`.
 
-## Pendências (não concluídas)
+## Pendências
 
-- [ ] Aplicar a migração e rodar o backfill nos ambientes (fora do escopo local; exige autorização).
-- [ ] Medir a taxa de vendas físicas com serial válido nos webhooks reais.
-- [ ] Depois do backfill, remover `MACHINE_SERIALS` de `PLATFORM_INTEGRATION_KEYS` e o fallback do leitor.
+- [x] Backfill de `MACHINE_SERIALS` para a tabela executado pelo usuário.
+- [x] Removidos `MACHINE_SERIALS` de `PLATFORM_INTEGRATION_KEYS`/valores públicos, o fallback do leitor e o script de backfill.
+- [ ] Medir a taxa de vendas físicas com serial válido nos webhooks reais (a DOM pode enviar texto genérico). Consulta
+      SQL somente leitura para o usuário rodar (`WebhookEvent.payload` guarda o corpo do webhook; confirmar com um `SELECT payload ... LIMIT 1` que `data.type` e `data.serial_number` existem):
+
+  ```sql
+  SELECT
+    COUNT(*) AS total,
+    COUNT(*) FILTER (WHERE payload->'data'->>'serial_number' ~ '^[A-Za-z0-9]{6,20}$') AS serial_token,
+    COUNT(*) FILTER (WHERE payload->'data'->>'serial_number' IS NULL
+      OR payload->'data'->>'serial_number' !~ '^[A-Za-z0-9]{6,20}$') AS serial_generico_ou_ausente
+  FROM "WebhookEvent"
+  WHERE source = 'dom-webhook-direct'
+    AND "eventType" LIKE 'CHARGE-%'
+    AND payload->'data'->>'type' = 'physical';
+  ```
+
+- [ ] Confirmar que não há webhook externo Frendz apontando ao serviço antes de aplicar a migração de remoção da Frendz.
 - [ ] Validação visual com backend real (feita só com mocks) e aprovação do desenvolvedor.

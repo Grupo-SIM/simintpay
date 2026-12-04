@@ -3,10 +3,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { ProcessDomWebhookUseCase } from '../src/application/use-cases/webhook/process-dom-webhook.use-case';
 import { initializePlatformRegistryCache } from '../src/modules/module.registry';
-import { initializePlatformIntegrationsCache } from '../src/modules/platform-integrations/platform-integrations.store';
 import {
   initializePlatformMachineRegistry,
-  machinePlatforms,
   platformSerials,
   resolveMachineOwner,
 } from '../src/modules/platform-core/platform-machine-registry';
@@ -169,21 +167,9 @@ test.skipIf(!db)(
 );
 
 test.skipIf(!db)(
-  'webhook resolves the serial through the registry; MACHINE_SERIALS is only a fallback',
+  'webhook resolves the serial only through the registry',
   async () => {
-    const legacy = serial('LEGACY');
     const released = serial('REL');
-    await initializePlatformIntegrationsCache({
-      platformIntegration: {
-        findMany: async () => [
-          {
-            platform: { tag: beta.tag },
-            key: 'MACHINE_SERIALS',
-            url: ` ${legacy.toLowerCase()}, ${released} `,
-          },
-        ],
-      },
-    } as never);
     const reg = await service.create({ serial: serial('W1') });
     await service.assign(reg.id, { platformTag: alpha.tag });
     const rel = await service.create({ serial: released });
@@ -199,11 +185,7 @@ test.skipIf(!db)(
       (webhook as any).detectSerial({ serial_number: value });
     expect(detect(` ${serial('w1').toLowerCase()}`)).toBe(serial('W1'));
     expect(resolveMachineOwner(serial('W1'))?.tag).toBe(alpha.tag);
-    // not in the table: deprecated MACHINE_SERIALS fallback still resolves
-    expect(detect(legacy)).toBe(legacy.toUpperCase());
-    expect(resolveMachineOwner(legacy)?.tag).toBe(beta.tag);
-    expect(machinePlatforms().get(beta.tag)).toContain(legacy.toUpperCase());
-    // present in the table (released): never falls back to the legacy key
+    // present in the table (released): never resolves
     expect(detect(released)).toBeNull();
     expect(detect('UNKNOWN-SERIAL')).toBeNull();
   },

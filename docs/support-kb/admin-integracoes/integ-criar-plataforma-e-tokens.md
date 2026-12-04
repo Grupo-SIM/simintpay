@@ -46,7 +46,7 @@ Mostrar ao desenvolvedor como a plataforma é criada, onde ficam as credenciais 
 
 - `INBOUND_TOKEN` autentica somente a plataforma vinculada e seu dono atual. Transferir o dono **não** reemite token.
 - Segredos são cifrados (AES-256-GCM); o token também tem hash SHA-256 para autenticação. Leituras de listagem nunca devolvem segredo; a tela "Configurações" exibe os valores ao dono autenticado.
-- Chaves configuráveis: `EXTERNAL_DATABASE_URL`, `DOM_PUBLIC_KEY`, `BACKEND_URL`, `INTERNAL_TOKEN`, `API_TOKEN`, `API_URL`, `WEBHOOK_URL`, `WEBHOOK_SECRET`, `ENABLE_DOM_SYNC`, `EMAIL_LOGO_URL`, `ENTRY_LINK_ID`, `CLAIM_SOURCE_USER_ID`, `INBOUND_TOKEN`, `INBOUND_OPERATIONS`, `LEGACY_MERCHANT_KEYS`, `DOM_WEBHOOK_SECRET`, `MACHINE_SERIALS`, `MACHINE_DOCUMENTS`, `OFFER_HASH`, `WEBHOOK_RELAXED`.
+- Chaves configuráveis: `EXTERNAL_DATABASE_URL`, `DOM_PUBLIC_KEY`, `BACKEND_URL`, `INTERNAL_TOKEN`, `API_TOKEN`, `API_URL`, `WEBHOOK_URL`, `WEBHOOK_SECRET`, `ENABLE_DOM_SYNC`, `EMAIL_LOGO_URL`, `ENTRY_LINK_ID`, `CLAIM_SOURCE_USER_ID`, `INBOUND_TOKEN`, `INBOUND_OPERATIONS`, `LEGACY_MERCHANT_KEYS`, `DOM_WEBHOOK_SECRET`, `MACHINE_DOCUMENTS`, `OFFER_HASH`, `WEBHOOK_RELAXED`.
 - Alterações recarregam o cache; o cache também renova a cada 30 segundos.
 
 ## Regras e limites
