@@ -155,6 +155,21 @@ function PaymentMethodCell({ row }: { row: Transacao }) {
   );
 }
 
+function StatusCell({ row }: { row: Transacao }) {
+  return (
+    <div className="flex items-center justify-center gap-3">
+      <span className="flex w-5 shrink-0 items-center justify-center">
+        <PaymentMethodCell row={row} />
+      </span>
+      <span className="flex w-24 shrink-0 justify-center">
+        <Badge value={String(row.status)}>
+          {mapStatusLabel(String(row.status))}
+        </Badge>
+      </span>
+    </div>
+  );
+}
+
 const PLATFORM_DISPLAY: Record<string, string> = {
   areaflix: 'Áreaflix',
   ebook: 'EbookSim',
@@ -603,18 +618,9 @@ function TransacoesContent() {
         ),
       },
       {
-        key: 'paymentMethod',
-        header: 'Forma de pagamento',
-        render: (row: Transacao) => <PaymentMethodCell row={row} />,
-      },
-      {
         key: 'status',
         header: 'Status',
-        render: (row: Transacao) => (
-          <Badge value={String(row.status)}>
-            {mapStatusLabel(String(row.status))}
-          </Badge>
-        ),
+        render: (row: Transacao) => <StatusCell row={row} />,
       },
     ],
     [platformName],
@@ -754,21 +760,9 @@ function TransacoesContent() {
         ),
       },
       {
-        key: 'paymentMethod',
-        header: '',
-        defaultWidth: 56,
-        className: '!px-2',
-        headerClassName: '!px-2',
-        render: (row: Transacao) => <PaymentMethodCell row={row} />,
-      },
-      {
         key: 'status',
         header: 'Status',
-        render: (row: Transacao) => (
-          <Badge value={String(row.status)}>
-            {mapStatusLabel(String(row.status))}
-          </Badge>
-        ),
+        render: (row: Transacao) => <StatusCell row={row} />,
       },
       {
         key: 'amount',
