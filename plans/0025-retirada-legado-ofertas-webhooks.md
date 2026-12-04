@@ -24,22 +24,25 @@ Canal alvo: outbox `PlatformSalesEvent`, HMAC-SHA256 do corpo exato, segredo `WE
 Riscos conhecidos:
 
 - Oferta de plataforma sem `WEBHOOK_URL`+`WEBHOOK_SECRET` não notifica ninguém. `Offer.fulfillment.webhookUrl` foi removido (migration `20261110100000`), e os adaptadores gravam `webhookUrl: null` (`legacy-links.compat.ts:214,411`). Os 8 links Areaflix com `webhookUrl` só continuam avisando o `saas-netflix-back` se a plataforma AREAFLIX tiver os dois itens.
-- Contratos próprios não emitem `subscription_renewed` nem `subscription_expired`; só `subscription_activated` (primeiro ciclo).
-- `/pagatg/webhook/dom` e `/` não têm autenticação (`pagatg-webhook.controller.ts:15,22`).
+- ~~Contratos próprios não emitem renovação/expiração~~: resolvido em 2026-12-04.
+- ~~`/pagatg/webhook/dom` e `/` sem autenticação~~: resolvido (JWT da DOM).
 - `SIMPAY_WEBHOOK_TOKEN` não é mais lido em nenhum emissor: o `x-simpay-token` dos emissores #3 a #8 usa o `WEBHOOK_SECRET` da plataforma do link (`getPlatformWebhookToken`) e o header é omitido quando a plataforma não tem segredo. A variável pode ser removida de `backend/.env` e dos ambientes.
 
 ### Passos
 
 - [x] **Consumidor:** `saas-netflix-back` recebe o canal assinado em `POST /webhooks-simintpay` (HMAC com `SIMINTPAY_WEBHOOK_SECRET`, corpo bruto), converte centavos para reais e reaproveita `SimpayWebhookService`. `chargeback` revoga como `purchase_refunded`; `purchase_partially_refunded` e eventos informativos são ignorados. Commit `dee0b17` no `saas-netflix-back` (local, não enviado). `/webhooks-simpay` (token) continua ativo. Os links criados por ele passam a usar `?oferta=`.
 - [ ] **Configurar (dono, fora do código):** na plataforma AREAFLIX, `WEBHOOK_URL=https://<areaflix-back>/webhooks-simintpay` e `WEBHOOK_SECRET`; mesmo valor em `SIMINTPAY_WEBHOOK_SECRET` no `saas-netflix-back`. Antes, validar com um evento de teste.
-- [ ] **Emissor de ciclo:** estender `OfferSalesEvent` (`offer-sales-event-outbox.ts:12`) com `subscription_renewed` (cada `Charge` paga que não é a primeira do contrato) e `subscription_expired` (contrato `SUSPENDED`/`INACTIVE` ao fim da carência ou cancelamento), com `planName`, `amountCharged`, `netAmount`, `linkId`. `eventId` por `(contrato, ciclo, evento)`.
+- [x] **Emissor de ciclo (2026-12-04):** `subscription_renewed` e `subscription_expired` de contratos próprios saem pelo outbox assinado (`OfferFulfillmentService`, `OfferLegacyWebhookCron`); `eventKey` = `contrato:últimoCicloPago` na expiração. Contrato de payload em `docs/central-sales-api.md`. Estender `OfferSalesEvent` (`offer-sales-event-outbox.ts:12`) com `subscription_renewed` (cada `Charge` paga que não é a primeira do contrato) e `subscription_expired` (contrato `SUSPENDED`/`INACTIVE` ao fim da carência ou cancelamento), com `planName`, `amountCharged`, `netAmount`, `linkId`. `eventId` por `(contrato, ciclo, evento)`.
 - [x] **Areaflix pronto para os emissores (sem nova alteração depois):** `/webhooks-simintpay` já converte `subscription_renewed` e `subscription_expired`; a expiração revoga todos os grants do comprador na oferta (`revokeByOffer`), não só o do `orderId`. Contrato que o emissor deve cumprir: `customerEmail` e `linkId` obrigatórios (`linkId` = id da oferta, ou id legado se migrada); `orderId` = id da `Transaction` da cobrança em `subscription_renewed` (único por ciclo; o Areaflix deduplica por ele) e qualquer id estável em `subscription_expired`; `planName`, `amountCents`, `netAmountCents`, `paymentMethod` e `frequencyType` recomendados (ausentes valem 0/vazio). `chargeback` e `purchase_refunded` continuam revogando só o grant do `orderId`.
-- [ ] **Corpo canônico:** incluir `planName` e `frequencyType` no corpo de `purchase_approved` (hoje só em `items`), para consumidores não dependerem do item principal.
-- [ ] **Cortar #3 a #6:** trocar `notifyExternalWebhook`/`notifyPaymentLinkExternalWebhook` por enfileiramento na outbox; remover a guarda `WEBHOOK_SECRET` e o token. Só depois do passo de configuração e de zero tráfego em `/webhooks-simpay` no `saas-netflix-back` (medir por `SimpayWebhookLog`).
-- [ ] **Cortar #7 e #8** junto com a migração dos contratos (seção 2).
+- [x] **Corpo canônico (2026-12-04; `frequencyType` só em oferta recorrente):** incluir `planName` e `frequencyType` no corpo de `purchase_approved` (hoje só em `items`), para consumidores não dependerem do item principal.
+- [x] **Cortar #3 a #6 (2026-12-04):** os emissores `notifyPaymentLinkExternalWebhook`, `charge-payment-link`, `handleSubscriptionLinkPix` e `checkout-subscription-link-card` já não existem no código (tabelas legadas removidas); o corpo vai pelo outbox assinado e, para a URL própria da oferta, por `OfferLegacyWebhookSender` (token). Convivência: ver `docs/central-sales-api.md`. Restante do item original: trocar `notifyExternalWebhook`/`notifyPaymentLinkExternalWebhook` por enfileiramento na outbox; remover a guarda `WEBHOOK_SECRET` e o token. Só depois do passo de configuração e de zero tráfego em `/webhooks-simpay` no `saas-netflix-back` (medir por `SimpayWebhookLog`).
+- [x] **Cortar #7 e #8 (2026-12-04):** o `subscription-webhook.service` legado já não emite; renovação/expiração migradas junto com a migração dos contratos (seção 2).
 - [ ] Aposentar `/webhooks-simpay` no `saas-netflix-back` e o `x-simpay-token` no simintpay.
-- [ ] Autenticar ou remover `/pagatg/webhook/dom`.
-- [ ] Avisar integradores sobre `purchase_partially_refunded` (plano 0024).
+- [x] Autenticar `/pagatg/webhook/dom` e `/`: JWT HS256 da DOM verificado com `DOM_TOKEN` (commit `8db72a09`; documentado em `docs/webhook-queues.md` e `backend/.env.example`).
+- [ ] Avisar integradores sobre `purchase_partially_refunded` (plano 0024; o evento já sai no canal assinado e no webhook do link).
+- [x] Entrega durável do webhook do link: varredura a cada minuto (`OfferLegacyWebhookCron.sweepSettled`) reentrega venda/renovação/estorno dos últimos 7 dias com marcador ausente. Estorno parcial do link ainda só tem tentativas em memória.
+- Decisão: `subscription_expired` continua só com o acesso encerrado (não no cancelamento), para não cortar acesso já pago.
+- [ ] Aposentar o `x-simpay-token` do outbox quando o `/webhooks-simpay` do `saas-netflix-back` sair do ar.
 
 ## 2. Inventário do legado
 
