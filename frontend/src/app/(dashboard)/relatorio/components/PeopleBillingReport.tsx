@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
@@ -52,13 +52,17 @@ export default function PeopleBillingReport({ admin }: { admin: boolean }) {
   }, [search]);
 
   const totals = useQuery({
-    queryKey: [...scope, 'totals'],
+    queryKey: [...scope, 'totals', ymd(range.start), ymd(range.end)],
+    placeholderData: keepPreviousData,
     enabled: !!user,
     staleTime: CACHE_MS,
     queryFn: ({ signal }) =>
       api.get<BalanceTotals>(
         `${admin ? '/admin/relatorios/saldos-carteiras' : '/relatorios/saldos-carteira'}/resumo`,
-        { signal },
+        {
+          query: { startDate: ymd(range.start), endDate: ymd(range.end) },
+          signal,
+        },
       ),
   });
   const viewProps = {
