@@ -3564,14 +3564,22 @@ export class AdminController {
       totalLucroSaque = Number(profitIncAgg._sum.bookkeepingAmount || 0);
     }
     const lucroSimpayNum = Number(totalLucroSimpay.toFixed(2));
-    // Lucro bruto de recorrência: transações que quitam um ciclo de contrato recorrente.
+    // Lucro bruto de recorrência: só renovações, isto é, ciclos pagos depois de outro
+    // ciclo já pago do mesmo contrato (o primeiro ciclo não conta).
     const recorrentes = txRowsLucro.length
       ? new Set(
           (
             await this.prisma.$queryRaw<{ transactionId: string }[]>`
-              SELECT "transactionId" FROM "Charge"
-              WHERE "contractId" IS NOT NULL
-                AND "transactionId" = ANY(${txRowsLucro.map((t) => t.id)}::text[])`
+              SELECT c."transactionId" FROM "Charge" c
+              WHERE c."contractId" IS NOT NULL
+                AND c."status" = 'PAID'
+                AND c."transactionId" = ANY(${txRowsLucro.map((t) => t.id)}::text[])
+                AND EXISTS (
+                  SELECT 1 FROM "Charge" p
+                  WHERE p."contractId" = c."contractId" AND p."status" = 'PAID'
+                    AND p."id" <> c."id"
+                    AND (p."paidAt" < c."paidAt"
+                      OR (p."paidAt" = c."paidAt" AND p."id" < c."id")))`
           ).map((r) => r.transactionId),
         )
       : new Set<string>();
