@@ -45,6 +45,8 @@ export type Transacao = {
   afiliacao?: TransacaoAfiliacao | null;
   /** Admin only: participações SimIntPay (afiliados/coprodutores da margem) não estornadas, em centavos. */
   marginParticipationCents?: number;
+  /** Admin only: cashback DOM (reais) de vendas com taxa alvo, fora do custo da adquirente. */
+  cashbackFee?: number | string | null;
   id: string;
   status: TransacaoStatus | string;
   /** Decimal do transporte. Não representa centavos. */

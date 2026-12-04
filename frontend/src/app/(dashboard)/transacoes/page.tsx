@@ -818,17 +818,24 @@ function TransacoesContent() {
               header: 'Adicional SimIntPay',
               className: 'text-right whitespace-nowrap',
               headerClassName: 'text-right',
-              render: (row: Transacao) => (
-                <MoneyCell
-                  value={Math.max(
-                    0,
-                    Number(row.totalFee ?? 0) -
-                      Number(row.acquirerFee ?? 0) -
-                      (row.marginParticipationCents ?? 0) / 100,
-                  )}
-                  className="text-sm text-red-500 dark:text-red-400"
-                />
-              ),
+              render: (row: Transacao) => {
+                // Margem real: negativa quando a SimIntPay absorve custo acima da taxa alvo.
+                const margin =
+                  Number(row.totalFee ?? 0) -
+                  Number(row.acquirerFee ?? 0) -
+                  Number(row.cashbackFee ?? 0) -
+                  (row.marginParticipationCents ?? 0) / 100;
+                return (
+                  <MoneyCell
+                    value={margin}
+                    className={
+                      margin < 0
+                        ? 'text-sm text-red-500 dark:text-red-400'
+                        : 'text-sm text-emerald-600 dark:text-emerald-400'
+                    }
+                  />
+                );
+              },
             },
           ]
         : [
