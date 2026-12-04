@@ -76,7 +76,7 @@ const METRIC_TT = {
   lucroLiquidoPlataforma: 'Margem de taxas das vendas da plataforma.',
   roi: 'Lucro líquido ÷ receita total.',
   lucroRecorrente:
-    'Lucro bruto das renovações de assinaturas e ofertas recorrentes (o primeiro ciclo não entra). A porcentagem é sobre o lucro bruto total.',
+    'Lucro bruto das renovações de assinaturas e ofertas recorrentes (o primeiro ciclo não entra).',
   totalRepasse: 'Líquido das vendas destinado aos clientes.',
   saquesPendentes: 'Saques aguardando aprovação.',
   lucroSaque: 'Arrecadado com taxas de saque.',
