@@ -9,6 +9,11 @@ import type { PlatformContext } from './platform-context.service';
 import type { ChargeItem } from '../offer/offer-fulfillment';
 import { legacyOriginOf } from '../offer/offer-legacy-origin';
 import { legacyCompatFields } from '../offer/offer-legacy-webhook';
+import {
+  closingRefundAmounts,
+  partialRefundEvents,
+  refundCentsFields,
+} from './refund-events';
 const OFFER_ITEM_TYPE = { MAIN: 'PRINCIPAL', BUMP: 'ORDER_BUMP' } as const;
 
 function legacyLinkId(metadata: unknown): string | null {
@@ -152,6 +157,7 @@ export class PlatformSalesEventsService {
           },
           include: {
             statusHistory: { orderBy: { createdAt: 'asc' } },
+            refunds: { orderBy: { sequence: 'asc' } },
           },
           orderBy: { id: 'asc' },
           take: 100,
@@ -233,6 +239,9 @@ export class PlatformSalesEventsService {
               customerEmail: tx.customerEmail,
               customerName: tx.customerName,
               tracking: tx.tracking ?? {},
+              ...(event === 'purchase_refunded'
+                ? refundCentsFields(closingRefundAmounts(tx, tx.refunds))
+                : {}),
               ...(['purchase_approved', 'purchase_refunded'].includes(event)
                 ? legacyCompatFields({
                     planName: offerSales.get(tx.id)?.planName,
@@ -249,6 +258,39 @@ export class PlatformSalesEventsService {
                     pixExpire: tx.pixExpire?.toISOString(),
                   }
                 : {}),
+            };
+            await this.prisma
+              .$executeRaw`INSERT INTO "PlatformSalesEvent" ("eventId", "platformId", url, payload) VALUES (${eventId}, ${p.id}, ${url}, ${JSON.stringify(payload)}::jsonb) ON CONFLICT ("eventId") DO NOTHING`;
+          }
+        }
+        for (const tx of transactions) {
+          const url = p.integrations.find((i) => i.key === 'WEBHOOK_URL')?.url;
+          // Same financial contract as the other refund events: no approved net, no event.
+          if (!url || tx.netAmount === null) continue;
+          for (const refund of partialRefundEvents(tx, tx.refunds)) {
+            const event = 'purchase_partially_refunded';
+            const eventId = createHash('sha256')
+              .update(`${p.id}:${tx.id}:${event}:${refund.sequence}`)
+              .digest('hex');
+            const sale = offerSales.get(tx.id);
+            const payload = {
+              eventId,
+              occurredAt: refund.occurredAt.toISOString(),
+              event,
+              orderId: tx.id,
+              linkId: sale?.linkId ?? undefined,
+              ...(sale
+                ? { offerId: sale.offerId, chargeId: sale.chargeId }
+                : {}),
+              amountCents: tx.amount.mul(100).toNumber(),
+              netAmountCents: tx.netAmount.mul(100).toNumber(),
+              ...refundCentsFields(refund),
+              paymentMethod: tx.paymentMethod,
+              phone: tx.customerPhone,
+              customerEmail: tx.customerEmail,
+              customerName: tx.customerName,
+              tracking: tx.tracking ?? {},
+              ...(sale ? { items: sale.items } : {}),
             };
             await this.prisma
               .$executeRaw`INSERT INTO "PlatformSalesEvent" ("eventId", "platformId", url, payload) VALUES (${eventId}, ${p.id}, ${url}, ${JSON.stringify(payload)}::jsonb) ON CONFLICT ("eventId") DO NOTHING`;
