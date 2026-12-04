@@ -18,6 +18,7 @@ Estado do código:
 Mudanças de comportamento a conhecer:
 
 - Webhook por link restaurado (2026-11-22): `Offer.metadata.webhookUrl` recebe os eventos legados (ver seção 9 e `docs/central-sales-api.md`); a decisão anterior de usar só o webhook da plataforma foi revertida porque o `saas-netflix-back` depende do corpo e do `x-simpay-token` de cada link.
+- Plano PIX do PAGATG (2026-12-04): sem legado nem flag; banco real já tem `OfferAccess` e nenhuma tabela legada. Runbook e contrato em [`docs/guides/pix-plan-pagatg.md`](../../docs/guides/pix-plan-pagatg.md).
 - Os parâmetros `?data=` e `adminToken` (token de admin de link) se perdem no redirecionamento para `?oferta=`.
 - A página de sucesso de assinatura é estática (e-mail de acesso sai na liquidação pelo `OfferFulfillmentService`).
 - Campos de contrato mantidos por compatibilidade: `paymentLinkId` na resposta de `list-transactions` (preenchido por `offerId`) e `paymentLinkIds` nos corpos de claim de plataforma.
