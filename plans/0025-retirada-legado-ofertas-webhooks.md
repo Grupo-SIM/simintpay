@@ -64,7 +64,7 @@ Dados reais em 2026-11-05: `PaymentLink` 16, `SubscriptionLink` 13, `Subscriptio
 ### Dados e chaves
 
 - Colunas `dom*`: `Transaction.domTransactionId/domPaymentId` (~104 arquivos ainda leem) em paralelo a `acquirer/externalTransactionId/externalPaymentId`; `PaymentLink.domPaymentLinkId`, `Boleto.domPaymentLinkId/domLink`, `SubscriptionLink.domPlanId`, `Plan.domPlanId`, `SubscriptionLinkOrder.domSubscriptionId/domPixPaymentId`, `Subscription.domSubscriptionId`, `SubscriptionPause`/`SubscriptionHistoryExclusion.domSubscriptionId`. Substituto: `ExternalRef`, gravado pelo mapeador mas **lido por nenhum webhook**.
-- `Transaction.paymentLinkId` (5 linhas) sem `Transaction.offerId` (plano 0023, Fase 1). ~39 arquivos em `src` ainda leem tabelas legadas; relatórios fazem `LEFT JOIN "PaymentLink"`.
+- (Resolvido 2026-12-04) `Transaction.offerId` existe e é gravado por todos os escritores de oferta; backfill por `Charge` na migration `20261204143000`. ~39 arquivos em `src` ainda leem tabelas legadas; relatórios fazem `LEFT JOIN "PaymentLink"`.
 - Fora do escopo: `User.domUserId`, `WithdrawRequest.domWithdrawId`, `Customer.domCustomerId`.
 
 ### PIX duplicado
@@ -95,7 +95,7 @@ Novos: `BillingCycleCron`, `RenewalReminderCron`, `OfferAccessCron`, `PlatformSa
 
 1. Webhooks (seção 1): configurar plataforma, emissores de renovação/expiração, cortar tokens. Independe das fases de dados.
 2. Ligar `OFFER_LEGACY_LINKS_COMPAT` em ambiente de teste e validar `saas-netflix-back` ponta a ponta (`id`/`codigo` do adaptador batem com o que ele lê).
-3. Portar o que falta em oferta: arquivos e imagens de bump, funil de checkout, `Transaction.offerId` (pausa, lista de assinantes e cupons já portados).
+3. Portar o que falta em oferta: arquivos e imagens de bump, funil de checkout e `Transaction.offerId` (concluídos em 2026-12-04; pausa, lista de assinantes e cupons já portados).
 4. Reescrever leitores (webhooks por `ExternalRef`, relatórios sem `PaymentLink`) e fundir os PIX (plano 0023, Fase 3).
 5. ~~Migrar PAGATG e ligar `OFFER_PIXPLAN_COMPAT`; desligar `ExpirationReminderCron`.~~ Feito: flag e cron legado já não existem; resta o dono medir (ver [guia](../docs/guides/pix-plan-pagatg.md)).
 6. Remover telas e rotas legadas após medir consumo zero; só então `DROP` de colunas `dom*` (plano 0023, Fase 6).
