@@ -1,4 +1,7 @@
-import { acquirerCostReais } from '../../helpers/acquirer-cost.helper';
+import {
+  acquirerCostReais,
+  cashbackCostReais,
+} from '../../helpers/acquirer-cost.helper';
 import { getPlatformOwnerId } from '../../../modules/module.registry';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -306,6 +309,7 @@ export class ListTransactionsUseCase {
             coproducao: coproducao.get(transaction.id) ?? null,
             afiliacao: own,
             ...(input.role === 'ADMIN' && {
+              cashbackFee: cashbackCostReais(transaction).toFixed(2),
               marginParticipationCents:
                 marginParticipation.get(transaction.id) ?? 0,
             }),

@@ -17,6 +17,7 @@ export type Contract = Addition & {
 export type ScheduledFee = {
   acquirer: string;
   fixedCents: number;
+  cashbackCents?: number;
   ratePpm: number;
   interestPpm: number;
   base: 'ORIGINAL' | 'BUYER_TOTAL';

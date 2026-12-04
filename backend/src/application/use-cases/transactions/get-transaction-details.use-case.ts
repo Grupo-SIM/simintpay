@@ -1,4 +1,7 @@
-import { acquirerCostReais } from '../../helpers/acquirer-cost.helper';
+import {
+  acquirerCostReais,
+  cashbackCostReais,
+} from '../../helpers/acquirer-cost.helper';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, TransactionStatus } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
@@ -331,7 +334,8 @@ export class GetTransactionDetailsUseCase {
   /**
    * A lista exibe os valores gravados na transação; o detalhe precisa bater com eles.
    * Custo da adquirente = domFee; adicional SimIntPay = totalFee − domFee, do qual
-   * é o lucro. Taxa fixa e cashback já estão contidos no valor gravado.
+   * é o lucro. Taxa fixa já está contida no valor gravado; o cashback só é separado (taxa_cashback)
+   * nas vendas com taxa alvo, onde fica fora da adquirente e é descontado da margem.
    */
   private withStoredAmounts(
     order: any,
@@ -348,7 +352,9 @@ export class GetTransactionDetailsUseCase {
     const totalFee = Number(tx.totalFee);
     const domFee = acquirerCostReais(tx);
     const net = Number(tx.netAmount);
-    const profit = Number(Math.max(0, totalFee - domFee).toFixed(2));
+    const cashback = cashbackCostReais(tx);
+    // Margem real da SimIntPay: pode ser negativa (a SimIntPay absorve custo acima da taxa alvo).
+    const profit = Number((totalFee - domFee - cashback).toFixed(2));
     return {
       ...order,
       fee_total_value: totalFee,
@@ -357,7 +363,7 @@ export class GetTransactionDetailsUseCase {
       taxa_dom: domFee,
       taxa_vendedor: profit,
       taxa_fixa_transacao: 0,
-      taxa_cashback: 0,
+      taxa_cashback: cashback,
       lucro_master: profit,
     };
   }

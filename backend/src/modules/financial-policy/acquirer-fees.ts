@@ -17,7 +17,10 @@ type Client = Pick<
 >;
 export type AcquirerCost = {
   acquirer: string;
+  /** Includes `cashbackCents`. */
   fixedCents: number;
+  /** DOM cashback already summed into `fixedCents`; the target fee does not count it. */
+  cashbackCents?: number;
   ratePpm: number;
   interestPpm: number;
   base: 'ORIGINAL' | 'BUYER_TOTAL';
@@ -75,18 +78,23 @@ export async function listAcquirerFees(
   });
   const byCode = new Map<string, AcquirerCost>();
   for (const row of rows)
-    if (!byCode.has(row.acquirerCode))
+    if (!byCode.has(row.acquirerCode)) {
+      const cashbackCents = domCashbackFixedCents(
+        row.acquirerCode,
+        channel,
+        cashbackTag,
+      );
       byCode.set(row.acquirerCode, {
         acquirer: row.acquirerCode,
-        fixedCents:
-          row.fixedCents +
-          domCashbackFixedCents(row.acquirerCode, channel, cashbackTag),
+        fixedCents: row.fixedCents + cashbackCents,
+        cashbackCents,
         ratePpm: row.ratePpm,
         interestPpm: row.interestPpm,
         base: row.base as AcquirerCost['base'],
         source: row.source,
         createdAt: row.createdAt,
       });
+    }
   return [...byCode.values()];
 }
 

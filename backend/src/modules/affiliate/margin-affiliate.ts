@@ -27,7 +27,7 @@ const cents = (value: unknown): number | undefined =>
     : undefined;
 
 /**
- * SimIntPay margin of one sale in cents: buyer total − merchant net − realized acquirer cost.
+ * SimIntPay margin of one sale in cents: buyer total − merchant net − realized acquirer cost − DOM cashback.
  * Zero when the realized cost is still unknown or the sale lost money; never negative.
  */
 export function marginCents(
@@ -50,7 +50,9 @@ export function marginCents(
     new Prisma.Decimal(amount).mul(100).round().toNumber();
   const margin = new Prisma.Decimal(buyer)
     .sub(new Prisma.Decimal(netAmount).mul(100).round())
-    .sub(realized);
+    .sub(realized)
+    // Target-fee sales keep the DOM cashback out of the realized cost; it is still a SimIntPay cost.
+    .sub(cents(snapshot.cashbackCents) ?? 0);
   return margin.isPositive() ? margin.toNumber() : 0;
 }
 

@@ -237,6 +237,16 @@ export function quoteFinancialCharge(
       },
     };
   }
+  // The target fee does not count the DOM cashback: it is a SimIntPay cost on top of the seller's target,
+  // so it leaves the acquirer cost the target is computed on and is deducted from the margin instead.
+  const withoutCashback = <
+    T extends { fixedCents: number; cashbackCents?: number },
+  >(
+    fee: T,
+  ): T => ({
+    ...fee,
+    fixedCents: fee.fixedCents - (fee.cashbackCents ?? 0),
+  });
   const r =
     targetFeePpm !== null
       ? calculateTargetFinancials(
@@ -244,12 +254,24 @@ export function quoteFinancialCharge(
           key,
           cents(amount),
           targetFeePpm,
-          scheduled!,
+          {
+            ...scheduled!,
+            fees: scheduled!.fees.map(withoutCashback),
+          },
           // Buyer interest is charged normally on top of the amount; only the seller's fees change.
           false,
         )
       : calculateFinancials(policy, key, cents(amount), undefined, scheduled);
-  const routed = fees.find((fee) => fee.acquirer === context.acquirer);
+  const routedWithCashback = fees.find(
+    (fee) => fee.acquirer === context.acquirer,
+  );
+  const cashbackCents =
+    targetFeePpm !== null ? (routedWithCashback?.cashbackCents ?? 0) : 0;
+  const routed =
+    routedWithCashback && targetFeePpm !== null
+      ? withoutCashback(routedWithCashback)
+      : routedWithCashback;
+  r.simMarginCents -= cashbackCents;
   const acquirerCostBorneBySimCents = context.platformFeeMode
     ? applyFeeMode(r, context.platformFeeMode, additiveCents, routed)
     : 0;
@@ -266,7 +288,7 @@ export function quoteFinancialCharge(
             additiveFeeCents: additiveCents,
             sellerFeeCents: r.originalCents - r.netCents,
             acquirerCostBorneBySimCents,
-            ...(targetFeePpm !== null ? { targetFeePpm } : {}),
+            ...(targetFeePpm !== null ? { targetFeePpm, cashbackCents } : {}),
             processingCostCents: r.processingCostCents,
             interestCostCents: r.interestCostCents,
           }
