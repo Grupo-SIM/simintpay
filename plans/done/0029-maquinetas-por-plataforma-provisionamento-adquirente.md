@@ -1,6 +1,6 @@
 # 0029 — Maquinetas por plataforma: registro central de seriais
 
-Status: backend concluído (fases 1, 2 e 4); frontend pendente (fase 5). Branch `feat/machine-registry`, ainda não integrada.
+Status: código completo (fases 1, 2, 4, 5 e 6), arquivado como code-complete. Branch `feat/machine-registry`, ainda não integrada. Pendências operacionais abaixo seguem em aberto (não concluídas).
 
 ## Escopo real
 
@@ -39,11 +39,17 @@ plataforma** para atribuir as vendas físicas, tudo centralizado na SimIntPay. H
 - [x] **Fase 4 — API.** Admin `/admin/maquinetas/registro` (lista, cadastrar, atribuir, liberar, aposentar, eventos) e
       dono `GET /platforms/:tag/finance/machines/serials`. Testes de integração em
       `backend/tests/platform-machine-registry.integration.test.ts` (`MACHINE_TEST_DATABASE_URL`, banco local).
-- [ ] **Fase 5 — Interface.** Aba de registro/atribuição em `/admin` e seção "Meus seriais" em `/maquinetas` do dono.
-      Chaves i18n em todos os locales; validar com `ui-screenshot-validation`; regenerar o SDK (`backend-endpoint-sdk`).
+- [x] **Fase 5 — Interface.** Admin `/admin/maquinetas` (tabela, filtros, busca, paginação, cadastrar, atribuir/reatribuir
+      com confirmação explícita e `reassign: true`, liberar, aposentar, histórico; `version` enviada; 409 mostra a mensagem
+      do backend) e seriais da plataforma (somente leitura) em `/maquinetas`, que é a tela da Renovada (tag fixa
+      `RENOVADA`). O frontend não tem i18n: textos em pt-BR fixos como nas telas vizinhas, status/eventos mapeados para
+      rótulos (nunca o valor cru). Validada com dados mockados (sem backend): screenshots da lista, reatribuição, histórico
+      e seriais do dono.
 - [x] **Fase 6 — Docs.** `docs/business-rules.md`.
 
-## Pendências
+## Pendências (não concluídas)
 
-- Aplicar a migração e rodar o backfill nos ambientes (fora do escopo local; exige autorização).
-- Medir a taxa de vendas físicas com serial válido nos webhooks reais.
+- [ ] Aplicar a migração e rodar o backfill nos ambientes (fora do escopo local; exige autorização).
+- [ ] Medir a taxa de vendas físicas com serial válido nos webhooks reais.
+- [ ] Depois do backfill, remover `MACHINE_SERIALS` de `PLATFORM_INTEGRATION_KEYS` e o fallback do leitor.
+- [ ] Validação visual com backend real (feita só com mocks) e aprovação do desenvolvedor.
