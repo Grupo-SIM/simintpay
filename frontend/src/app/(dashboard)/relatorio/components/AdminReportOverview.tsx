@@ -64,12 +64,13 @@ const METRIC_TT = {
   totalTransacoes: 'Transações aprovadas no período.',
   receitaTotal: 'Valor bruto das vendas aprovadas.',
   margemTaxa:
-    'Margem percentual e por transação aplicadas pela Sim Int Pay, sem juros de parcelamento.',
+    'Lucro líquido da taxa percentual e por transação da Sim Int Pay, já descontado o custo da adquirente (sem juros de parcelamento).',
   margemParcelamento:
-    'Margem dos juros de parcelamento que fica na Sim Int Pay.',
-  margemSaque: 'Taxa de saque cobrada pela Sim Int Pay.',
+    'Lucro líquido dos juros de parcelamento: o que o comprador paga menos o que a adquirente cobra.',
+  margemSaque:
+    'Lucro líquido de saque: taxa cobrada do cliente menos o custo da adquirente.',
   totalMargem:
-    'Receita Sim Int Pay. Menos as taxas de adquirentes, resulta no lucro líquido.',
+    'Lucro líquido da Sim Int Pay, já descontadas as taxas de adquirentes.',
   parcelamentoAdq: 'Juros de parcelamento cobrados pela adquirente.',
   totalAdquirente: 'Soma dos custos desta adquirente.',
   taxasAdquirentes: 'Soma dos custos de todas as adquirentes.',
@@ -82,7 +83,7 @@ const METRIC_TT = {
   totalRepasse: 'Líquido das vendas destinado aos clientes.',
   saquesPendentes: 'Saques aguardando aprovação.',
   lucroSaque: 'Arrecadado com taxas de saque.',
-  taxaSaqueDOM: 'Custo DOM por saque: R$ 3,50 cada.',
+  taxaSaqueDOM: 'Custo cobrado pela adquirente nos saques aprovados.',
   estornos: 'Estornos. Ícone alterna quantidade/valor.',
   quantidadeClientes:
     'Compradores únicos por CPF nas vendas aprovadas do período. Compras sem CPF não entram na contagem.',
