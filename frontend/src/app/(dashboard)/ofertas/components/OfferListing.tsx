@@ -177,7 +177,7 @@ export function OfferListing({
     {
       key: 'platforms',
       header: 'Plataforma',
-      defaultWidth: 120,
+      defaultWidth: 240,
       render: (row) => (
         <PlatformBadges
           platforms={row.platformTag ? [row.platformTag.toUpperCase()] : []}

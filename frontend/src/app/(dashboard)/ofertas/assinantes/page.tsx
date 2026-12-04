@@ -159,7 +159,7 @@ export default function OfferSubscribersPage() {
     {
       key: 'platform',
       header: 'Plataforma',
-      defaultWidth: 120,
+      defaultWidth: 240,
       render: (row) => (
         <PlatformBadges
           platforms={
