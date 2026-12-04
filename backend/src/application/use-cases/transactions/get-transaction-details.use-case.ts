@@ -21,6 +21,31 @@ import {
 } from '../../../modules/affiliate/affiliate-view';
 import { transactionCoproductionInfo } from '../../../modules/coproduction/coproduction-view';
 
+/** Refunded and remaining values; owner-facing, never exposes acquirer cost or margins. */
+function partialRefundSummary(tx: {
+  status: TransactionStatus;
+  amount: Prisma.Decimal;
+  netAmount: Prisma.Decimal | null;
+  refundedAmount: Prisma.Decimal;
+  refundedNetAmount: Prisma.Decimal;
+}) {
+  // Legacy fully refunded rows predate the refunded columns: treat as fully refunded.
+  const legacyFull =
+    tx.status === TransactionStatus.REFUNDED && tx.refundedAmount.isZero();
+  const refundedAmount = legacyFull ? tx.amount : tx.refundedAmount;
+  const refundedNetAmount = legacyFull
+    ? new Prisma.Decimal(tx.netAmount ?? 0)
+    : tx.refundedNetAmount;
+  const remaining = (total: Prisma.Decimal | null, refunded: Prisma.Decimal) =>
+    Prisma.Decimal.max(new Prisma.Decimal(total ?? 0).minus(refunded), 0);
+  return {
+    refundedAmount: refundedAmount.toFixed(2),
+    refundedNetAmount: refundedNetAmount.toFixed(2),
+    remainingAmount: remaining(tx.amount, refundedAmount).toFixed(2),
+    remainingNetAmount: remaining(tx.netAmount, refundedNetAmount).toFixed(2),
+  };
+}
+
 @Injectable()
 export class GetTransactionDetailsUseCase {
   constructor(
@@ -257,6 +282,10 @@ export class GetTransactionDetailsUseCase {
         totalFee: true,
         acquirerFee: true,
         netAmount: true,
+        status: true,
+        amount: true,
+        refundedAmount: true,
+        refundedNetAmount: true,
       },
     });
     const settled = this.withStoredAmounts((loaded as any).order, tx);
@@ -288,8 +317,10 @@ export class GetTransactionDetailsUseCase {
         coproducao: null,
         afiliacao,
       };
+    const refund = tx ? partialRefundSummary(tx) : null;
     return {
       ...detail,
+      refund,
       platformTag: tx?.platformTag ?? null,
       acquirer: tx?.acquirer ?? null,
       coproducao,

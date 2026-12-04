@@ -6,6 +6,10 @@ import { whereTransactionPlatform } from './transaction-platform';
 import { platformDashboardRules } from './platform-dashboard.adapter';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { Prisma, TransactionStatus } from '@prisma/client';
+import {
+  refundedNetValue,
+  refundedTransactionsWhere,
+} from '../../application/helpers/refund-report-scope';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -110,6 +114,7 @@ export class PlatformCustomerReports {
       },
       select: {
         netAmount: true,
+        refundedNetAmount: true,
         financialSnapshot: true,
         description: true,
         createdAt: true,
@@ -125,7 +130,9 @@ export class PlatformCustomerReports {
       txs.forEach((tx) => {
         const net = coproductionOwnerNet(
           tx.financialSnapshot,
-          new Prisma.Decimal(tx.netAmount || 0),
+          new Prisma.Decimal(tx.netAmount || 0).minus(
+            tx.refundedNetAmount || 0,
+          ),
         );
         total = total.plus(net);
         if (
@@ -177,14 +184,10 @@ export class PlatformCustomerReports {
     // 3. Estornos
     const estornosAgg = this.context
       ? await this.refunds(poolIds)
-      : await this.prisma.transaction.aggregate({
-          where: {
-            userId: { in: poolIds },
-            status: TransactionStatus.REFUNDED,
-            description: { contains: dbUser.cpf || 'UNDEFINED_CPF' },
-          },
-          _count: { id: true },
-          _sum: { netAmount: true },
+      : await this.refundsWhere({
+          userId: { in: poolIds },
+          AND: [refundedTransactionsWhere],
+          description: { contains: dbUser.cpf || 'UNDEFINED_CPF' },
         });
 
     // 4. Saques
@@ -285,24 +288,34 @@ export class PlatformCustomerReports {
   }
 
   private async refunds(userIds: string[]) {
-    const rows = await this.prisma.transaction.findMany({
-      where: {
-        userId: { in: userIds },
-        status: TransactionStatus.REFUNDED,
-        ...whereTransactionPlatform(this.context!.tag),
-      },
-      select: { netAmount: true, financialSnapshot: true, description: true },
+    return this.refundsWhere({
+      userId: { in: userIds },
+      AND: [refundedTransactionsWhere],
+      ...whereTransactionPlatform(this.context!.tag),
     });
-    const identified = rows;
+  }
+
+  /** Counts fully and partially refunded sales; value never double counts. */
+  private async refundsWhere(where: Prisma.TransactionWhereInput) {
+    const rows = await this.prisma.transaction.findMany({
+      where,
+      select: {
+        status: true,
+        netAmount: true,
+        refundedNetAmount: true,
+        financialSnapshot: true,
+        description: true,
+      },
+    });
     return {
-      _count: { id: identified.length },
+      _count: { id: rows.length },
       _sum: {
-        netAmount: identified.reduce(
+        netAmount: rows.reduce(
           (total, row) =>
             total.plus(
               coproductionOwnerNet(
                 row.financialSnapshot,
-                new Prisma.Decimal(row.netAmount ?? 0),
+                new Prisma.Decimal(refundedNetValue(row)),
               ),
             ),
           new Prisma.Decimal(0),
@@ -334,7 +347,12 @@ export class PlatformCustomerReports {
             ? whereTransactionPlatform(this.context.tag)
             : { description: { contains: cpf, mode: 'insensitive' as const } }),
         },
-        select: { netAmount: true, financialSnapshot: true, description: true },
+        select: {
+          netAmount: true,
+          refundedNetAmount: true,
+          financialSnapshot: true,
+          description: true,
+        },
       });
 
       let val = new Prisma.Decimal(0);
@@ -342,7 +360,9 @@ export class PlatformCustomerReports {
         val = val.plus(
           coproductionOwnerNet(
             tx.financialSnapshot,
-            new Prisma.Decimal(tx.netAmount || 0),
+            new Prisma.Decimal(tx.netAmount || 0).minus(
+              tx.refundedNetAmount || 0,
+            ),
           ),
         );
       });

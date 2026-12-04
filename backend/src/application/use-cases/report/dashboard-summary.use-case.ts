@@ -86,7 +86,9 @@ export class DashboardSummaryUseCase {
         Number(
           coproductionOwnerNet(
             t.financialSnapshot,
-            new Prisma.Decimal(t.netAmount || 0),
+            new Prisma.Decimal(t.netAmount || 0).minus(
+              t.refundedNetAmount || 0,
+            ),
           ),
         ),
       0,
@@ -108,7 +110,9 @@ export class DashboardSummaryUseCase {
       const amt = Number(
         coproductionOwnerNet(
           tx.financialSnapshot,
-          new Prisma.Decimal(tx.netAmount || 0),
+          new Prisma.Decimal(tx.netAmount || 0).minus(
+            tx.refundedNetAmount || 0,
+          ),
         ),
       );
       const method = tx.paymentMethod.toLowerCase();
@@ -144,7 +148,9 @@ export class DashboardSummaryUseCase {
         Number(
           coproductionOwnerNet(
             t.financialSnapshot,
-            new Prisma.Decimal(t.netAmount || 0),
+            new Prisma.Decimal(t.netAmount || 0).minus(
+              t.refundedNetAmount || 0,
+            ),
           ),
         ),
       0,
@@ -155,7 +161,9 @@ export class DashboardSummaryUseCase {
         Number(
           coproductionOwnerNet(
             t.financialSnapshot,
-            new Prisma.Decimal(t.netAmount || 0),
+            new Prisma.Decimal(t.netAmount || 0).minus(
+              t.refundedNetAmount || 0,
+            ),
           ),
         ),
       0,
@@ -181,7 +189,9 @@ export class DashboardSummaryUseCase {
               Number(
                 coproductionOwnerNet(
                   t.financialSnapshot,
-                  new Prisma.Decimal(t.netAmount || 0),
+                  new Prisma.Decimal(t.netAmount || 0).minus(
+                    t.refundedNetAmount || 0,
+                  ),
                 ),
               ),
             0,
@@ -194,7 +204,9 @@ export class DashboardSummaryUseCase {
               Number(
                 coproductionOwnerNet(
                   t.financialSnapshot,
-                  new Prisma.Decimal(t.netAmount || 0),
+                  new Prisma.Decimal(t.netAmount || 0).minus(
+                    t.refundedNetAmount || 0,
+                  ),
                 ),
               ),
             0,
@@ -222,7 +234,9 @@ export class DashboardSummaryUseCase {
               Number(
                 coproductionOwnerNet(
                   t.financialSnapshot,
-                  new Prisma.Decimal(t.netAmount || 0),
+                  new Prisma.Decimal(t.netAmount || 0).minus(
+                    t.refundedNetAmount || 0,
+                  ),
                 ),
               ),
             0,
@@ -235,7 +249,9 @@ export class DashboardSummaryUseCase {
               Number(
                 coproductionOwnerNet(
                   t.financialSnapshot,
-                  new Prisma.Decimal(t.netAmount || 0),
+                  new Prisma.Decimal(t.netAmount || 0).minus(
+                    t.refundedNetAmount || 0,
+                  ),
                 ),
               ),
             0,
@@ -250,9 +266,24 @@ export class DashboardSummaryUseCase {
     }
 
     // 8. Chargebacks (Simplificado para o dash)
-    const totalRefunded = txsInPeriod
-      .filter((t) => t.status === TransactionStatus.REFUNDED)
-      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    // Estorno parcial mantém a venda COMPLETED: conta o bruto devolvido; o
+    // estorno total (REFUNDED) conta o valor inteiro da venda, sem somar duas vezes.
+    const refundedTxs = txsInPeriod.filter(
+      (t) =>
+        t.status === TransactionStatus.REFUNDED ||
+        (t.status === TransactionStatus.COMPLETED &&
+          Number(t.refundedAmount || 0) > 0),
+    );
+    const totalRefunded = refundedTxs.reduce(
+      (acc, t) =>
+        acc +
+        Number(
+          t.status === TransactionStatus.REFUNDED
+            ? t.amount || 0
+            : t.refundedAmount || 0,
+        ),
+      0,
+    );
     const chargebacksCount = txsInPeriod.filter(
       (t) => t.status === TransactionStatus.CHARGEBACK,
     ).length;
@@ -309,9 +340,7 @@ export class DashboardSummaryUseCase {
         totalRefunded,
         chargebackNotifications: chargebacksCount,
         refunds: {
-          count: txsInPeriod.filter(
-            (t) => t.status === TransactionStatus.REFUNDED,
-          ).length,
+          count: refundedTxs.length,
           amount: totalRefunded,
         },
         chargebackPrevention: { count: 0, amount: 0 },

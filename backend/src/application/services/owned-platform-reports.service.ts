@@ -367,6 +367,8 @@ export class OwnedPlatformReportsService {
             net: Prisma.Decimal;
             refunds: Prisma.Decimal;
             refundCount: bigint;
+            partialRefunded: Prisma.Decimal;
+            partialRefundCount: bigint;
             missing: bigint;
             customers: bigint;
             interest: Prisma.Decimal;
@@ -399,9 +401,12 @@ export class OwnedPlatformReportsService {
           count(*) FILTER (WHERE status = 'FAILED') AS "failedCount",
           coalesce(sum(amount) FILTER (WHERE status = 'COMPLETED'), 0) AS gross,
           coalesce(sum("totalFee") FILTER (WHERE status = 'COMPLETED'), 0) AS fees,
-          coalesce(sum("netAmount") FILTER (WHERE status = 'COMPLETED'), 0) AS net,
-          coalesce(sum("netAmount") FILTER (WHERE status IN ('REFUNDED', 'CHARGEBACK')), 0) AS refunds,
-          count(*) FILTER (WHERE status IN ('REFUNDED', 'CHARGEBACK')) AS "refundCount",
+          coalesce(sum("netAmount" - "refundedNetAmount") FILTER (WHERE status = 'COMPLETED'), 0) AS net,
+          coalesce(sum("refundedNetAmount") FILTER (WHERE status = 'COMPLETED' AND "refundedNetAmount" > 0), 0) AS "partialRefunded",
+          count(*) FILTER (WHERE status = 'COMPLETED' AND "refundedNetAmount" > 0) AS "partialRefundCount",
+          coalesce(sum("netAmount") FILTER (WHERE status IN ('REFUNDED', 'CHARGEBACK')), 0)
+            + coalesce(sum("refundedNetAmount") FILTER (WHERE status = 'COMPLETED' AND "refundedNetAmount" > 0), 0) AS refunds,
+          count(*) FILTER (WHERE status IN ('REFUNDED', 'CHARGEBACK') OR (status = 'COMPLETED' AND "refundedNetAmount" > 0)) AS "refundCount",
           count(*) FILTER (WHERE "netAmount" IS NULL AND status IN ('COMPLETED', 'REFUNDED', 'CHARGEBACK')) AS missing
           FROM (${this.transactions(scope, filters)}) scoped`),
         this.withdrawals(db, scope, filters),
@@ -451,6 +456,8 @@ export class OwnedPlatformReportsService {
           maquinetaGrossCents: cents(row.maquinetaGross),
           refundsCents: cents(row.refunds),
           refundsCount: Number(row.refundCount),
+          partialRefundedCents: cents(row.partialRefunded),
+          partialRefundedCount: Number(row.partialRefundCount ?? 0),
           customersCount: customers,
           interestCents: cents(row.interest),
           missingInterestSnapshots: Number(row.unknownInterest ?? 0),
@@ -503,7 +510,7 @@ export class OwnedPlatformReportsService {
           unknownInterest: bigint;
         }[]
       >(Prisma.sql`
-        SELECT ${key} AS key, count(*) AS count, sum(amount) AS gross, sum("netAmount") AS net, sum("totalFee") AS fees, sum(interest) AS interest, count(*) FILTER (WHERE interest IS NULL) AS "unknownInterest"
+        SELECT ${key} AS key, count(*) AS count, sum(amount) AS gross, sum(CASE WHEN status = 'COMPLETED' THEN "netAmount" - "refundedNetAmount" ELSE "netAmount" END) AS net, sum("totalFee") AS fees, sum(interest) AS interest, count(*) FILTER (WHERE interest IS NULL) AS "unknownInterest"
         FROM (${this.transactions(scope, filters)}) scoped ${group === 'status' ? Prisma.empty : Prisma.sql`WHERE status = 'COMPLETED'`}
         GROUP BY 1 ORDER BY 1`);
       return {
@@ -537,11 +544,12 @@ export class OwnedPlatformReportsService {
             amount: Prisma.Decimal;
             totalFee: Prisma.Decimal;
             netAmount: Prisma.Decimal | null;
+            refundedAmount: Prisma.Decimal;
             description: string | null;
             customerName: string | null;
           }[]
         >(Prisma.sql`
-          SELECT id, "platformTag", "createdAt", status, "paymentMethod", amount, "totalFee", "netAmount", description, "customerName" FROM (${source}) scoped ORDER BY "createdAt" DESC, id ASC LIMIT ${pageSize} OFFSET ${skip}`),
+          SELECT id, "platformTag", "createdAt", status, "paymentMethod", amount, "totalFee", "netAmount", "refundedAmount", description, "customerName" FROM (${source}) scoped ORDER BY "createdAt" DESC, id ASC LIMIT ${pageSize} OFFSET ${skip}`),
         db.$queryRaw<{ total: bigint }[]>(
           Prisma.sql`SELECT count(*) AS total FROM (${source}) scoped`,
         ),
@@ -559,6 +567,7 @@ export class OwnedPlatformReportsService {
           grossCents: cents(r.amount),
           feesCents: cents(r.totalFee),
           netCents: r.netAmount === null ? null : cents(r.netAmount),
+          refundedCents: cents(r.refundedAmount),
         })),
         total: Number(counts[0].total),
         page,

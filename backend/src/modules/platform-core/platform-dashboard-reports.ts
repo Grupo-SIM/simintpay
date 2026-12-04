@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { Prisma, TransactionStatus } from '@prisma/client';
+import {
+  refundedNetValue,
+  refundedTransactionsWhere,
+} from '../../application/helpers/refund-report-scope';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -88,12 +92,16 @@ export class PlatformDashboardReports {
         userId,
         status: TransactionStatus.COMPLETED,
       },
-      select: { netAmount: true, createdAt: true },
+      select: { netAmount: true, refundedNetAmount: true, createdAt: true },
     });
 
     const getProfit = (txs: any[]) => ({
       total: txs
-        .reduce((sum, tx) => sum.plus(tx.netAmount ?? 0), new Prisma.Decimal(0))
+        .reduce(
+          (sum, tx) =>
+            sum.plus(tx.netAmount ?? 0).minus(tx.refundedNetAmount ?? 0),
+          new Prisma.Decimal(0),
+        )
         .toDecimalPlaces(2)
         .toNumber(),
     });
@@ -118,15 +126,19 @@ export class PlatformDashboardReports {
       ((balanceVal - lockedVal) * fatorLiquidez).toFixed(2),
     );
 
-    const estornosAgg = await this.prisma.transaction.aggregate({
+    const estornosRows = await this.prisma.transaction.findMany({
       where: {
         ...whereTransactionPlatform(this.rules.tag),
         userId,
-        status: TransactionStatus.REFUNDED,
+        AND: [refundedTransactionsWhere],
       },
-      _count: { id: true },
-      _sum: { netAmount: true },
+      select: { status: true, netAmount: true, refundedNetAmount: true },
     });
+    const estornosCount = estornosRows.length;
+    const estornosValue = estornosRows.reduce(
+      (total, row) => total + refundedNetValue(row),
+      0,
+    );
 
     const withdrawals = await this.prisma.withdrawRequest.findMany({
       where: { platform: this.rules.tag.toLowerCase(), userId },
@@ -162,10 +174,8 @@ export class PlatformDashboardReports {
         charts: { last30Days, annualByMonth },
       },
       estornos: {
-        quantidade: estornosAgg._count.id,
-        valorLiquido: Number(
-          Number(estornosAgg._sum.netAmount || 0).toFixed(2),
-        ),
+        quantidade: estornosCount,
+        valorLiquido: Number(estornosValue.toFixed(2)),
       },
       withdrawals: {
         today: countWD(todayStart),
@@ -269,7 +279,7 @@ export class PlatformDashboardReports {
           userId,
           status: TransactionStatus.COMPLETED,
         },
-        _sum: { netAmount: true },
+        _sum: { netAmount: true, refundedNetAmount: true },
       }),
       this.prisma.withdrawRequest.aggregate({
         where: {
@@ -282,7 +292,9 @@ export class PlatformDashboardReports {
       this.prisma.wallet.findUnique({ where: { userId } }),
     ]);
 
-    const totalVendas = Number(vendas._sum.netAmount ?? 0);
+    const totalVendas =
+      Number(vendas._sum.netAmount ?? 0) -
+      Number(vendas._sum.refundedNetAmount ?? 0);
     const totalSacado = Number(saques._sum.amount ?? 0);
     const fator = this.rules.liquidity();
     const balanceVal = Number(wallet?.balance ?? 0);
@@ -316,11 +328,16 @@ export class PlatformDashboardReports {
           status: TransactionStatus.COMPLETED,
           createdAt: { gte: start, lte: end },
         },
-        _sum: { netAmount: true },
+        _sum: { netAmount: true, refundedNetAmount: true },
       });
 
       const label = unit === 'day' ? d.format('DD/MM') : d.format('MMM');
-      const value = Number(Number(agg._sum.netAmount ?? 0).toFixed(2));
+      const value = Number(
+        (
+          Number(agg._sum.netAmount ?? 0) -
+          Number(agg._sum.refundedNetAmount ?? 0)
+        ).toFixed(2),
+      );
       data.push({ label, value });
     }
 

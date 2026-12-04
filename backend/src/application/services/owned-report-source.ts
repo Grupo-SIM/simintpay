@@ -27,12 +27,14 @@ export function ownedReportSource(scope: PlatformScope, filters: Period) {
   const selected = ids.length
     ? Prisma.sql`p.id IN (${Prisma.join(ids)})`
     : Prisma.sql`false`;
-  return Prisma.sql`
-    SELECT t.id, t."userId", t."createdAt", t.status::text AS status, t."paymentMethod"::text AS "paymentMethod",
-      t.amount, CASE WHEN t."financialSnapshot" ? 'coproduction' THEN t."netAmount" - coalesce((
+  const ownerNet = Prisma.sql`CASE WHEN t."financialSnapshot" ? 'coproduction' THEN t."netAmount" - coalesce((
         SELECT sum(floor(coalesce((t."financialSnapshot" #>> '{coproduction,baseCents}')::numeric, t."netAmount" * 100) * (participant->>'percentageBps')::numeric / 10000) / 100)
         FROM jsonb_array_elements(t."financialSnapshot" #> '{coproduction,participants}') participant
-      ), 0) - coalesce(floor(coalesce((t."financialSnapshot" #>> '{coproduction,baseCents}')::numeric, t."netAmount" * 100) * (t."financialSnapshot" #>> '{coproduction,affiliate,percentageBps}')::numeric / 10000) / 100, 0) ELSE t."netAmount" END AS "netAmount",
+      ), 0) - coalesce(floor(coalesce((t."financialSnapshot" #>> '{coproduction,baseCents}')::numeric, t."netAmount" * 100) * (t."financialSnapshot" #>> '{coproduction,affiliate,percentageBps}')::numeric / 10000) / 100, 0) ELSE t."netAmount" END`;
+  return Prisma.sql`
+    SELECT t.id, t."userId", t."createdAt", t.status::text AS status, t."paymentMethod"::text AS "paymentMethod",
+      t.amount, ${ownerNet} AS "netAmount",
+      CASE WHEN t."netAmount" > 0 THEN round(t."refundedNetAmount" * (${ownerNet}) / t."netAmount", 2) ELSE t."refundedNetAmount" END AS "refundedNetAmount", t."refundedAmount",
       CASE WHEN t."netAmount" IS NOT NULL THEN t.amount - t."netAmount" ELSE t."totalFee" END AS "totalFee",
       p.tag AS "platformTag",
       ${reportBuyerCpfSql(Prisma.sql`t."customerDocument"`)} AS "customerKey",

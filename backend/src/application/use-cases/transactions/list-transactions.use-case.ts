@@ -275,6 +275,8 @@ export class ListTransactionsUseCase {
             userId: transaction.userId,
             amount: transaction.amount.toString(),
             netAmount: transaction.netAmount?.toString() ?? null,
+            refundedAmount: transaction.refundedAmount.toString(),
+            refundedNetAmount: transaction.refundedNetAmount.toString(),
             status: transaction.status,
             previousStatus: transaction.previousStatus,
             paymentMethod: transaction.paymentMethod,

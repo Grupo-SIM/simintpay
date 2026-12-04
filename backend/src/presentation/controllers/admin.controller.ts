@@ -231,13 +231,22 @@ function buildConsolidadoTransactionWhere(
     buildConsolidadoScopeOr(platformIds),
   ];
 
-  let statusFilter: Prisma.TransactionWhereInput['status'] = 'COMPLETED';
   if (input.transactionType === 'out') {
-    statusFilter = { in: ['REFUNDED', 'CHARGEBACK'] };
-  } else if (input.transactionType === 'all') {
-    statusFilter = { in: ['COMPLETED', 'REFUNDED', 'CHARGEBACK'] };
+    // Saídas incluem vendas parcialmente estornadas (seguem COMPLETED).
+    and.push({
+      OR: [
+        { status: { in: ['REFUNDED', 'CHARGEBACK'] } },
+        { status: 'COMPLETED', refundedNetAmount: { gt: 0 } },
+      ],
+    });
+  } else {
+    and.push({
+      status:
+        input.transactionType === 'all'
+          ? { in: ['COMPLETED', 'REFUNDED', 'CHARGEBACK'] }
+          : 'COMPLETED',
+    });
   }
-  and.push({ status: statusFilter });
 
   if (input.dataInicio || input.dataFim) {
     const createdAt: Prisma.DateTimeFilter = {};
@@ -7421,7 +7430,10 @@ export class AdminController {
       this.prisma.transaction.count({
         where: {
           userId: atlasUserId,
-          status: 'REFUNDED',
+          OR: [
+            { status: 'REFUNDED' },
+            { status: 'COMPLETED', refundedNetAmount: { gt: 0 } },
+          ],
           createdAt: dateWhere,
         },
       }),

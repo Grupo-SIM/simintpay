@@ -1,4 +1,8 @@
 import type { PlatformContext } from './platform-context.service';
+import {
+  refundedNetValue,
+  refundedTransactionsWhere,
+} from '../../application/helpers/refund-report-scope';
 import { whereTransactionPlatform } from './transaction-platform';
 import { ForbiddenException } from '@nestjs/common';
 import { getPlatformOwnerId } from '../module.registry';
@@ -347,6 +351,7 @@ export class PlatformOverviewReports {
       select: {
         amount: true,
         netAmount: true,
+        refundedNetAmount: true,
         description: true,
         createdAt: true,
       },
@@ -373,7 +378,8 @@ export class PlatformOverviewReports {
       let lucroSimpay = 0;
 
       txs.forEach((tx) => {
-        const net = Number(tx.netAmount || 0);
+        const net =
+          Number(tx.netAmount || 0) - Number(tx.refundedNetAmount || 0);
         const bruto = Number(tx.amount || net / liquidityFactor);
 
         total += net;
@@ -451,28 +457,28 @@ export class PlatformOverviewReports {
     // ocorrer meses depois e não deve retirar a venda do período selecionado.
     const estornosWhere: Prisma.TransactionWhereInput = isAtlas
       ? {
-          status: TransactionStatus.REFUNDED,
+          AND: [refundedTransactionsWhere],
           ...whereTransactionPlatform('ATLAS'),
         }
       : isBosque
         ? {
-            status: TransactionStatus.REFUNDED,
+            AND: [refundedTransactionsWhere],
             ...whereTransactionPlatform('BOSQUE'),
           }
         : isAreaflix
           ? {
-              status: TransactionStatus.REFUNDED,
+              AND: [refundedTransactionsWhere],
               ...whereTransactionPlatform('AREAFLIX'),
             }
           : isTenantTagged
             ? {
-                status: TransactionStatus.REFUNDED,
+                AND: [refundedTransactionsWhere],
                 ...whereTransactionPlatform(upperTag),
               }
             : platformId
               ? {
                   userId: platformId,
-                  status: TransactionStatus.REFUNDED,
+                  AND: [refundedTransactionsWhere],
                   ...(filter.OR ? { OR: filter.OR } : {}),
                 }
               : { id: '__missing-platform-id__' };
@@ -513,7 +519,9 @@ export class PlatformOverviewReports {
       this.prisma.transaction.findMany({
         where: await this.scope(estornosWhere),
         select: {
+          status: true,
           netAmount: true,
+          refundedNetAmount: true,
           createdAt: true,
           updatedAt: true,
           statusHistory: {
@@ -532,7 +540,7 @@ export class PlatformOverviewReports {
     ]);
     const estornos = summarizeRefunds(
       estornoTransactions.map((transaction) => ({
-        amount: transaction.netAmount,
+        amount: refundedNetValue(transaction),
         createdAt: transaction.createdAt,
         updatedAt: transaction.updatedAt,
         statusHistory: transaction.statusHistory,
@@ -782,7 +790,12 @@ export class PlatformOverviewReports {
         ...baseWhere,
         createdAt: { gte: rangeStart, lte: rangeEnd },
       }),
-      select: { netAmount: true, description: true, createdAt: true },
+      select: {
+        netAmount: true,
+        refundedNetAmount: true,
+        description: true,
+        createdAt: true,
+      },
     });
 
     const zStart = dayjs(rangeStart).tz(TZ).startOf('day');
@@ -803,7 +816,8 @@ export class PlatformOverviewReports {
       }));
       for (const tx of txs) {
         const h = dayjs(tx.createdAt).tz(TZ).hour();
-        const net = Number(tx.netAmount || 0);
+        const net =
+          Number(tx.netAmount || 0) - Number(tx.refundedNetAmount || 0);
         const desc = (tx.description || '').toLowerCase();
         const slot = buckets[h]!;
         if (desc.includes('maquineta') || desc.includes('terminal')) {
@@ -834,7 +848,7 @@ export class PlatformOverviewReports {
       const k = dayjs(tx.createdAt).tz(TZ).format('YYYY-MM-DD');
       const slot = byDay.get(k);
       if (!slot) continue;
-      const net = Number(tx.netAmount || 0);
+      const net = Number(tx.netAmount || 0) - Number(tx.refundedNetAmount || 0);
       const desc = (tx.description || '').toLowerCase();
       if (desc.includes('maquineta') || desc.includes('terminal')) {
         slot.maquinetas += net;
@@ -899,13 +913,14 @@ export class PlatformOverviewReports {
               };
       const txs = await this.prisma.transaction.findMany({
         where: await this.scope(chartWhere),
-        select: { netAmount: true, description: true },
+        select: { netAmount: true, refundedNetAmount: true, description: true },
       });
 
       let maquinetas = 0;
       let offers = 0;
       for (const tx of txs) {
-        const net = Number(tx.netAmount || 0);
+        const net =
+          Number(tx.netAmount || 0) - Number(tx.refundedNetAmount || 0);
         if (
           tx.description?.toLowerCase().includes('maquineta') ||
           tx.description?.toLowerCase().includes('terminal')
