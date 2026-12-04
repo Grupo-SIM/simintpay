@@ -44,9 +44,9 @@ export class OfferLegacyWebhookSender {
 
   /**
    * Where `event` of this offer goes through the legacy format, or null when there is nothing to
-   * send. The offer's own `metadata.webhookUrl` wins; without one, the events the signed outbox
-   * does not emit (renewal, expiry) use the platform `WEBHOOK_URL` (HTTPS) with the platform
-   * `WEBHOOK_SECRET` as `x-simpay-token`. An event is never sent twice to the same URL.
+   * send. Only the offer's own `metadata.webhookUrl` is served here (legacy body in reais, platform
+   * `WEBHOOK_SECRET` as `x-simpay-token`). The platform `WEBHOOK_URL` is served by the signed
+   * outbox for every event, so an own URL equal to it is skipped: no event goes twice to a URL.
    */
   target(
     offer: { platformTag: string | null; metadata: unknown },
@@ -58,19 +58,8 @@ export class OfferLegacyWebhookSender {
       if (this.coveredBySignedChannel(tag, event, own)) return null;
       return { url: own, token: getPlatformWebhookToken([tag]) };
     }
-    // Signed events already reach the platform URL through the outbox (new body, same token).
-    if (!tag || SIGNED_OUTBOX_EVENTS.has(event)) return null;
-    const url = getPlatformIntegrationValue(tag, 'WEBHOOK_URL');
-    const token = getPlatformIntegrationValue(tag, 'WEBHOOK_SECRET');
-    if (!url || !token) {
-      this.warnOnce(tag, 'sem WEBHOOK_URL/WEBHOOK_SECRET configurados');
-      return null;
-    }
-    if (!url.toLowerCase().startsWith('https://')) {
-      this.warnOnce(tag, 'WEBHOOK_URL não é HTTPS');
-      return null;
-    }
-    return { url, token };
+    // Every event also reaches the platform `WEBHOOK_URL` through the signed outbox.
+    return null;
   }
 
   async send(
@@ -127,15 +116,6 @@ export class OfferLegacyWebhookSender {
     return (
       Boolean(getPlatformIntegrationValue(tag, 'WEBHOOK_SECRET')) &&
       getPlatformIntegrationValue(tag, 'WEBHOOK_URL') === url
-    );
-  }
-
-  private readonly warned = new Set<string>();
-  private warnOnce(tag: string, reason: string) {
-    if (this.warned.has(tag)) return;
-    this.warned.add(tag);
-    this.logger.warn(
-      `[OfferWebhook] plataforma ${tag}: ${reason}; renovação/expiração não serão enviadas`,
     );
   }
 

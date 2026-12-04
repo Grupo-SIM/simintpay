@@ -9,6 +9,7 @@ import {
 } from '../offer-fulfillment.service';
 import { OfferLegacyWebhookCron } from '../offer-legacy-webhook.cron';
 import { OfferLegacyWebhookSender } from '../offer-legacy-webhook.sender';
+import { PrismaOfferSalesEventOutbox } from '../offer-sales-event-outbox';
 
 const url = process.env.OFFER_TEST_DATABASE_URL;
 if (url && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname))
@@ -57,7 +58,11 @@ afterAll(async () => {
 
 type Call = { url: string; headers: Record<string, string>; body: any };
 
-function build(prisma: PrismaClient, status = 200) {
+function build(prisma: PrismaClient, status = 200, withOutbox = false) {
+  const outbox = withOutbox
+    ? new PrismaOfferSalesEventOutbox(prisma as never)
+    : undefined;
+  if (outbox) outbox.resolve = async () => ['93.184.216.34'];
   const sender = new OfferLegacyWebhookSender();
   const calls: Call[] = [];
   sender.resolve = async () => ['93.184.216.34'];
@@ -71,7 +76,7 @@ function build(prisma: PrismaClient, status = 200) {
     new PrismaFulfillmentMarkers(prisma as never),
     undefined,
     undefined,
-    undefined,
+    outbox,
     sender,
   );
   return { service, sender, calls, state };
@@ -337,20 +342,64 @@ test.skipIf(!db)(
 );
 
 test.skipIf(!db)(
-  'real database: without an offer URL, renewed and expired go to the platform URL with its secret; signed events stay on the outbox',
+  'real database: renewed and expired go to the signed outbox (once per cycle), never to the legacy sender',
   async () => {
     const prisma = db!;
     const s = await seed(prisma, { recurring: true, tag: TAG_URL });
+    // The outbox reads the secret from the database (the sender reads the integrations cache).
+    await prisma.platformIntegration.upsert({
+      where: {
+        platformId_key: {
+          platformId: (
+            await prisma.platform.findUniqueOrThrow({
+              where: { tag: TAG_URL },
+            })
+          ).id,
+          key: 'WEBHOOK_SECRET',
+        },
+      },
+      update: {},
+      create: {
+        platform: { connect: { tag: TAG_URL } },
+        key: 'WEBHOOK_SECRET',
+        encryptedValue: encryptPlatformSecret('secret-of-' + TAG_URL),
+      },
+    });
+    const platform = await prisma.platform.findUniqueOrThrow({
+      where: { tag: TAG_URL },
+    });
     const first = await pay(prisma, s, 1);
     const second = await pay(prisma, s, 2);
-    const f = build(prisma);
+    const f = build(prisma, 200, true);
     for (const t of [first.tx, second.tx, second.tx])
       await f.service.deliver({ transactionId: t.id, kind: 'PAID' });
-    // subscription_activated belongs to the signed outbox (same URL): never sent here.
-    expect(f.calls.map((c) => c.body.event)).toEqual(['subscription_renewed']);
-    expect(f.calls[0].url).toBe(PLATFORM_URL);
-    expect(f.calls[0].headers['x-simpay-token']).toBe('secret-of-' + TAG_URL);
-    expect(f.calls[0].body.orderId).toBe(second.tx.id);
+    expect(f.calls).toHaveLength(0);
+
+    const rows = async () =>
+      prisma.$queryRaw<{ payload: Record<string, any> }[]>`
+        SELECT payload FROM "PlatformSalesEvent"
+        WHERE "platformId" = ${platform.id}
+          AND payload->>'event' IN ('subscription_activated', 'subscription_renewed', 'subscription_expired')
+          AND payload->>'contractId' = ${s.contract!.id}`;
+    const byEvent = async () =>
+      (await rows()).map((r) => r.payload.event).sort();
+    expect(await byEvent()).toEqual([
+      'subscription_activated',
+      'subscription_renewed',
+    ]);
+    const renewed = (await rows()).find(
+      (r) => r.payload.event === 'subscription_renewed',
+    )!.payload;
+    expect(renewed).toMatchObject({
+      orderId: second.tx.id,
+      linkId: s.offer.id,
+      customerEmail: 'ana@test.dev',
+      planName: 'Plano',
+      frequencyType: 'MONTHLY',
+      paymentMethod: 'CREDIT_CARD',
+      amountCents: 3990,
+      netAmountCents: 3650,
+    });
 
     await prisma.billingContract.update({
       where: { id: s.contract!.id },
@@ -359,13 +408,46 @@ test.skipIf(!db)(
     const cron = new OfferLegacyWebhookCron(prisma as never, f.service);
     await cron.run();
     await cron.run();
-    expect(f.calls.map((c) => c.body.event)).toEqual([
-      'subscription_renewed',
+    expect(await byEvent()).toEqual([
+      'subscription_activated',
       'subscription_expired',
+      'subscription_renewed',
     ]);
-    expect(f.calls[1].url).toBe(PLATFORM_URL);
-    expect(f.calls[1].headers['x-simpay-token']).toBe('secret-of-' + TAG_URL);
-    expect(f.calls[1].body.orderId).toBe(s.contract!.id);
+    const expired = (await rows()).find(
+      (r) => r.payload.event === 'subscription_expired',
+    )!.payload;
+    expect(expired).toMatchObject({
+      orderId: s.contract!.id,
+      linkId: s.offer.id,
+      amountCents: 0,
+      paymentMethod: 'CREDIT_CARD',
+      frequencyType: 'MONTHLY',
+    });
+    expect(f.calls).toHaveLength(0);
+  },
+  60_000,
+);
+
+test.skipIf(!db)(
+  'real database: a missed sale callback is delivered again by the sweep (durable retry)',
+  async () => {
+    const prisma = db!;
+    const s = await seed(prisma, { webhookUrl: 'https://own.example/hook' });
+    const sale = await pay(prisma, s, 1);
+    await prisma.charge.update({
+      where: { id: sale.charge.id },
+      data: { paidAt: new Date(Date.now() - 10 * 60 * 1000) },
+    });
+    const down = build(prisma, 503);
+    await down.service.deliver({ transactionId: sale.tx.id, kind: 'PAID' });
+    expect(down.calls).toHaveLength(1);
+    // New process, receiver back: only the persisted marker state is left.
+    const up = build(prisma, 200);
+    const cron = new OfferLegacyWebhookCron(prisma as never, up.service);
+    await cron.sweepSettled();
+    await cron.sweepSettled();
+    expect(up.calls.map((c) => c.body.event)).toEqual(['purchase_approved']);
+    expect(up.calls[0].body.orderId).toBe(sale.tx.id);
   },
   60_000,
 );

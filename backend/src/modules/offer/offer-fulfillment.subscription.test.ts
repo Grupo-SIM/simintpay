@@ -133,10 +133,22 @@ describe('subscription_activated', () => {
     expect(f.events).toHaveLength(1);
   });
 
-  test('later cycles do not re-send', async () => {
+  test('later cycles emit subscription_renewed (once), never a second activation', async () => {
     const f = setup({ firstPaidId: 'charge-1' });
     expect(await f.service.deliver(paid)).toBe('done');
-    expect(f.events).toHaveLength(0);
+    await f.service.deliver(paid);
+    expect(f.events).toHaveLength(1);
+    expect(f.events[0]).toMatchObject({
+      event: 'subscription_renewed',
+      orderId: 'tx-1',
+    });
+    expect(f.events[0].payload).toMatchObject({
+      linkId: 'offer-1',
+      planName: 'Plano Mensal',
+      amountCents: 3990,
+      netAmountCents: 3650,
+      frequencyType: 'MONTHLY',
+    });
   });
 
   test('a paid reactivation of a suspended contract re-activates (once)', async () => {

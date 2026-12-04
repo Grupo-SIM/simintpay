@@ -9,9 +9,16 @@ export const OFFER_SALES_EVENT_OUTBOX = Symbol('OFFER_SALES_EVENT_OUTBOX');
 export type OfferSalesEvent = {
   /** Platform that owns the webhook (`Offer.platformTag`). */
   platformTag: string | null;
-  event: 'subscription_activated';
+  event:
+    'subscription_activated' | 'subscription_renewed' | 'subscription_expired';
   /** Transaction id of the charge; with the platform and event it makes the delivery unique. */
   orderId: string;
+  /**
+   * Overrides `orderId` in the `eventId` recipe. `subscription_expired` uses
+   * `contract:last paid charge`, so a reactivated contract can expire again in a later cycle
+   * while a repeat of the same expiry never produces a second row.
+   */
+  eventKey?: string;
   occurredAt: Date;
   payload: Record<string, unknown>;
 };
@@ -69,7 +76,9 @@ export class PrismaOfferSalesEventOutbox implements OfferSalesEventOutbox {
       return this.refuse(platform.tag, 'host resolve para rede interna');
 
     const eventId = createHash('sha256')
-      .update(`${platform.id}:${event.orderId}:${event.event}`)
+      .update(
+        `${platform.id}:${event.eventKey ?? event.orderId}:${event.event}`,
+      )
       .digest('hex');
     const payload = {
       eventId,

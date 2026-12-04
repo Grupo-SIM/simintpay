@@ -33,7 +33,10 @@ import {
   OFFER_SALES_EVENT_OUTBOX,
   type OfferSalesEventOutbox,
 } from './offer-sales-event-outbox';
-import { subscriptionActivatedPayload } from './offer-subscription-event';
+import {
+  subscriptionActivatedPayload,
+  subscriptionExpiredPayload,
+} from './offer-subscription-event';
 import {
   purchaseWebhookBody,
   subscriptionExpiredWebhookBody,
@@ -45,6 +48,8 @@ import { OfferLegacyWebhookSender } from './offer-legacy-webhook.sender';
 export type DeliveryStep =
   | 'email'
   | 'subscriptionActivated'
+  | 'subscriptionRenewed'
+  | 'subscriptionExpired'
   | 'webhookApproved'
   | 'webhookRefunded'
   | `webhookPartiallyRefunded:${number}`
@@ -246,6 +251,21 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
+    // `subscription_renewed`: cada ciclo pago depois da ativação. `orderId` é a transação do ciclo
+    // (único por ciclo); o mesmo corpo da ativação serve aos dois receptores (centavos e reais).
+    if (recurring && !activated && this.outbox) {
+      if (tx.netAmount === null) return 'retry';
+      await this.once(charge.id, 'subscriptionRenewed', () =>
+        this.outbox!.enqueue({
+          platformTag: offer.platformTag,
+          event: 'subscription_renewed',
+          orderId: tx.id,
+          occurredAt: charge.paidAt ?? new Date(),
+          payload: subscriptionActivatedPayload({ offer, charge, tx }),
+        }),
+      );
+    }
+
     return (await this.notifyOfferWebhook({
       offer,
       charge,
@@ -285,7 +305,6 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
         ? 'subscription_activated'
         : 'subscription_renewed';
     else return true;
-    if (!this.webhooks.target(offer, event)) return true;
 
     const body =
       event === 'purchase_approved' || event === 'purchase_refunded'
@@ -312,6 +331,8 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
 
     let failed = false;
     await this.once(charge.id, WEBHOOK_STEPS[event], async () => {
+      // Sem destino próprio (ou já coberto pelo canal assinado) o marcador fecha mesmo assim.
+      if (!this.webhooks!.target(offer, event)) return true;
       const ok = await this.webhooks!.send(offer, event, body);
       if (!ok) failed = true;
       return ok;
@@ -423,16 +444,12 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
    * pago (uma reativação paga abre um novo ciclo e permite avisar de novo).
    */
   async notifyContractExpired(contractId: string): Promise<boolean> {
-    if (!this.webhooks) return true;
+    if (!this.webhooks && !this.outbox) return true;
     const contract = await this.prisma.billingContract.findUnique({
       where: { id: contractId },
       include: { offer: true },
     });
-    if (
-      !contract?.offer ||
-      !this.webhooks.target(contract.offer, 'subscription_expired')
-    )
-      return true;
+    if (!contract?.offer) return true;
     const last = await this.prisma.charge.findFirst({
       where: { contractId, status: 'PAID' },
       orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
@@ -444,21 +461,48 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
           select: { paymentMethod: true },
         })
       : null;
-    const body = subscriptionExpiredWebhookBody({
-      offer: contract.offer,
-      contract,
-      paymentMethod: tx?.paymentMethod,
-    });
+    const offer = contract.offer;
     let failed = false;
-    await this.once(last.id, WEBHOOK_STEPS.subscription_expired, async () => {
-      const ok = await this.webhooks!.send(
-        contract.offer!,
-        'subscription_expired',
-        body,
-      );
-      if (!ok) failed = true;
-      return ok;
-    });
+
+    // Canal assinado (durável): `eventId` por contrato + último ciclo pago + evento.
+    if (this.outbox)
+      await this.once(last.id, 'subscriptionExpired', async () => {
+        const ok = await this.outbox!.enqueue({
+          platformTag: offer.platformTag,
+          event: 'subscription_expired',
+          orderId: contract.id,
+          eventKey: `${contract.id}:${last.id}`,
+          occurredAt: new Date(),
+          payload: subscriptionExpiredPayload({
+            offer,
+            contract,
+            lastChargeId: last.id,
+            paymentMethod: tx?.paymentMethod,
+          }),
+        });
+        if (!ok) failed = true;
+        return ok;
+      });
+
+    // URL própria da oferta (corpo legado, em reais). O marcador fecha também quando não há
+    // destino próprio, para a varredura não selecionar o contrato de novo.
+    if (this.webhooks) {
+      const webhooks = this.webhooks;
+      await this.once(last.id, WEBHOOK_STEPS.subscription_expired, async () => {
+        if (!webhooks.target(offer, 'subscription_expired')) return true;
+        const ok = await webhooks.send(
+          offer,
+          'subscription_expired',
+          subscriptionExpiredWebhookBody({
+            offer,
+            contract,
+            paymentMethod: tx?.paymentMethod,
+          }),
+        );
+        if (!ok) failed = true;
+        return ok;
+      });
+    }
     return !failed;
   }
 

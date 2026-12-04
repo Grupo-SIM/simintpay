@@ -8,6 +8,7 @@ import { decryptPlatformSecret } from '../platform-integrations/platform-secrets
 import type { PlatformContext } from './platform-context.service';
 import type { ChargeItem } from '../offer/offer-fulfillment';
 import { legacyOriginOf } from '../offer/offer-legacy-origin';
+import { frequencyLabel, planTypeOf } from '../offer/legacy-links.compat';
 import { legacyCompatFields } from '../offer/offer-legacy-webhook';
 import {
   closingRefundAmounts,
@@ -33,6 +34,8 @@ async function offerSalesByTransaction(
       chargeId: string;
       linkId: string;
       planName: string;
+      /** Legacy `PlanType` of a recurring offer; absent for one-off sales. */
+      frequencyType?: string;
       items: object[];
     }
   >();
@@ -61,6 +64,9 @@ async function offerSalesByTransaction(
       // Offers migrated from a legacy link keep the link id the platform already knows.
       linkId: legacyLinkId(c.offer.metadata) ?? c.offer.id,
       planName: c.offer.name,
+      ...(c.offer.renewalMode !== 'NONE'
+        ? { frequencyType: planTypeOf(frequencyLabel(c.offer)) }
+        : {}),
       items: items.map((i) => ({
         tipo: OFFER_ITEM_TYPE[i.role as 'MAIN' | 'BUMP'] ?? i.role,
         ...(i.role === 'MAIN' ? {} : { offerId: i.offerId }),
@@ -90,6 +96,8 @@ const LEGACY_TOKEN_EVENTS = new Set([
   'purchase_approved',
   'purchase_refunded',
   'subscription_activated',
+  'subscription_renewed',
+  'subscription_expired',
 ]);
 function legacyTokenHeader(
   event: unknown,
@@ -245,6 +253,7 @@ export class PlatformSalesEventsService {
               ...(['purchase_approved', 'purchase_refunded'].includes(event)
                 ? legacyCompatFields({
                     planName: offerSales.get(tx.id)?.planName,
+                    frequencyType: offerSales.get(tx.id)?.frequencyType,
                     tx,
                   })
                 : {}),

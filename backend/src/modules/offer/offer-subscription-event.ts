@@ -50,3 +50,43 @@ export function subscriptionActivatedPayload(input: {
     phone: tx.customerPhone ?? undefined,
   };
 }
+
+/**
+ * Payload of `subscription_expired` on the signed outbox: the contract ended (cancelled and past
+ * `accessEndsAt`, suspended or finished). `orderId` is the contract id (stable, the consumer
+ * revokes the buyer's grants of the offer); amounts are zero; `paymentMethod` is the one of the
+ * last paid cycle. The cycle goes in `chargeId` (the outbox `eventKey` is `contract:chargeId`).
+ */
+export function subscriptionExpiredPayload(input: {
+  offer: {
+    id: string;
+    name: string;
+    intervalType: 'DAY' | 'WEEK' | 'MONTH' | 'YEAR' | null;
+    intervalCount: number | null;
+  };
+  contract: {
+    id: string;
+    customerEmail: string | null;
+    customerName: string | null;
+  };
+  lastChargeId: string;
+  paymentMethod: unknown;
+}): Record<string, unknown> {
+  const { offer, contract } = input;
+  return {
+    customerEmail: contract.customerEmail,
+    customerName: contract.customerName,
+    planName: offer.name,
+    paymentMethod: String(input.paymentMethod ?? 'CREDIT_CARD'),
+    frequencyType: planTypeOf(frequencyLabel(offer)),
+    amountCharged: 0,
+    netAmount: 0,
+    amountCents: 0,
+    netAmountCents: 0,
+    orderId: contract.id,
+    offerId: offer.id,
+    chargeId: input.lastChargeId,
+    contractId: contract.id,
+    linkId: offer.id,
+  };
+}

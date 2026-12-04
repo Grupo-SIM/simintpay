@@ -23,6 +23,8 @@ export const SIGNED_OUTBOX_EVENTS: ReadonlySet<LegacyWebhookEvent> = new Set([
   'purchase_refunded',
   'purchase_partially_refunded',
   'subscription_activated',
+  'subscription_renewed',
+  'subscription_expired',
 ]);
 
 export { offerWebhookUrl };
@@ -147,10 +149,12 @@ export function subscriptionExpiredWebhookBody(input: {
  */
 export function legacyCompatFields(input: {
   planName?: string;
+  frequencyType?: string;
   tx: { amount: Money; netAmount: Money | null };
 }) {
   return {
     ...(input.planName ? { planName: input.planName } : {}),
+    ...(input.frequencyType ? { frequencyType: input.frequencyType } : {}),
     amountCharged: Number(input.tx.amount),
     netAmount: reais(input.tx.netAmount ?? input.tx.amount),
   };

@@ -144,20 +144,19 @@ describe('OfferLegacyWebhookSender', () => {
     expect(await sender.send(o, 'purchase_approved', {})).toBe(true);
     expect(await sender.send(o, 'subscription_activated', {})).toBe(true);
     expect(calls).toHaveLength(0);
-    // renewal/expiry never go through the outbox, so they are always sent
-    await sender.send(o, 'subscription_renewed', {});
-    await sender.send(o, 'subscription_expired', {});
-    expect(calls).toHaveLength(2);
+    expect(await sender.send(o, 'subscription_renewed', {})).toBe(true);
+    expect(await sender.send(o, 'subscription_expired', {})).toBe(true);
+    expect(calls).toHaveLength(0);
     // a different URL is not covered
     await sender.send(
       offer('https://other.example/hook'),
       'purchase_approved',
       {},
     );
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(1);
   });
 
-  test('without an offer URL, renewal/expiry use the HTTPS platform WEBHOOK_URL with its secret', async () => {
+  test('without an offer URL nothing is sent here: the signed outbox serves the platform URL', async () => {
     await configure([
       { key: 'WEBHOOK_SECRET', secret: 'platform-secret' },
       { key: 'WEBHOOK_URL', url: 'https://platform.example/hook' },
@@ -166,44 +165,14 @@ describe('OfferLegacyWebhookSender', () => {
     for (const event of [
       'subscription_renewed',
       'subscription_expired',
+      'purchase_approved',
+      'subscription_activated',
     ] as const)
       expect(await sender.send(offer(null), event, { event })).toBe(true);
-    // signed events are the outbox's job on that same URL
-    await sender.send(offer(null), 'purchase_approved', {});
-    await sender.send(offer(null), 'subscription_activated', {});
-    expect(calls.map((c) => [c.url, c.headers['x-simpay-token']])).toEqual([
-      ['https://platform.example/hook', 'platform-secret'],
-      ['https://platform.example/hook', 'platform-secret'],
-    ]);
-  });
-
-  test('the platform URL needs HTTPS, a secret and passes the same SSRF barrier', async () => {
-    const { sender, calls } = make();
-    await configure([
-      { key: 'WEBHOOK_SECRET', secret: 's' },
-      { key: 'WEBHOOK_URL', url: 'http://platform.example/hook' },
-    ]);
-    expect(await sender.send(offer(null), 'subscription_renewed', {})).toBe(
-      true,
-    );
-    await configure([
-      { key: 'WEBHOOK_URL', url: 'https://platform.example/h' },
-    ]);
-    expect(await sender.send(offer(null), 'subscription_renewed', {})).toBe(
-      true,
-    );
-    await configure([
-      { key: 'WEBHOOK_SECRET', secret: 's' },
-      { key: 'WEBHOOK_URL', url: 'https://rebind.example/h' },
-    ]);
-    sender.resolve = async () => ['10.0.0.9'];
-    expect(await sender.send(offer(null), 'subscription_renewed', {})).toBe(
-      true,
-    );
     expect(calls).toHaveLength(0);
   });
 
-  test('the offer URL has priority over the platform URL', async () => {
+  test('an own URL different from the platform URL is still served', async () => {
     await configure([
       { key: 'WEBHOOK_SECRET', secret: 's' },
       { key: 'WEBHOOK_URL', url: 'https://platform.example/hook' },
