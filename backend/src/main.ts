@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -18,8 +19,14 @@ async function bootstrap() {
     throw new Error('JWT_SECRET environment variable is required');
   }
 
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   const logger = new Logger('Bootstrap');
+
+  // Caddy (single reverse-proxy hop) sits in front: trust its X-Forwarded-For so
+  // req.ip, and therefore the throttler, sees the real client instead of the proxy.
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1));
 
   // CORS — Liberando para todos os locallhosts em desenvolvimento
   const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';

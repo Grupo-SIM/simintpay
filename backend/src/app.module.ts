@@ -10,7 +10,8 @@ import { PlatformEventsModule } from './modules/platform-core/platform-events.mo
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { PlatformThrottlerGuard } from './infrastructure/security/platform-throttler.guard';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from './infrastructure/database/prisma/prisma.module';
 import { PaymentCircuitModule } from './infrastructure/resilience/payment-circuit.module';
@@ -97,7 +98,7 @@ import { IntegrationFinanceModule } from './modules/integrations/integration-fin
     { provide: APP_INTERCEPTOR, useClass: LegacyPlatformUsageInterceptor },
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: PlatformThrottlerGuard,
     },
   ],
 })
