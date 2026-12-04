@@ -705,18 +705,6 @@
     "compatibility": "Mesmo serviço administrativo; centavos/taxas decimais; histórico conflitante excluído no canônico."
   },
   {
-    "method": "POST",
-    "path": "/webhook/frendz",
-    "canonical": "POST /platforms/:tag/webhooks/:acquirer",
-    "evidence": [
-      "src/modules/platform-core/legacy-webhook-ingress.test.ts",
-      "src/modules/platform-core/platform-webhook.adapter.test.ts",
-      "src/modules/platform-core/platform-webhook-settlement.test.ts",
-      "src/modules/platform-core/platform-webhook.controller.test.ts"
-    ],
-    "compatibility": "Ingresso legado preservado; canônico exige assinatura; normalização e idempotência compartilhadas."
-  },
-  {
     "method": "GET",
     "path": "/internal/areaflix/finance/wallet",
     "canonical": "GET /platforms/:tag/finance/summary",

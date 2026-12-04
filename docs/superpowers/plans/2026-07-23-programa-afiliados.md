@@ -15,6 +15,7 @@
 ## Task 1: Schema — campos de afiliado + model de comissão
 
 **Files:**
+
 - Modify: `prisma/schema.prisma`
 
 - [ ] **Step 1: Editar o model `User`**
@@ -108,6 +109,7 @@ EOF
 ## Task 2: `AffiliateCommissionService` — cálculo, crédito e reversão
 
 **Files:**
+
 - Create: `src/application/services/affiliate-commission.service.ts`
 - Test: `src/application/services/affiliate-commission.service.spec.ts`
 
@@ -146,7 +148,9 @@ describe('AffiliateCommissionService.applyForTransaction', () => {
 
   it('não faz nada se a conta não tem afiliado vinculado', async () => {
     const p = buildPrismaMock({
-      user: { findUnique: jest.fn().mockResolvedValue({ referredByUserId: null }) },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ referredByUserId: null }),
+      },
     });
 
     await svc.applyForTransaction(p, {
@@ -164,7 +168,10 @@ describe('AffiliateCommissionService.applyForTransaction', () => {
         findUnique: jest
           .fn()
           .mockResolvedValueOnce({ referredByUserId: 'aff1' })
-          .mockResolvedValueOnce({ isAffiliate: false, affiliateCommissionPercent: new Prisma.Decimal(10) }),
+          .mockResolvedValueOnce({
+            isAffiliate: false,
+            affiliateCommissionPercent: new Prisma.Decimal(10),
+          }),
       },
     });
 
@@ -183,7 +190,10 @@ describe('AffiliateCommissionService.applyForTransaction', () => {
         findUnique: jest
           .fn()
           .mockResolvedValueOnce({ referredByUserId: 'aff1' })
-          .mockResolvedValueOnce({ isAffiliate: true, affiliateCommissionPercent: new Prisma.Decimal(20) }),
+          .mockResolvedValueOnce({
+            isAffiliate: true,
+            affiliateCommissionPercent: new Prisma.Decimal(20),
+          }),
       },
       wallet: {
         findUnique: jest.fn().mockResolvedValue({
@@ -238,7 +248,10 @@ describe('AffiliateCommissionService.applyForTransaction', () => {
         findUnique: jest
           .fn()
           .mockResolvedValueOnce({ referredByUserId: 'aff1' })
-          .mockResolvedValueOnce({ isAffiliate: true, affiliateCommissionPercent: new Prisma.Decimal(20) }),
+          .mockResolvedValueOnce({
+            isAffiliate: true,
+            affiliateCommissionPercent: new Prisma.Decimal(20),
+          }),
       },
       affiliateCommission: {
         findUnique: jest.fn().mockResolvedValue({ id: 'existing' }),
@@ -330,7 +343,11 @@ export class AffiliateCommissionService {
    */
   async applyForTransaction(
     p: PrismaTx,
-    params: { transactionId: string; referredUserId: string; platformFee: Prisma.Decimal | number },
+    params: {
+      transactionId: string;
+      referredUserId: string;
+      platformFee: Prisma.Decimal | number;
+    },
   ): Promise<void> {
     const referred = await p.user.findUnique({
       where: { id: params.referredUserId },
@@ -343,7 +360,8 @@ export class AffiliateCommissionService {
       where: { id: affiliateUserId },
       select: { isAffiliate: true, affiliateCommissionPercent: true },
     });
-    if (!affiliate?.isAffiliate || affiliate.affiliateCommissionPercent == null) return;
+    if (!affiliate?.isAffiliate || affiliate.affiliateCommissionPercent == null)
+      return;
 
     const already = await p.affiliateCommission.findUnique({
       where: { transactionId: params.transactionId },
@@ -351,14 +369,20 @@ export class AffiliateCommissionService {
     if (already) return;
 
     const platformFeeDec = new Prisma.Decimal(params.platformFee.toString());
-    const percent = new Prisma.Decimal(affiliate.affiliateCommissionPercent.toString());
+    const percent = new Prisma.Decimal(
+      affiliate.affiliateCommissionPercent.toString(),
+    );
     const commissionAmount = platformFeeDec.mul(percent).div(100);
     if (commissionAmount.lte(0)) return;
 
     for (let attempt = 0; attempt < 3; attempt++) {
-      const wallet = await p.wallet.findUnique({ where: { userId: affiliateUserId } });
+      const wallet = await p.wallet.findUnique({
+        where: { userId: affiliateUserId },
+      });
       if (!wallet) {
-        this.logger.warn(`[AffiliateCommission] Afiliado ${affiliateUserId} sem wallet — pulando crédito`);
+        this.logger.warn(
+          `[AffiliateCommission] Afiliado ${affiliateUserId} sem wallet — pulando crédito`,
+        );
         return;
       }
 
@@ -398,20 +422,31 @@ export class AffiliateCommissionService {
       }
 
       if (attempt === 2) {
-        throw new Error('Wallet version conflict after 3 retries (affiliate commission)');
+        throw new Error(
+          'Wallet version conflict after 3 retries (affiliate commission)',
+        );
       }
     }
   }
 
   /** Reverte (debita) a comissão CREDITED gerada por `transactionId`, se existir. */
-  async reverseForTransaction(p: PrismaTx, transactionId: string): Promise<void> {
-    const commission = await p.affiliateCommission.findUnique({ where: { transactionId } });
+  async reverseForTransaction(
+    p: PrismaTx,
+    transactionId: string,
+  ): Promise<void> {
+    const commission = await p.affiliateCommission.findUnique({
+      where: { transactionId },
+    });
     if (!commission || commission.status !== 'CREDITED') return;
 
     for (let attempt = 0; attempt < 3; attempt++) {
-      const wallet = await p.wallet.findUnique({ where: { userId: commission.affiliateUserId } });
+      const wallet = await p.wallet.findUnique({
+        where: { userId: commission.affiliateUserId },
+      });
       if (!wallet) {
-        this.logger.warn(`[AffiliateCommission] Afiliado ${commission.affiliateUserId} sem wallet — pulando reversão`);
+        this.logger.warn(
+          `[AffiliateCommission] Afiliado ${commission.affiliateUserId} sem wallet — pulando reversão`,
+        );
         return;
       }
 
@@ -444,7 +479,9 @@ export class AffiliateCommissionService {
       }
 
       if (attempt === 2) {
-        throw new Error('Wallet version conflict after 3 retries (affiliate commission reverse)');
+        throw new Error(
+          'Wallet version conflict after 3 retries (affiliate commission reverse)',
+        );
       }
     }
   }
@@ -474,6 +511,7 @@ EOF
 ## Task 3: Hook no `process-dom-webhook.use-case.ts`
 
 **Files:**
+
 - Modify: `src/application/use-cases/webhook/process-dom-webhook.use-case.ts`
 - Modify: `src/presentation/webhook.module.ts`
 - Test: `src/application/use-cases/webhook/process-dom-webhook.affiliate.spec.ts`
@@ -484,7 +522,12 @@ O branch `handleTransaction` (dentro do `$transaction(async (p) => {...})`, por 
 
 ```typescript
 // src/application/use-cases/webhook/process-dom-webhook.affiliate.spec.ts
-jest.mock('uuid', () => ({ v4: () => 'test-uuid', v5: () => 'test-uuid', MAX: '', NIL: '' }));
+jest.mock('uuid', () => ({
+  v4: () => 'test-uuid',
+  v5: () => 'test-uuid',
+  MAX: '',
+  NIL: '',
+}));
 
 import { ProcessDomWebhookUseCase } from './process-dom-webhook.use-case';
 import { TransactionStatus } from '@prisma/client';
@@ -502,7 +545,10 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
 
     const wallet = {
       id: 'wallet1',
-      balance: { add: (d: any) => wallet.balance, sub: (d: any) => wallet.balance },
+      balance: {
+        add: (d: any) => wallet.balance,
+        sub: (d: any) => wallet.balance,
+      },
       lockedBalance: { add: (d: any) => wallet.lockedBalance },
       version: 1,
     };
@@ -528,15 +574,24 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
       subscriptionLinkOrder: { findFirst: jest.fn().mockResolvedValue(null) },
       transaction: { findFirst: jest.fn().mockResolvedValue(existingTx) },
       voucher: { findFirst: jest.fn().mockResolvedValue(null) },
-      $transaction: jest.fn().mockImplementation((cb: any) => cb(prismaTxClient)),
+      $transaction: jest
+        .fn()
+        .mockImplementation((cb: any) => cb(prismaTxClient)),
     } as any;
 
     const voucherService = { recordUsage: jest.fn() } as any;
 
     // Terceiro arg (affiliateCommission) é sobrescrito logo abaixo — passamos
     // `undefined as any` só pra bater a contagem de parâmetros do construtor.
-    const uc = new ProcessDomWebhookUseCase(prisma, voucherService, undefined as any);
-    (uc as any).affiliateCommission = { applyForTransaction, reverseForTransaction };
+    const uc = new ProcessDomWebhookUseCase(
+      prisma,
+      voucherService,
+      undefined as any,
+    );
+    (uc as any).affiliateCommission = {
+      applyForTransaction,
+      reverseForTransaction,
+    };
 
     return { uc, applyForTransaction, reverseForTransaction, prisma };
   }
@@ -561,7 +616,11 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
 
     expect(applyForTransaction).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ transactionId: 'tx1', referredUserId: 'user1', platformFee: '5.00' }),
+      expect.objectContaining({
+        transactionId: 'tx1',
+        referredUserId: 'user1',
+        platformFee: '5.00',
+      }),
     );
   });
 
@@ -583,7 +642,10 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
       data: { id: 'dom-2', amount: 5000, status: 'refunded' },
     });
 
-    expect(reverseForTransaction).toHaveBeenCalledWith(expect.anything(), 'tx2');
+    expect(reverseForTransaction).toHaveBeenCalledWith(
+      expect.anything(),
+      'tx2',
+    );
   });
 });
 ```
@@ -622,21 +684,22 @@ No constructor (linha 87-98), adicionar o parâmetro (não-opcional, é sempre f
 Dentro de `handleTransaction`, logo depois do `for` loop de retry da wallet (fecha na linha 387 com `}`), ainda dentro do callback do `$transaction` (antes do `});` da linha 388), adicionar:
 
 ```typescript
-        if (
-          nextStatus === TransactionStatus.COMPLETED &&
-          existing.status !== TransactionStatus.COMPLETED
-        ) {
-          await this.affiliateCommission.applyForTransaction(p, {
-            transactionId: existing.id,
-            referredUserId: existing.userId,
-            platformFee: existing.platformFee,
-          });
-        } else if (
-          (nextStatus === TransactionStatus.REFUNDED || nextStatus === TransactionStatus.CHARGEBACK) &&
-          existing.status === TransactionStatus.COMPLETED
-        ) {
-          await this.affiliateCommission.reverseForTransaction(p, existing.id);
-        }
+if (
+  nextStatus === TransactionStatus.COMPLETED &&
+  existing.status !== TransactionStatus.COMPLETED
+) {
+  await this.affiliateCommission.applyForTransaction(p, {
+    transactionId: existing.id,
+    referredUserId: existing.userId,
+    platformFee: existing.platformFee,
+  });
+} else if (
+  (nextStatus === TransactionStatus.REFUNDED ||
+    nextStatus === TransactionStatus.CHARGEBACK) &&
+  existing.status === TransactionStatus.COMPLETED
+) {
+  await this.affiliateCommission.reverseForTransaction(p, existing.id);
+}
 ```
 
 - [ ] **Step 4: Registrar o provider em `webhook.module.ts`**
@@ -677,10 +740,11 @@ EOF
 ## Task 4: Hook no `process-webhook.use-case.ts`
 
 **Files:**
+
 - Modify: `src/application/use-cases/webhook/process-webhook.use-case.ts`
 - Test: `src/application/use-cases/webhook/process-webhook.affiliate.spec.ts`
 
-Mesmo hook, no outro caminho (fila `WEBHOOK_EVENTS`, usado pelo endpoint genérico `/webhook/eventos` e pelo postback traduzido da Frendz). `webhook.module.ts` já importa esse use-case no mesmo módulo — o provider `AffiliateCommissionService` registrado na Task 3 cobre os dois.
+Mesmo hook, no outro caminho (fila `WEBHOOK_EVENTS`, usado pelo endpoint genérico `/webhook/eventos`). `webhook.module.ts` já importa esse use-case no mesmo módulo — o provider `AffiliateCommissionService` registrado na Task 3 cobre os dois.
 
 - [ ] **Step 1: Escrever o teste**
 
@@ -697,7 +761,10 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
     const wallet = {
       id: 'wallet1',
       balance: { add: () => wallet.balance, sub: () => wallet.balance },
-      lockedBalance: { add: () => wallet.lockedBalance, sub: () => wallet.lockedBalance },
+      lockedBalance: {
+        add: () => wallet.lockedBalance,
+        sub: () => wallet.lockedBalance,
+      },
       version: 1,
     };
 
@@ -726,15 +793,27 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
 
     const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue({ tenantModule: null }) },
-      $transaction: jest.fn().mockImplementation((cb: any) => cb(prismaTxClient)),
+      $transaction: jest
+        .fn()
+        .mockImplementation((cb: any) => cb(prismaTxClient)),
     } as any;
 
     const renovadaEvents = { emitTransaction: jest.fn() } as any;
 
     // Sexto arg (affiliateCommission) é sobrescrito logo abaixo — `undefined as any`
     // só pra bater a contagem de parâmetros do construtor.
-    const uc = new ProcessWebhookUseCase(events, transactions, balanceLogs, prisma, renovadaEvents, undefined as any);
-    (uc as any).affiliateCommission = { applyForTransaction, reverseForTransaction };
+    const uc = new ProcessWebhookUseCase(
+      events,
+      transactions,
+      balanceLogs,
+      prisma,
+      renovadaEvents,
+      undefined as any,
+    );
+    (uc as any).affiliateCommission = {
+      applyForTransaction,
+      reverseForTransaction,
+    };
 
     return { uc, applyForTransaction, reverseForTransaction };
   }
@@ -759,7 +838,11 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
 
     expect(applyForTransaction).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ transactionId: 'tx1', referredUserId: 'user1', platformFee: '5.00' }),
+      expect.objectContaining({
+        transactionId: 'tx1',
+        referredUserId: 'user1',
+        platformFee: '5.00',
+      }),
     );
   });
 
@@ -777,11 +860,18 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
       payload: {
         event: 'charge',
         signature: 'sig-2',
-        data: { paymentId: 'pay-2', status: 'refunded', amountWithoutAllFee: 50 },
+        data: {
+          paymentId: 'pay-2',
+          status: 'refunded',
+          amountWithoutAllFee: 50,
+        },
       },
     });
 
-    expect(reverseForTransaction).toHaveBeenCalledWith(expect.anything(), 'tx2');
+    expect(reverseForTransaction).toHaveBeenCalledWith(
+      expect.anything(),
+      'tx2',
+    );
   });
 });
 ```
@@ -822,15 +912,18 @@ No constructor (linha 52-65), adicionar o parâmetro:
 Dentro de `execute`, logo depois do bloco `if (shouldMutateWallet && ...) { await p.balanceLog.create(...) }` (fecha na linha 353), ainda dentro do `$transaction`, adicionar:
 
 ```typescript
-        if (nextStatus === TransactionStatus.COMPLETED) {
-          await this.affiliateCommission.applyForTransaction(p, {
-            transactionId: t.id,
-            referredUserId: t.userId,
-            platformFee: t.platformFee,
-          });
-        } else if (nextStatus === TransactionStatus.REFUNDED || nextStatus === TransactionStatus.CHARGEBACK) {
-          await this.affiliateCommission.reverseForTransaction(p, t.id);
-        }
+if (nextStatus === TransactionStatus.COMPLETED) {
+  await this.affiliateCommission.applyForTransaction(p, {
+    transactionId: t.id,
+    referredUserId: t.userId,
+    platformFee: t.platformFee,
+  });
+} else if (
+  nextStatus === TransactionStatus.REFUNDED ||
+  nextStatus === TransactionStatus.CHARGEBACK
+) {
+  await this.affiliateCommission.reverseForTransaction(p, t.id);
+}
 ```
 
 (`isValidTransition`, já checado antes desse bloco, garante que `COMPLETED` só é alcançado a partir de `PENDING`/`IN_MEDIATION`, e `REFUNDED`/`CHARGEBACK` só a partir de `COMPLETED` — não precisa checar `t.status` de novo aqui.)
@@ -850,7 +943,7 @@ Expected: PASS (todos os specs existentes continuam passando)
 ```bash
 git add src/application/use-cases/webhook/process-webhook.use-case.ts src/application/use-cases/webhook/process-webhook.affiliate.spec.ts
 git commit -m "$(cat <<'EOF'
-feat: credit/reverse affiliate commission on generic/Frendz webhook path
+feat: credit/reverse affiliate commission on generic webhook path
 
 Same hook as the DOM-direct path, wired into ProcessWebhookUseCase
 (WEBHOOK_EVENTS queue consumer).
@@ -863,6 +956,7 @@ EOF
 ## Task 5: Captura de `referredByCode` no cadastro (Lead)
 
 **Files:**
+
 - Modify: `src/application/dtos/lead/create-lead.dto.ts`
 - Modify: `src/core/repositories/lead.repository.interface.ts`
 - Modify: `src/application/use-cases/lead/create-lead.use-case.ts`
@@ -898,13 +992,17 @@ describe('CreateLeadUseCase — referredByCode', () => {
   it('repassa referredByCode pro repositório quando informado', async () => {
     const { uc, leads } = build();
     await uc.execute({ ...baseDto, referredByCode: 'ABC123' });
-    expect(leads.create).toHaveBeenCalledWith(expect.objectContaining({ referredByCode: 'ABC123' }));
+    expect(leads.create).toHaveBeenCalledWith(
+      expect.objectContaining({ referredByCode: 'ABC123' }),
+    );
   });
 
   it('não quebra quando referredByCode não é informado', async () => {
     const { uc, leads } = build();
     await uc.execute({ ...baseDto });
-    expect(leads.create).toHaveBeenCalledWith(expect.objectContaining({ referredByCode: undefined }));
+    expect(leads.create).toHaveBeenCalledWith(
+      expect.objectContaining({ referredByCode: undefined }),
+    );
   });
 });
 ```
@@ -966,6 +1064,7 @@ EOF
 ## Task 6: Vínculo automático na aprovação do Lead
 
 **Files:**
+
 - Modify: `src/application/use-cases/admin/approve-lead.use-case.ts`
 - Test: `src/application/use-cases/admin/approve-lead.use-case.spec.ts`
 
@@ -992,21 +1091,36 @@ function build(lead: any) {
   const wallets = { createForUser: jest.fn().mockResolvedValue({}) } as any;
   const hash = { hash: jest.fn().mockResolvedValue('hashed') } as any;
   const gateway = {
-    register: jest.fn().mockRejectedValue(new Error('dom indisponível em teste')),
+    register: jest
+      .fn()
+      .mockRejectedValue(new Error('dom indisponível em teste')),
     generateToken: jest.fn(),
   } as any;
   const email = { sendWelcome: jest.fn().mockResolvedValue(undefined) } as any;
   const linkExternal = { linkByCpf: jest.fn(), linkByCnpj: jest.fn() } as any;
 
-  const uc = new ApproveLeadUseCase(leads, users, wallets, hash, gateway, email, linkExternal);
+  const uc = new ApproveLeadUseCase(
+    leads,
+    users,
+    wallets,
+    hash,
+    gateway,
+    email,
+    linkExternal,
+  );
   return { uc, users };
 }
 
 describe('ApproveLeadUseCase — vínculo automático de afiliado', () => {
   it('vincula referredByUserId quando o lead tem referredByCode válido', async () => {
     const lead = {
-      id: 'lead1', email: 'novo@x.com', name: 'Novo', status: 'PENDING',
-      cpf: '12345678901', cnpj: null, referredByCode: 'ABC123',
+      id: 'lead1',
+      email: 'novo@x.com',
+      name: 'Novo',
+      status: 'PENDING',
+      cpf: '12345678901',
+      cnpj: null,
+      referredByCode: 'ABC123',
     };
     const { uc, users } = build(lead);
     users.findByAffiliateCode.mockResolvedValue({ id: 'affiliate1' });
@@ -1019,8 +1133,13 @@ describe('ApproveLeadUseCase — vínculo automático de afiliado', () => {
 
   it('não vincula nada quando o lead não tem referredByCode', async () => {
     const lead = {
-      id: 'lead1', email: 'novo@x.com', name: 'Novo', status: 'PENDING',
-      cpf: '12345678901', cnpj: null, referredByCode: null,
+      id: 'lead1',
+      email: 'novo@x.com',
+      name: 'Novo',
+      status: 'PENDING',
+      cpf: '12345678901',
+      cnpj: null,
+      referredByCode: null,
     };
     const { uc, users } = build(lead);
 
@@ -1032,8 +1151,13 @@ describe('ApproveLeadUseCase — vínculo automático de afiliado', () => {
 
   it('não vincula nada quando o código não bate com nenhum afiliado', async () => {
     const lead = {
-      id: 'lead1', email: 'novo@x.com', name: 'Novo', status: 'PENDING',
-      cpf: '12345678901', cnpj: null, referredByCode: 'CODIGO_INEXISTENTE',
+      id: 'lead1',
+      email: 'novo@x.com',
+      name: 'Novo',
+      status: 'PENDING',
+      cpf: '12345678901',
+      cnpj: null,
+      referredByCode: 'CODIGO_INEXISTENTE',
     };
     const { uc, users } = build(lead);
     users.findByAffiliateCode.mockResolvedValue(null);
@@ -1079,17 +1203,19 @@ Em `src/infrastructure/database/repositories/prisma-user.repository.ts`, depois 
 Em `src/application/use-cases/admin/approve-lead.use-case.ts`, logo depois de `await this.leads.approve(input.leadId, user.id);` (linha 92), adicionar:
 
 ```typescript
-    // Vínculo automático de afiliado via link de indicação (?ref=CODE no cadastro)
-    if ((lead as any).referredByCode) {
-      const affiliate = await this.users.findByAffiliateCode((lead as any).referredByCode);
-      if (affiliate) {
-        await this.users.setReferredBy(user.id, affiliate.id);
-      } else {
-        this.logger.warn(
-          `[ApproveLead] referredByCode "${(lead as any).referredByCode}" do lead ${lead.id} não bate com nenhum afiliado — ignorando`,
-        );
-      }
-    }
+// Vínculo automático de afiliado via link de indicação (?ref=CODE no cadastro)
+if ((lead as any).referredByCode) {
+  const affiliate = await this.users.findByAffiliateCode(
+    (lead as any).referredByCode,
+  );
+  if (affiliate) {
+    await this.users.setReferredBy(user.id, affiliate.id);
+  } else {
+    this.logger.warn(
+      `[ApproveLead] referredByCode "${(lead as any).referredByCode}" do lead ${lead.id} não bate com nenhum afiliado — ignorando`,
+    );
+  }
+}
 ```
 
 - [ ] **Step 5: Rodar o teste e confirmar que passa**
@@ -1116,6 +1242,7 @@ EOF
 ## Task 7: Endpoints de gestão (master) — `admin/afiliados`
 
 **Files:**
+
 - Create: `src/presentation/controllers/admin-afiliados.controller.ts`
 - Modify: `src/presentation/admin.module.ts`
 - Test: `src/presentation/controllers/admin-afiliados.controller.spec.ts`
@@ -1123,6 +1250,7 @@ EOF
 Segue exatamente o padrão de `admin-clientes.controller.ts`: PrismaService direto, `JwtAuthGuard` + `RolesGuard` + `@Roles(Role.ADMIN)` no controller, e `assertMaster()` extra em cada handler (só o master de verdade, não qualquer ADMIN de plataforma, pode gerenciar afiliados).
 
 Endpoints:
+
 - `GET /admin/afiliados` — lista contas com `isAffiliate=true` (nome, email, %, código, total indicados, total comissão líquida).
 - `GET /admin/afiliados/buscar?q=` — busca qualquer `User` por nome/email (candidatos a virar afiliado).
 - `PATCH /admin/afiliados/:userId` — body `{ isAffiliate?: boolean; commissionPercent?: number }`. Ativa/desativa e/ou seta %. Gera `affiliateCode` na primeira ativação, se ainda não tiver.
@@ -1134,10 +1262,24 @@ Endpoints:
 ```typescript
 // src/presentation/controllers/admin-afiliados.controller.spec.ts
 import { AdminAfiliadosController } from './admin-afiliados.controller';
-import { ForbiddenException, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 
-const masterUser = { id: 'admin1', role: 'ADMIN', email: 'master@simintpay.com', tenantModule: { slug: 'master', name: 'Master' } };
-const nonMasterAdmin = { id: 'admin2', role: 'ADMIN', email: 'sub@areaflix.com', tenantModule: { slug: 'areaflix', name: 'Areaflix' } };
+const masterUser = {
+  id: 'admin1',
+  role: 'ADMIN',
+  email: 'master@simintpay.com',
+  tenantModule: { slug: 'master', name: 'Master' },
+};
+const nonMasterAdmin = {
+  id: 'admin2',
+  role: 'ADMIN',
+  email: 'sub@areaflix.com',
+  tenantModule: { slug: 'areaflix', name: 'Areaflix' },
+};
 
 function buildPrisma(overrides: any = {}) {
   return {
@@ -1148,7 +1290,9 @@ function buildPrisma(overrides: any = {}) {
       count: jest.fn().mockResolvedValue(0),
     },
     affiliateCommission: {
-      aggregate: jest.fn().mockResolvedValue({ _sum: { commissionAmount: null } }),
+      aggregate: jest
+        .fn()
+        .mockResolvedValue({ _sum: { commissionAmount: null } }),
       findMany: jest.fn().mockResolvedValue([]),
     },
     ...overrides,
@@ -1165,16 +1309,27 @@ describe('AdminAfiliadosController', () => {
     const prisma = buildPrisma();
     prisma.user.findUnique.mockResolvedValue(nonMasterAdmin);
 
-    await expect(invoke('list', prisma, nonMasterAdmin)).rejects.toThrow(ForbiddenException);
+    await expect(invoke('list', prisma, nonMasterAdmin)).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('lista contas com isAffiliate=true', async () => {
     const prisma = buildPrisma({
       user: {
         findUnique: jest.fn().mockResolvedValue(masterUser),
-        findMany: jest.fn().mockResolvedValue([
-          { id: 'aff1', name: 'Fulano', email: 'fulano@x.com', affiliateCommissionPercent: '10.00', affiliateCode: 'ABC123', _count: { referrals: 3 } },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            {
+              id: 'aff1',
+              name: 'Fulano',
+              email: 'fulano@x.com',
+              affiliateCommissionPercent: '10.00',
+              affiliateCode: 'ABC123',
+              _count: { referrals: 3 },
+            },
+          ]),
       },
     });
 
@@ -1187,14 +1342,23 @@ describe('AdminAfiliadosController', () => {
   it('ativa afiliado e gera affiliateCode quando ainda não tem', async () => {
     const prisma = buildPrisma({
       user: {
-        findUnique: jest.fn()
+        findUnique: jest
+          .fn()
           .mockResolvedValueOnce(masterUser) // assertMaster
           .mockResolvedValueOnce({ id: 'u1', affiliateCode: null }), // target user
-        update: jest.fn().mockResolvedValue({ id: 'u1', affiliateCode: 'GENCODE1' }),
+        update: jest
+          .fn()
+          .mockResolvedValue({ id: 'u1', affiliateCode: 'GENCODE1' }),
       },
     });
 
-    const res = await invoke('setAffiliate', prisma, 'u1', { isAffiliate: true, commissionPercent: 15 }, masterUser);
+    const res = await invoke(
+      'setAffiliate',
+      prisma,
+      'u1',
+      { isAffiliate: true, commissionPercent: 15 },
+      masterUser,
+    );
 
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
@@ -1210,14 +1374,21 @@ describe('AdminAfiliadosController', () => {
   it('mantém affiliateCode existente ao só atualizar a %', async () => {
     const prisma = buildPrisma({
       user: {
-        findUnique: jest.fn()
+        findUnique: jest
+          .fn()
           .mockResolvedValueOnce(masterUser)
           .mockResolvedValueOnce({ id: 'u1', affiliateCode: 'JAEXISTE' }),
         update: jest.fn().mockResolvedValue({}),
       },
     });
 
-    await invoke('setAffiliate', prisma, 'u1', { commissionPercent: 20 }, masterUser);
+    await invoke(
+      'setAffiliate',
+      prisma,
+      'u1',
+      { commissionPercent: 20 },
+      masterUser,
+    );
 
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
@@ -1228,42 +1399,68 @@ describe('AdminAfiliadosController', () => {
   it('404 se o usuário-alvo não existe', async () => {
     const prisma = buildPrisma({
       user: {
-        findUnique: jest.fn()
+        findUnique: jest
+          .fn()
           .mockResolvedValueOnce(masterUser)
           .mockResolvedValueOnce(null),
       },
     });
 
-    await expect(invoke('setAffiliate', prisma, 'ghost', { isAffiliate: true }, masterUser)).rejects.toThrow(NotFoundException);
+    await expect(
+      invoke(
+        'setAffiliate',
+        prisma,
+        'ghost',
+        { isAffiliate: true },
+        masterUser,
+      ),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('override manual de indicado-por', async () => {
     const prisma = buildPrisma({
       user: {
-        findUnique: jest.fn()
+        findUnique: jest
+          .fn()
           .mockResolvedValueOnce(masterUser)
           .mockResolvedValueOnce({ id: 'u2' }),
         update: jest.fn().mockResolvedValue({}),
       },
     });
 
-    const res = await invoke('setReferredBy', prisma, 'u2', { referredByUserId: 'aff1' }, masterUser);
+    const res = await invoke(
+      'setReferredBy',
+      prisma,
+      'u2',
+      { referredByUserId: 'aff1' },
+      masterUser,
+    );
 
-    expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'u2' }, data: { referredByUserId: 'aff1' } });
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'u2' },
+      data: { referredByUserId: 'aff1' },
+    });
     expect(res.success).toBe(true);
   });
 
   it('bloqueia se referredByUserId apontar pro próprio usuário', async () => {
     const prisma = buildPrisma({
       user: {
-        findUnique: jest.fn()
+        findUnique: jest
+          .fn()
           .mockResolvedValueOnce(masterUser)
           .mockResolvedValueOnce({ id: 'u2' }),
       },
     });
 
     await expect(
-      invoke('setReferredBy', prisma, 'u2', { referredByUserId: 'u2' }, masterUser),
+      invoke(
+        'setReferredBy',
+        prisma,
+        'u2',
+        { referredByUserId: 'u2' },
+        masterUser,
+      ),
     ).rejects.toThrow(ConflictException);
   });
 });
@@ -1290,7 +1487,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { JwtAuthGuard } from '../../infrastructure/security/guards/jwt-auth.guard';
@@ -1325,7 +1527,9 @@ export class AdminAfiliadosController {
         })
       : null;
     if (!requester || !isMasterAdminUser(requester)) {
-      throw new ForbiddenException('Somente o módulo master pode gerenciar afiliados');
+      throw new ForbiddenException(
+        'Somente o módulo master pode gerenciar afiliados',
+      );
     }
   }
 
@@ -1371,7 +1575,9 @@ export class AdminAfiliadosController {
   }
 
   @Get('buscar')
-  @ApiOperation({ summary: 'Buscar usuários candidatos a afiliado (por nome/email)' })
+  @ApiOperation({
+    summary: 'Buscar usuários candidatos a afiliado (por nome/email)',
+  })
   @ApiQuery({ name: 'q', required: true })
   async search(@Query('q') q: string, @CurrentUser() authUser?: JwtPayload) {
     await this.assertMaster(authUser);
@@ -1392,16 +1598,27 @@ export class AdminAfiliadosController {
   }
 
   @Get(':userId')
-  @ApiOperation({ summary: 'Detalhe de um afiliado: código, indicados, total de comissão' })
-  async detail(@Param('userId') userId: string, @CurrentUser() authUser?: JwtPayload) {
+  @ApiOperation({
+    summary: 'Detalhe de um afiliado: código, indicados, total de comissão',
+  })
+  async detail(
+    @Param('userId') userId: string,
+    @CurrentUser() authUser?: JwtPayload,
+  ) {
     await this.assertMaster(authUser);
 
     const affiliate = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
-        id: true, name: true, email: true, isAffiliate: true,
-        affiliateCommissionPercent: true, affiliateCode: true,
-        referrals: { select: { id: true, name: true, email: true, createdAt: true } },
+        id: true,
+        name: true,
+        email: true,
+        isAffiliate: true,
+        affiliateCommissionPercent: true,
+        affiliateCode: true,
+        referrals: {
+          select: { id: true, name: true, email: true, createdAt: true },
+        },
       },
     });
     if (!affiliate) throw new NotFoundException('Usuário não encontrado');
@@ -1420,7 +1637,9 @@ export class AdminAfiliadosController {
   }
 
   @Patch(':userId')
-  @ApiOperation({ summary: 'Ativar/desativar afiliado e/ou definir a % de comissão' })
+  @ApiOperation({
+    summary: 'Ativar/desativar afiliado e/ou definir a % de comissão',
+  })
   async setAffiliate(
     @Param('userId') userId: string,
     @Body() body: SetAffiliateBody,
@@ -1428,12 +1647,16 @@ export class AdminAfiliadosController {
   ) {
     await this.assertMaster(authUser);
 
-    const target = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, affiliateCode: true } });
+    const target = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, affiliateCode: true },
+    });
     if (!target) throw new NotFoundException('Usuário não encontrado');
 
     const data: Record<string, unknown> = {};
     if (body.isAffiliate !== undefined) data.isAffiliate = body.isAffiliate;
-    if (body.commissionPercent !== undefined) data.affiliateCommissionPercent = body.commissionPercent;
+    if (body.commissionPercent !== undefined)
+      data.affiliateCommissionPercent = body.commissionPercent;
     if (body.isAffiliate === true && !target.affiliateCode) {
       data.affiliateCode = generateAffiliateCode();
     }
@@ -1443,7 +1666,9 @@ export class AdminAfiliadosController {
   }
 
   @Patch('indicacao/:userId')
-  @ApiOperation({ summary: 'Definir/trocar manualmente quem indicou esta conta' })
+  @ApiOperation({
+    summary: 'Definir/trocar manualmente quem indicou esta conta',
+  })
   async setReferredBy(
     @Param('userId') userId: string,
     @Body() body: SetReferredByBody,
@@ -1451,11 +1676,16 @@ export class AdminAfiliadosController {
   ) {
     await this.assertMaster(authUser);
 
-    const target = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    const target = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
     if (!target) throw new NotFoundException('Usuário não encontrado');
 
     if (body.referredByUserId === userId) {
-      throw new ConflictException('Uma conta não pode ser indicada por ela mesma');
+      throw new ConflictException(
+        'Uma conta não pode ser indicada por ela mesma',
+      );
     }
 
     await this.prisma.user.update({
@@ -1500,6 +1730,7 @@ EOF
 ## Task 8: Painel do afiliado (self-service) + `GET /auth/me`
 
 **Files:**
+
 - Create: `src/presentation/controllers/afiliados.controller.ts`
 - Modify: `src/presentation/settings.module.ts`
 - Modify: `src/application/use-cases/auth/get-me.use-case.ts`
@@ -1518,7 +1749,12 @@ function buildPrisma(user: any, commissions: any[] = []) {
     affiliateCommission: {
       findMany: jest.fn().mockResolvedValue(commissions),
       aggregate: jest.fn().mockResolvedValue({
-        _sum: { commissionAmount: commissions.filter((c) => c.status === 'CREDITED').reduce((s, c) => s + Number(c.commissionAmount), 0) || null },
+        _sum: {
+          commissionAmount:
+            commissions
+              .filter((c) => c.status === 'CREDITED')
+              .reduce((s, c) => s + Number(c.commissionAmount), 0) || null,
+        },
       }),
     },
   } as any;
@@ -1531,7 +1767,12 @@ function invoke(prisma: any, authUser: any) {
 
 describe('AfiliadosController.me', () => {
   it('retorna vazio/zerado quando a conta não é afiliado', async () => {
-    const prisma = buildPrisma({ id: 'u1', isAffiliate: false, affiliateCode: null, referrals: [] });
+    const prisma = buildPrisma({
+      id: 'u1',
+      isAffiliate: false,
+      affiliateCode: null,
+      referrals: [],
+    });
     const res = await invoke(prisma, { sub: 'u1' });
     expect(res.data.isAffiliate).toBe(false);
     expect(res.data.referrals).toEqual([]);
@@ -1541,10 +1782,27 @@ describe('AfiliadosController.me', () => {
   it('retorna código, indicados e total ganho quando é afiliado', async () => {
     const prisma = buildPrisma(
       {
-        id: 'u1', isAffiliate: true, affiliateCode: 'ABC123',
-        referrals: [{ id: 'r1', name: 'Cliente 1', email: 'c1@x.com', createdAt: new Date('2026-07-01') }],
+        id: 'u1',
+        isAffiliate: true,
+        affiliateCode: 'ABC123',
+        referrals: [
+          {
+            id: 'r1',
+            name: 'Cliente 1',
+            email: 'c1@x.com',
+            createdAt: new Date('2026-07-01'),
+          },
+        ],
       },
-      [{ id: 'c1', commissionAmount: '15.50', status: 'CREDITED', createdAt: new Date(), transactionId: 'tx1' }],
+      [
+        {
+          id: 'c1',
+          commissionAmount: '15.50',
+          status: 'CREDITED',
+          createdAt: new Date(),
+          transactionId: 'tx1',
+        },
+      ],
     );
 
     const res = await invoke(prisma, { sub: 'u1' });
@@ -1582,7 +1840,9 @@ export class AfiliadosController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get('me')
-  @ApiOperation({ summary: 'Meus dados de afiliado: código, indicados e extrato de comissão' })
+  @ApiOperation({
+    summary: 'Meus dados de afiliado: código, indicados e extrato de comissão',
+  })
   async me(@CurrentUser() authUser?: JwtPayload) {
     const userId = authUser?.sub ?? '';
 
@@ -1592,7 +1852,9 @@ export class AfiliadosController {
         id: true,
         isAffiliate: true,
         affiliateCode: true,
-        referrals: { select: { id: true, name: true, email: true, createdAt: true } },
+        referrals: {
+          select: { id: true, name: true, email: true, createdAt: true },
+        },
       },
     });
 
@@ -1612,7 +1874,13 @@ export class AfiliadosController {
       this.prisma.affiliateCommission.findMany({
         where: { affiliateUserId: userId },
         orderBy: { createdAt: 'desc' },
-        select: { id: true, transactionId: true, commissionAmount: true, status: true, createdAt: true },
+        select: {
+          id: true,
+          transactionId: true,
+          commissionAmount: true,
+          status: true,
+          createdAt: true,
+        },
       }),
       this.prisma.affiliateCommission.aggregate({
         where: { affiliateUserId: userId, status: 'CREDITED' },
@@ -1625,7 +1893,10 @@ export class AfiliadosController {
         isAffiliate: true,
         affiliateCode: user.affiliateCode,
         referrals: user.referrals,
-        commissions: commissions.map((c) => ({ ...c, commissionAmount: Number(c.commissionAmount) })),
+        commissions: commissions.map((c) => ({
+          ...c,
+          commissionAmount: Number(c.commissionAmount),
+        })),
         totalEarned: Number(totals._sum.commissionAmount ?? 0),
       },
     };
@@ -1659,9 +1930,15 @@ function build(user: any) {
   const wallets = {} as any;
   const gateway = { me: jest.fn() } as any;
   const prisma = {
-    wallet: { findUnique: jest.fn().mockResolvedValue({ balance: '0', lockedBalance: '0' }) },
+    wallet: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ balance: '0', lockedBalance: '0' }),
+    },
     transaction: { findMany: jest.fn().mockResolvedValue([]) },
-    withdrawRequest: { aggregate: jest.fn().mockResolvedValue({ _sum: { grossAmount: null } }) },
+    withdrawRequest: {
+      aggregate: jest.fn().mockResolvedValue({ _sum: { grossAmount: null } }),
+    },
   } as any;
   return new GetMeUseCase(users, wallets, gateway, prisma);
 }
@@ -1669,9 +1946,18 @@ function build(user: any) {
 describe('GetMeUseCase — campos de afiliado', () => {
   it('inclui isAffiliate e affiliateCode na resposta', async () => {
     const uc = build({
-      id: 'u1', name: 'A', email: 'a@x.com', cpf: null, cnpj: null, role: 'USER',
-      clientStatus: null, tenantModule: null, domToken: null, createdAt: new Date(),
-      isAffiliate: true, affiliateCode: 'ABC123',
+      id: 'u1',
+      name: 'A',
+      email: 'a@x.com',
+      cpf: null,
+      cnpj: null,
+      role: 'USER',
+      clientStatus: null,
+      tenantModule: null,
+      domToken: null,
+      createdAt: new Date(),
+      isAffiliate: true,
+      affiliateCode: 'ABC123',
     });
 
     const res = await uc.execute({ userId: 'u1' });
@@ -1682,9 +1968,18 @@ describe('GetMeUseCase — campos de afiliado', () => {
 
   it('isAffiliate=false e affiliateCode=null quando a conta não é afiliada', async () => {
     const uc = build({
-      id: 'u1', name: 'A', email: 'a@x.com', cpf: null, cnpj: null, role: 'USER',
-      clientStatus: null, tenantModule: null, domToken: null, createdAt: new Date(),
-      isAffiliate: false, affiliateCode: null,
+      id: 'u1',
+      name: 'A',
+      email: 'a@x.com',
+      cpf: null,
+      cnpj: null,
+      role: 'USER',
+      clientStatus: null,
+      tenantModule: null,
+      domToken: null,
+      createdAt: new Date(),
+      isAffiliate: false,
+      affiliateCode: null,
     });
 
     const res = await uc.execute({ userId: 'u1' });
@@ -1705,8 +2000,8 @@ Expected: FAIL — `res.isAffiliate` é `undefined`.
 Em `src/application/use-cases/auth/get-me.use-case.ts`, no tipo de retorno de `execute` (depois de `clientStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | null;`), adicionar:
 
 ```typescript
-    isAffiliate: boolean;
-    affiliateCode: string | null;
+isAffiliate: boolean;
+affiliateCode: string | null;
 ```
 
 E nos dois pontos de `return` (branch com `domMe` e branch final), adicionar as mesmas duas linhas:
@@ -1757,6 +2052,7 @@ EOF
 **Abordagem:** não reestruturar essas funções (são grandes, com múltiplos efeitos colaterais — fetch externo, e-mail, provisionamento). Só adicionar a chamada de comissão logo depois de cada `transaction.create(...)` que grava `status: COMPLETED`, dentro do já-existente `if (!exists) { ... }` que evita duplicata — seguindo o mesmo padrão não-atômico-mas-logado (try/catch próprio) que o crédito de wallet Areaflix já usa nessa mesma função.
 
 **Files:**
+
 - Modify: `src/application/use-cases/webhook/process-dom-webhook.use-case.ts` (2 pontos, dentro de `handleSubscriptionLinkPix`)
 - Modify: `src/application/use-cases/webhook/process-webhook.use-case.ts` (2 pontos, dentro de `handleSubscriptionLinkPix`)
 - Test: `src/application/use-cases/webhook/process-dom-webhook.subscription-affiliate.spec.ts`
@@ -1767,80 +2063,80 @@ EOF
 **Ponto 1** — bloco `subPlatformTag` (dentro de `if (subPlatformTag && subPlatformTag !== 'GLOBAL' && order.domPixPaymentId) { if (!exists) { ... } }`), a `Transaction` criada já é capturada em `const newTx = await this.prisma.transaction.create({...})`. Logo depois do bloco `if (afSubNet != null) { try { ... } catch (err) { ... } }` que credita a wallet Areaflix (fecha por volta da linha 1485, antes do comentário `// CONTROLE-MOTORISTA:`), adicionar:
 
 ```typescript
-        // Comissão de afiliado (baseada no platformFee, independente da plataforma/tenant)
-        try {
-          await this.prisma.$transaction((p) =>
-            this.affiliateCommission.applyForTransaction(p, {
-              transactionId: newTx.id,
-              referredUserId: order.userId,
-              platformFee: newTx.platformFee,
-            }),
-          );
-        } catch (err: unknown) {
-          this.logger.error(
-            `[DomWebhook] Falha ao creditar comissão de afiliado (subOrder ${order.id}): ${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
+// Comissão de afiliado (baseada no platformFee, independente da plataforma/tenant)
+try {
+  await this.prisma.$transaction((p) =>
+    this.affiliateCommission.applyForTransaction(p, {
+      transactionId: newTx.id,
+      referredUserId: order.userId,
+      platformFee: newTx.platformFee,
+    }),
+  );
+} catch (err: unknown) {
+  this.logger.error(
+    `[DomWebhook] Falha ao creditar comissão de afiliado (subOrder ${order.id}): ${err instanceof Error ? err.message : String(err)}`,
+  );
+}
 ```
 
 **Ponto 2** — bloco fallback de comunidade (`else if (order.domPixPaymentId) { if (hasCommunity) { if (!exists) { await this.prisma.transaction.create({...}); } } }`, por volta da linha 1625-1642). Esse `create` hoje **não** captura o retorno — trocar:
 
 ```typescript
-          await this.prisma.transaction.create({
-            data: {
-              userId: order.userId,
-              amount: gross,
-              netAmount: gross - pf,
-              status: TransactionStatus.COMPLETED,
-              paymentMethod: PaymentMethod.PIX,
-              totalFee: 0,
-              domFee: 0,
-              platformFee: pf,
-              description: `${order.subscriptionLink.name} [TENANT:${communityTag}] subOrder=${order.id}`,
-              domPaymentId: order.domPixPaymentId,
-              customerName: order.customerName,
-              customerEmail: order.customerEmail,
-              customerDocument: order.customerDocument,
-              customerPhone: order.customerPhone ?? undefined,
-            },
-          });
+await this.prisma.transaction.create({
+  data: {
+    userId: order.userId,
+    amount: gross,
+    netAmount: gross - pf,
+    status: TransactionStatus.COMPLETED,
+    paymentMethod: PaymentMethod.PIX,
+    totalFee: 0,
+    domFee: 0,
+    platformFee: pf,
+    description: `${order.subscriptionLink.name} [TENANT:${communityTag}] subOrder=${order.id}`,
+    domPaymentId: order.domPixPaymentId,
+    customerName: order.customerName,
+    customerEmail: order.customerEmail,
+    customerDocument: order.customerDocument,
+    customerPhone: order.customerPhone ?? undefined,
+  },
+});
 ```
 
 por:
 
 ```typescript
-          const communityTx = await this.prisma.transaction.create({
-            data: {
-              userId: order.userId,
-              amount: gross,
-              netAmount: gross - pf,
-              status: TransactionStatus.COMPLETED,
-              paymentMethod: PaymentMethod.PIX,
-              totalFee: 0,
-              domFee: 0,
-              platformFee: pf,
-              description: `${order.subscriptionLink.name} [TENANT:${communityTag}] subOrder=${order.id}`,
-              domPaymentId: order.domPixPaymentId,
-              customerName: order.customerName,
-              customerEmail: order.customerEmail,
-              customerDocument: order.customerDocument,
-              customerPhone: order.customerPhone ?? undefined,
-            },
-          });
+const communityTx = await this.prisma.transaction.create({
+  data: {
+    userId: order.userId,
+    amount: gross,
+    netAmount: gross - pf,
+    status: TransactionStatus.COMPLETED,
+    paymentMethod: PaymentMethod.PIX,
+    totalFee: 0,
+    domFee: 0,
+    platformFee: pf,
+    description: `${order.subscriptionLink.name} [TENANT:${communityTag}] subOrder=${order.id}`,
+    domPaymentId: order.domPixPaymentId,
+    customerName: order.customerName,
+    customerEmail: order.customerEmail,
+    customerDocument: order.customerDocument,
+    customerPhone: order.customerPhone ?? undefined,
+  },
+});
 
-          try {
-            await this.prisma.$transaction((p) =>
-              this.affiliateCommission.applyForTransaction(p, {
-                transactionId: communityTx.id,
-                referredUserId: order.userId,
-                platformFee: communityTx.platformFee,
-              }),
-            );
-          } catch (err: unknown) {
-            this.logger.error(
-              `[DomWebhook] Falha ao creditar comissão de afiliado (subOrder ${order.id}): ${err instanceof Error ? err.message : String(err)}`,
-            );
-          }
+try {
+  await this.prisma.$transaction((p) =>
+    this.affiliateCommission.applyForTransaction(p, {
+      transactionId: communityTx.id,
+      referredUserId: order.userId,
+      platformFee: communityTx.platformFee,
+    }),
+  );
+} catch (err: unknown) {
+  this.logger.error(
+    `[DomWebhook] Falha ao creditar comissão de afiliado (subOrder ${order.id}): ${err instanceof Error ? err.message : String(err)}`,
+  );
+}
 ```
 
 ### `process-webhook.use-case.ts`
@@ -1850,69 +2146,69 @@ Mesmo padrão, dois blocos dentro de `handleSubscriptionLinkPix`, nenhum dos doi
 **Ponto 1** — branch `whAf.includes('areaflix')` (por volta da linha 500-526). Trocar:
 
 ```typescript
-      if (!exists) {
-        const gross = Number(order.amountCharged);
-        const pf = Number(order.platformFeeAmount);
-        await this.prisma.transaction.create({
-          data: {
-            userId: order.userId,
-            amount: gross,
-            netAmount: gross - pf,
-            status: TransactionStatus.COMPLETED,
-            paymentMethod: PaymentMethod.PIX,
-            totalFee: 0,
-            domFee: 0,
-            platformFee: pf,
-            description: `${order.subscriptionLink.name} ${TENANT_AREAFLIX_TAG} subOrder=${order.id}`,
-            domPaymentId: order.domPixPaymentId,
-            customerName: order.customerName,
-            customerEmail: order.customerEmail,
-            customerDocument: order.customerDocument,
-            customerPhone: order.customerPhone ?? undefined,
-          },
-        });
-      }
+if (!exists) {
+  const gross = Number(order.amountCharged);
+  const pf = Number(order.platformFeeAmount);
+  await this.prisma.transaction.create({
+    data: {
+      userId: order.userId,
+      amount: gross,
+      netAmount: gross - pf,
+      status: TransactionStatus.COMPLETED,
+      paymentMethod: PaymentMethod.PIX,
+      totalFee: 0,
+      domFee: 0,
+      platformFee: pf,
+      description: `${order.subscriptionLink.name} ${TENANT_AREAFLIX_TAG} subOrder=${order.id}`,
+      domPaymentId: order.domPixPaymentId,
+      customerName: order.customerName,
+      customerEmail: order.customerEmail,
+      customerDocument: order.customerDocument,
+      customerPhone: order.customerPhone ?? undefined,
+    },
+  });
+}
 ```
 
 por:
 
 ```typescript
-      if (!exists) {
-        const gross = Number(order.amountCharged);
-        const pf = Number(order.platformFeeAmount);
-        const areaflixTx = await this.prisma.transaction.create({
-          data: {
-            userId: order.userId,
-            amount: gross,
-            netAmount: gross - pf,
-            status: TransactionStatus.COMPLETED,
-            paymentMethod: PaymentMethod.PIX,
-            totalFee: 0,
-            domFee: 0,
-            platformFee: pf,
-            description: `${order.subscriptionLink.name} ${TENANT_AREAFLIX_TAG} subOrder=${order.id}`,
-            domPaymentId: order.domPixPaymentId,
-            customerName: order.customerName,
-            customerEmail: order.customerEmail,
-            customerDocument: order.customerDocument,
-            customerPhone: order.customerPhone ?? undefined,
-          },
-        });
+if (!exists) {
+  const gross = Number(order.amountCharged);
+  const pf = Number(order.platformFeeAmount);
+  const areaflixTx = await this.prisma.transaction.create({
+    data: {
+      userId: order.userId,
+      amount: gross,
+      netAmount: gross - pf,
+      status: TransactionStatus.COMPLETED,
+      paymentMethod: PaymentMethod.PIX,
+      totalFee: 0,
+      domFee: 0,
+      platformFee: pf,
+      description: `${order.subscriptionLink.name} ${TENANT_AREAFLIX_TAG} subOrder=${order.id}`,
+      domPaymentId: order.domPixPaymentId,
+      customerName: order.customerName,
+      customerEmail: order.customerEmail,
+      customerDocument: order.customerDocument,
+      customerPhone: order.customerPhone ?? undefined,
+    },
+  });
 
-        try {
-          await this.prisma.$transaction((p) =>
-            this.affiliateCommission.applyForTransaction(p, {
-              transactionId: areaflixTx.id,
-              referredUserId: order.userId,
-              platformFee: areaflixTx.platformFee,
-            }),
-          );
-        } catch (err: unknown) {
-          this.logger.error(
-            `[WEBHOOK] Falha ao creditar comissão de afiliado (subOrder ${order.id}): ${err instanceof Error ? err.message : String(err)}`,
-          );
-        }
-      }
+  try {
+    await this.prisma.$transaction((p) =>
+      this.affiliateCommission.applyForTransaction(p, {
+        transactionId: areaflixTx.id,
+        referredUserId: order.userId,
+        platformFee: areaflixTx.platformFee,
+      }),
+    );
+  } catch (err: unknown) {
+    this.logger.error(
+      `[WEBHOOK] Falha ao creditar comissão de afiliado (subOrder ${order.id}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
 ```
 
 **Ponto 2** — branch `hasCommunity` (por volta da linha 538-559). Mesmo tratamento: capturar o retorno em `const communityTx = await this.prisma.transaction.create({...})` e logo depois adicionar o mesmo bloco `try { await this.prisma.$transaction((p) => this.affiliateCommission.applyForTransaction(p, { transactionId: communityTx.id, referredUserId: order.userId, platformFee: communityTx.platformFee })); } catch (err: unknown) { this.logger.error(...) }`.

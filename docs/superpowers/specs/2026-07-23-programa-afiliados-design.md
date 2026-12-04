@@ -94,12 +94,13 @@ Nos pontos onde `COMPLETED → REFUNDED/CHARGEBACK` (mesmo arquivo):
 3. Marcar `status = REVERSED`, `reversedAt = now()`.
 
 Notas:
+
 - % aplicada é sempre a vigente no momento do crédito (snapshot em `percentApplied`).
   Mudar a % do afiliado depois não retroage sobre comissões já creditadas.
 - Se o afiliado for desativado (`isAffiliate=false`) depois de gerar comissões, o vínculo
   `referredByUserId` permanece — só comissões futuras param (checagem é feita no momento
   do crédito, não no vínculo).
-- Como há múltiplos branches de conclusão no webhook (DOM principal, Frendz, Areaflix
+- Como há múltiplos branches de conclusão no webhook (DOM principal, Areaflix
   subcontas, Ebook etc.), o hook de crédito/reversão precisa ser inserido em cada um —
   idealmente via um helper compartilhado (`applyAffiliateCommission(tx, prismaTx)` /
   `reverseAffiliateCommission(tx, prismaTx)`) chamado de cada branch, pra não duplicar a
@@ -108,6 +109,7 @@ Notas:
 ## Painel Master (front-simpay)
 
 Nova página `admin/afiliados`:
+
 - Lista de usuários com toggle "é afiliado" + input de %.
 - Busca/seleciona usuário (reusa listagem de `admin/usuarios`) pra ativar como afiliado.
 - Tela de detalhe do afiliado: código/link de indicação, lista de contas indicadas, total
@@ -119,6 +121,7 @@ manual do vínculo `referredByUserId`.
 ## Painel Afiliado (front-simpay)
 
 Nova seção no dashboard do usuário, visível só se `isAffiliate=true`:
+
 - Link/código de indicação próprio (com botão copiar).
 - Lista de contas que ele trouxe (nome/email, data de vínculo).
 - Extrato de comissões: valor, transação de origem, data, status (creditada/revertida).

@@ -22,7 +22,7 @@ e envia já separado).
 
 - Backfill de contas já existentes (só preenche na criação).
 - O gap do cartão nos outros SaaS (patrimonial/consumo).
-- Fluxos Hotmart/Kiwify/Frendz do netflix (são integrações separadas).
+- Fluxos Hotmart/Kiwify do netflix (são integrações separadas).
 - Exibir o documento em telas/admin.
 
 ## Abordagem (Opção B — igual aos outros SaaS)

@@ -17,16 +17,16 @@ Consequências para a tela:
 GET /transacoes?page=1&limit=50&begin_date=2026-08-01&end_date=2026-08-17&status=COMPLETED&payment_method=CREDIT_CARD&acquirer=DOM
 ```
 
-| Parâmetro | Regra atual |
-| --- | --- |
-| `page` | Opcional. Inteiro a partir de `1`; padrão `1`. |
-| `limit` | Opcional. Inteiro de `1` a `100`; padrão `50`. |
-| `begin_date` | Opcional. `YYYY-MM-DD`; inclui o início do dia no fuso `America/Sao_Paulo`. |
-| `end_date` | Opcional. `YYYY-MM-DD`; inclui o fim do dia no fuso `America/Sao_Paulo`. |
-| `status` | Opcional. Envie o enum interno em maiúsculas: `DRAFT`, `PENDING`, `COMPLETED`, `FAILED`, `REFUNDED`, `EXPIRED`, `IN_MEDIATION`, `CHARGEBACK` ou `PENDING_REFUND`. |
-| `payment_method` | Opcional. Enum interno: `PIX`, `CREDIT_CARD`, `DEBIT_CARD` ou `BOLETO`. |
-| `acquirer` | Opcional. Enum interno: `DOM` ou `FRENDZ`. |
-| `q` | Opcional. Busca ID, IDs externos e descrição. |
+| Parâmetro        | Regra atual                                                                                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page`           | Opcional. Inteiro a partir de `1`; padrão `1`.                                                                                                                    |
+| `limit`          | Opcional. Inteiro de `1` a `100`; padrão `50`.                                                                                                                    |
+| `begin_date`     | Opcional. `YYYY-MM-DD`; inclui o início do dia no fuso `America/Sao_Paulo`.                                                                                       |
+| `end_date`       | Opcional. `YYYY-MM-DD`; inclui o fim do dia no fuso `America/Sao_Paulo`.                                                                                          |
+| `status`         | Opcional. Envie o enum interno em maiúsculas: `DRAFT`, `PENDING`, `COMPLETED`, `FAILED`, `REFUNDED`, `EXPIRED`, `IN_MEDIATION`, `CHARGEBACK` ou `PENDING_REFUND`. |
+| `payment_method` | Opcional. Enum interno: `PIX`, `CREDIT_CARD`, `DEBIT_CARD` ou `BOLETO`.                                                                                           |
+| `acquirer`       | Opcional. Enum interno: `DOM`.                                                                                                                                    |
+| `q`              | Opcional. Busca ID, IDs externos e descrição.                                                                                                                     |
 
 Sem intervalo de datas, a rota lista todo o histórico presente no ledger. Isto substitui o comportamento anterior, que solicitava os últimos 90 dias à DOM.
 
@@ -92,21 +92,21 @@ Ordenação fixa: `createdAt DESC`.
 
 ## Mapeamento do contrato anterior
 
-| Formato anterior, vindo da DOM | Formato atual, vindo do ledger | Ação no frontend |
-| --- | --- | --- |
-| `created_at` | `createdAt` | Trocar chave; data vem em ISO 8601. |
-| `updated_at` | `updatedAt` | Trocar chave; data vem em ISO 8601. |
-| `cod_external` | `id`, `domTransactionId` ou `domPaymentId` | Usar `id` como chave React. Exibir ID DOM somente quando necessário e disponível. |
-| `status` com `paid` | `status` com `COMPLETED` | Atualizar labels, cores e filtros para enum interno. |
-| `status_details` | Não retornado | Derivar rótulo da tradução do enum `status`. |
-| `payment_method` | `paymentMethod` | Trocar chave e normalizar enum (`PIX`, `CREDIT_CARD`, `DEBIT_CARD`, `BOLETO`). |
-| `amount` | `amount` | Campo preservado; tratar como decimal. |
-| `liquid_amount` | `netAmount` | Trocar chave; pode ser `null`. |
-| `product_first` | `description` | Trocar fonte de texto; pode ser `null`. |
-| `customer_*` em snake_case | `customerName`, `customerEmail`, `customerDocument`, `customerPhone` | Trocar chaves. |
-| `card_*` em snake_case | `cardBrand`, `cardBin`, `cardCodeAuth` | Trocar chaves. |
-| `pix_qrcode`, `pix_content`, `pix_expire` | `pixQrCode`, `pixContent`, `pixExpire` | Trocar chaves. |
-| `fee_total`, `taxa_dom`, `taxa_vendedor`, `taxa_fixa_transacao`, `taxa_cashback`, `valor_liquido_vendedor`, `lucro_master`, `tenant_tag` | Não retornados | Remover da tabela, ou aguardar endpoint específico que forneça cálculo consolidado. Não recalcular silenciosamente com regras antigas. |
+| Formato anterior, vindo da DOM                                                                                                           | Formato atual, vindo do ledger                                       | Ação no frontend                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `created_at`                                                                                                                             | `createdAt`                                                          | Trocar chave; data vem em ISO 8601.                                                                                                    |
+| `updated_at`                                                                                                                             | `updatedAt`                                                          | Trocar chave; data vem em ISO 8601.                                                                                                    |
+| `cod_external`                                                                                                                           | `id`, `domTransactionId` ou `domPaymentId`                           | Usar `id` como chave React. Exibir ID DOM somente quando necessário e disponível.                                                      |
+| `status` com `paid`                                                                                                                      | `status` com `COMPLETED`                                             | Atualizar labels, cores e filtros para enum interno.                                                                                   |
+| `status_details`                                                                                                                         | Não retornado                                                        | Derivar rótulo da tradução do enum `status`.                                                                                           |
+| `payment_method`                                                                                                                         | `paymentMethod`                                                      | Trocar chave e normalizar enum (`PIX`, `CREDIT_CARD`, `DEBIT_CARD`, `BOLETO`).                                                         |
+| `amount`                                                                                                                                 | `amount`                                                             | Campo preservado; tratar como decimal.                                                                                                 |
+| `liquid_amount`                                                                                                                          | `netAmount`                                                          | Trocar chave; pode ser `null`.                                                                                                         |
+| `product_first`                                                                                                                          | `description`                                                        | Trocar fonte de texto; pode ser `null`.                                                                                                |
+| `customer_*` em snake_case                                                                                                               | `customerName`, `customerEmail`, `customerDocument`, `customerPhone` | Trocar chaves.                                                                                                                         |
+| `card_*` em snake_case                                                                                                                   | `cardBrand`, `cardBin`, `cardCodeAuth`                               | Trocar chaves.                                                                                                                         |
+| `pix_qrcode`, `pix_content`, `pix_expire`                                                                                                | `pixQrCode`, `pixContent`, `pixExpire`                               | Trocar chaves.                                                                                                                         |
+| `fee_total`, `taxa_dom`, `taxa_vendedor`, `taxa_fixa_transacao`, `taxa_cashback`, `valor_liquido_vendedor`, `lucro_master`, `tenant_tag` | Não retornados                                                       | Remover da tabela, ou aguardar endpoint específico que forneça cálculo consolidado. Não recalcular silenciosamente com regras antigas. |
 
 `type_operation`, `boleto_url`, `boleto_digitable_line` e `customer_birthdate` também não fazem parte da resposta atual.
 
