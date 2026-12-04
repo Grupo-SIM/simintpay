@@ -891,6 +891,7 @@ model Platform {
   /// `METHOD/installments` lanes the platform does not accept; ignored by fee listing and coverage.
   disabledPaymentLanes String[] @default([])
   integrations   PlatformIntegration[]
+  machines       PlatformMachine[]
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   owner          User @relation("PlatformOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
@@ -1544,4 +1545,53 @@ model TransactionCost {
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
 
   @@index([transactionId])
+}
+
+enum PlatformMachineStatus {
+  AVAILABLE
+  ASSIGNED
+  RETIRED
+}
+
+enum PlatformMachineEventType {
+  CREATED
+  ASSIGNED
+  REASSIGNED
+  RELEASED
+  RETIRED
+  BACKFILL
+}
+
+/// Central registry tying a card-machine serial to the platform that receives its sales. Serial is globally unique (trimmed, upper case).
+model PlatformMachine {
+  id         String @id @default(uuid())
+  serial     String @unique
+  platformId String?
+  note       String?
+  status     PlatformMachineStatus @default(AVAILABLE)
+  assignedAt DateTime?
+  /// Optimistic concurrency token, incremented on every change.
+  version    Int @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  platform   Platform? @relation(fields: [platformId], references: [id], onDelete: Restrict)
+  events     PlatformMachineEvent[]
+
+  @@index([platformId, status])
+  @@index([status])
+}
+
+/// Append-only history of a machine; platform ids are plain strings so history survives platform changes.
+model PlatformMachineEvent {
+  id             String @id @default(uuid())
+  machineId      String
+  actorUserId    String?
+  type           PlatformMachineEventType
+  fromPlatformId String?
+  toPlatformId   String?
+  metadata       Json @default("{}")
+  createdAt      DateTime @default(now())
+  machine        PlatformMachine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+
+  @@index([machineId, createdAt])
 }
