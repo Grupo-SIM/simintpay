@@ -1,6 +1,26 @@
-# 0029 — Maquinetas disponíveis por plataforma, com configuração automática na adquirente
+# 0029 — Maquinetas por plataforma: associação centralizada na SimIntPay
 
-Status: planejado. Bloqueado na Fase 3 pela documentação da API de terminais da DOM (ver "Pendências").
+Status: replanejado em 2026-12-04 (ver "Descoberta"). Substitui a premissa de provisionamento automático na DOM.
+
+## Escopo real
+
+O sócio compra maquinetas e as entrega a clientes (plataformas). O fluxo só **associa o código da maquineta a uma
+plataforma** para atribuir as vendas que chegam, tudo centralizado na SimIntPay. Não há configuração na adquirente:
+a API pública da DOM não tem endpoint de terminal (índice completo de `dom-pagamentos.readme.io/llms.txt` conferido).
+Hoje só a Renovada usa maquineta; `admin-renovada12` (`/admin/machines`) apenas lista o que a SimIntPay entrega, então
+a lógica já está aqui e nada precisa ser portado.
+
+## Descoberta (consulta real à API da DOM, somente leitura, 20 dias)
+
+- A **listagem** `GET /transactions` não traz `serial_number`; vendas físicas têm `type_operation = fisical`.
+- O **detalhe** `GET /transactions/:id` traz `serial_number`, mas com o texto genérico "Pagamento referente à transação
+  realizada em ponto de venda físico." — **a DOM não expõe o serial do terminal**.
+- Logo, o casamento por serial de `SyncMaquinetasUseCase.matchMachinePlatform` nunca acerta. As vendas físicas hoje caem
+  por `customer_document` (CNPJ de 14 dígitos, mesmo CNPJ nas 6 vendas observadas) ou por nome genérico
+  (`Cliente POS`, `PAYWAVE/VISA`) para a plataforma padrão.
+- Consequência: **a chave de atribuição disponível é o CNPJ (estabelecimento) da venda**, não o serial.
+
+## (Versão anterior, a revisar após decisão sobre a chave de atribuição)
 
 ## Objetivo
 
