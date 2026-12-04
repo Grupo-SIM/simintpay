@@ -46,11 +46,23 @@ export class VoucherController {
   @ApiOperation({ summary: 'Criar voucher' })
   @ApiResponse({ status: 201 })
   @ApiResponse({ status: 400 })
-  async create(
-    @CurrentUser() user: JwtPayload,
-    @Body() dto: CreateVoucherDto,
-  ) {
+  async create(@CurrentUser() user: JwtPayload, @Body() dto: CreateVoucherDto) {
     return this.voucherService.createVoucher(user.sub, dto);
+  }
+
+  @Get(':id/usages')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Listar usos de um voucher' })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200 })
+  @ApiResponse({ status: 404 })
+  async usages(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.voucherService.listVoucherUsages(
+      user.sub,
+      user.role ?? 'USER',
+      id,
+    );
   }
 
   @Put(':id')
@@ -65,7 +77,12 @@ export class VoucherController {
     @Param('id') id: string,
     @Body() dto: UpdateVoucherDto,
   ) {
-    return this.voucherService.updateVoucher(user.sub, user.role ?? 'USER', id, dto);
+    return this.voucherService.updateVoucher(
+      user.sub,
+      user.role ?? 'USER',
+      id,
+      dto,
+    );
   }
 
   @Delete(':id')
@@ -75,10 +92,7 @@ export class VoucherController {
   @ApiParam({ name: 'id', type: String })
   @ApiResponse({ status: 200 })
   @ApiResponse({ status: 404 })
-  async remove(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-  ) {
+  async remove(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.voucherService.deleteVoucher(user.sub, user.role ?? 'USER', id);
   }
 
@@ -94,9 +108,7 @@ export class VoucherController {
   @ApiOperation({ summary: 'Validar voucher para checkout' })
   @ApiResponse({ status: 200 })
   @ApiResponse({ status: 400 })
-  async validate(
-    @Body() dto: ValidateVoucherDto,
-  ) {
+  async validate(@Body() dto: ValidateVoucherDto) {
     return this.voucherService.validateVoucherPublic({
       code: dto.code ?? dto.voucherCode ?? '',
       amount: dto.amount,

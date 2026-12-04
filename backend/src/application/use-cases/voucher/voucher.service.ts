@@ -39,7 +39,30 @@ export class VoucherService {
     return { data: vouchers };
   }
 
+  /** Usos registrados de um voucher do próprio usuário (admin vê qualquer um), mais recentes primeiro. */
+  async listVoucherUsages(userId: string, role: string, voucherId: string) {
+    const voucher = await (this.prisma as any).voucher.findUnique({
+      where: { id: voucherId },
+      select: { id: true, userId: true },
+    });
+    if (!voucher || (role !== 'ADMIN' && voucher.userId !== userId)) {
+      throw new NotFoundException('Voucher não encontrado');
+    }
+    const usages = await (this.prisma as any).voucherUsage.findMany({
+      where: { voucherId },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return { data: usages };
+  }
+
   async createVoucher(userId: string, dto: CreateVoucherDto) {
+    if (dto.discountType === 'PERCENTAGE' && dto.discountValue > 100) {
+      throw new BadRequestException({
+        message: 'Desconto percentual não pode passar de 100%',
+        code: 'VOUCHER_PERCENTAGE_TOO_HIGH',
+      });
+    }
     const codeUpper = dto.code.toUpperCase().trim();
 
     const existing = await (this.prisma as any).voucher.findFirst({
