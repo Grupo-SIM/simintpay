@@ -120,6 +120,7 @@ interface LedgerTransactionsResponse {
       customerDocument: string | null;
       coproducao?: Transacao['coproducao'];
       afiliacao?: Transacao['afiliacao'];
+      saleCosts?: Transacao['saleCosts'];
       createdAt: string;
     }>;
     total: number;
@@ -279,6 +280,7 @@ export async function listTransacoes(
       customerDocument: transaction.customerDocument,
       coproducao: transaction.coproducao ?? null,
       afiliacao: transaction.afiliacao ?? null,
+      saleCosts: transaction.saleCosts ?? null,
       createdAt: transaction.createdAt,
     })),
     total: res.data?.total ?? 0,

@@ -75,6 +75,7 @@ export const endpoints = {
     file: (id: string, fileId: string) =>
       `/ofertas/${encodeURIComponent(id)}/arquivos/${encodeURIComponent(fileId)}`,
     image: (id: string) => `/ofertas/${encodeURIComponent(id)}/imagem`,
+    costs: (id: string) => `/ofertas/${encodeURIComponent(id)}/custos`,
   },
   relatorios: {
     dashboard: '/relatorios/dashboard',

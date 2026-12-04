@@ -57,6 +57,7 @@ import {
   type OfferInterval,
 } from '../offers';
 import { OfferAssetsSection } from './OfferAssetsSection';
+import { OfferCostsSection } from './OfferCostsSection';
 import { OfferBumpsSection } from './OfferBumpsSection';
 
 const textareaClass =
@@ -591,6 +592,8 @@ function FormBody({
           </div>
         )}
       </ProductFormSection>
+
+      <OfferCostsSection offerId={id} theme={theme} />
 
       <OfferBumpsSection
         bumps={form.bumps}

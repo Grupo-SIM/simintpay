@@ -37,7 +37,21 @@ export type TransacaoAfiliacao = {
   affiliateCode?: string | null;
 };
 
+/** Custos nomeados do vendedor numa venda: da oferta (vigentes na criação) ou informados pela plataforma. */
+export type TransacaoSaleCosts = {
+  costs: {
+    name: string;
+    amountCents: number;
+    source: 'OFFER' | 'TRANSACTION';
+  }[];
+  costsCents: number;
+  /** Líquido − estornado − custos; nulo fora de COMPLETED. */
+  netProfitCents: number | null;
+};
+
 export type Transacao = {
+  /** Nulo para afiliados. */
+  saleCosts?: TransacaoSaleCosts | null;
   /** Decimais em reais; refundedNetAmount é nulo para afiliados. */
   refundedAmount?: string;
   refundedNetAmount?: string | null;
@@ -101,6 +115,7 @@ export type TransacaoDetail = {
   } | null;
   coproducao?: TransacaoCoproducao | null;
   afiliacao?: TransacaoAfiliacao | null;
+  saleCosts?: TransacaoSaleCosts | null;
   platformTag?: string | null;
   status: string;
   user?: { id: string; name: string; email: string };

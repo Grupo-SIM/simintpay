@@ -409,6 +409,26 @@ export default function TransacaoDetailPage() {
                 />
               </>
             )}
+            {!affiliateOnly &&
+              data?.saleCosts &&
+              (data.saleCosts.costs.length > 0 ||
+                data.saleCosts.netProfitCents != null) && (
+                <>
+                  {data.saleCosts.costs.map((cost) => (
+                    <InfoRow
+                      key={cost.name}
+                      label={`Custo: ${cost.name}${cost.source === 'OFFER' ? ' (oferta)' : ''}`}
+                      value={formatBRL(cost.amountCents / 100)}
+                    />
+                  ))}
+                  {data.saleCosts.netProfitCents != null && (
+                    <InfoRow
+                      label="Lucro líquido"
+                      value={formatBRL(data.saleCosts.netProfitCents / 100)}
+                    />
+                  )}
+                </>
+              )}
             {isAdmin && (
               <InfoRow
                 label="Status 3DS"

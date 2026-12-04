@@ -484,6 +484,8 @@ function TransacoesContent() {
         'Status',
         'Valor Bruto',
         'Lucro/Prejuízo',
+        'Custos',
+        'Lucro líquido',
         'Data',
       ];
       const csvRows = [headers.join(',')];
@@ -501,6 +503,10 @@ function TransacoesContent() {
           mapStatusLabel(t.status),
           bruto.toString().replace('.', ','),
           lucroPrejuizo.toString().replace('.', ','),
+          ((t.saleCosts?.costsCents ?? 0) / 100).toFixed(2).replace('.', ','),
+          t.saleCosts?.netProfitCents == null
+            ? ''
+            : (t.saleCosts.netProfitCents / 100).toFixed(2).replace('.', ','),
           formatDateTime(t.createdAt).replace(',', ''), // Remove comma to not break CSV
         ];
         csvRows.push(row.join(','));
@@ -862,6 +868,58 @@ function TransacoesContent() {
             className="text-sm font-medium text-emerald-600 dark:text-emerald-400"
           />
         ),
+      },
+      {
+        key: 'saleCosts',
+        header: 'Custos',
+        className: 'text-right whitespace-nowrap',
+        headerClassName: 'text-right',
+        render: (row: Transacao) => {
+          const costs = row.saleCosts?.costs ?? [];
+          if (!costs.length)
+            return <span className="text-xs text-zinc-400">-</span>;
+          const names = costs.map((cost) => cost.name).join(', ');
+          return (
+            <div
+              className="flex flex-col items-end"
+              title={costs
+                .map(
+                  (cost) =>
+                    `${cost.name}: ${formatBRL(cost.amountCents / 100)}`,
+                )
+                .join('\n')}
+            >
+              <MoneyCell
+                value={(row.saleCosts?.costsCents ?? 0) / 100}
+                className="text-sm text-red-500 dark:text-red-400"
+              />
+              <span className="max-w-[160px] truncate text-[10px] text-zinc-500">
+                {names}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'netProfit',
+        header: 'Lucro líquido',
+        className: 'text-right whitespace-nowrap',
+        headerClassName: 'text-right',
+        render: (row: Transacao) => {
+          const profit = row.saleCosts?.netProfitCents;
+          if (profit == null)
+            return <span className="text-xs text-zinc-400">-</span>;
+          return (
+            <MoneyCell
+              value={profit / 100}
+              className={
+                profit < 0
+                  ? 'text-sm font-medium text-red-500 dark:text-red-400'
+                  : 'text-sm font-medium text-emerald-600 dark:text-emerald-400'
+              }
+            />
+          );
+        },
       },
       ...(isAdmin
         ? []
