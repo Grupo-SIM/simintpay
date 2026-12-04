@@ -30,6 +30,10 @@ import {
 } from '../additive-fees/additive-fees.service';
 import { listAcquirerFees } from './acquirer-fees';
 import {
+  isDomCashbackActive,
+  patchPlatformOverrides,
+} from '../platform-taxas/platform-taxas.store';
+import {
   applyFeeMode,
   loadPlatformChargeContext,
   quoteAdditiveFees,
@@ -153,6 +157,13 @@ export function projectPolicy(
   };
 }
 
+/** Platforms opt into DOM cashback manually (default off); GLOBAL and users are admin-only in /admin/taxas. */
+function withCashback<T extends { feeMode: unknown }>(data: T, tag: string) {
+  return data.feeMode === null
+    ? data
+    : { ...data, cashbackActive: isDomCashbackActive(tag) };
+}
+
 /** GLOBAL e usuários (USER:<id>) não têm linha de plataforma: só o administrador os configura. */
 function hasNoPlatformRow(tag: string) {
   return tag === 'GLOBAL' || tag.startsWith('USER:');
@@ -259,16 +270,15 @@ export async function getFinancialPolicy(
   user: JwtPayload,
 ) {
   const admin = await authorize(prisma, tag, user);
-  return {
-    data: projectPolicy(
-      await loadFinancialPolicy(prisma, tag),
-      admin,
-      await platformFeeMode(prisma, tag),
-      await platformDisabledLanes(prisma, tag),
-      await platformAdditiveFees(prisma, tag),
-      await platformTargetFee(prisma, tag),
-    ),
-  };
+  const data = projectPolicy(
+    await loadFinancialPolicy(prisma, tag),
+    admin,
+    await platformFeeMode(prisma, tag),
+    await platformDisabledLanes(prisma, tag),
+    await platformAdditiveFees(prisma, tag),
+    await platformTargetFee(prisma, tag),
+  );
+  return { data: withCashback(data, tag) };
 }
 
 export async function saveFinancialPolicy(
@@ -289,6 +299,7 @@ export async function saveFinancialPolicy(
     disabledLanes?: unknown;
     additiveFees?: unknown;
     targetFeePpm?: unknown;
+    cashbackActive?: unknown;
   };
   if (
     Object.keys(body).some(
@@ -302,6 +313,7 @@ export async function saveFinancialPolicy(
           'disabledLanes',
           'additiveFees',
           'targetFeePpm',
+          'cashbackActive',
         ].includes(key),
     )
   )
@@ -320,6 +332,11 @@ export async function saveFinancialPolicy(
       )
     )
       throw new BadRequestException('Modo de taxas inválido');
+  }
+  if (input.cashbackActive !== undefined) {
+    // Platform owners and admins opt a platform in or out of DOM cashback; its cost stays admin-defined.
+    if (hasNoPlatformRow(tag) || typeof input.cashbackActive !== 'boolean')
+      throw new BadRequestException('Cashback inválido');
   }
   if (input.targetFeePpm !== undefined) {
     if (!admin)
@@ -360,7 +377,7 @@ export async function saveFinancialPolicy(
       throw new BadRequestException('Modalidades desabilitadas inválidas');
   }
   try {
-    return await prisma.$transaction(
+    const saved = await prisma.$transaction(
       async (tx) => {
         const current = await loadFinancialPolicy(tx, tag);
         if (input.version !== current.version)
@@ -457,6 +474,11 @@ export async function saveFinancialPolicy(
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    if (input.cashbackActive !== undefined)
+      await patchPlatformOverrides(tag, {
+        CASHBACK_DOM_ATIVO: input.cashbackActive ? 1 : 0,
+      });
+    return { data: withCashback(saved.data, tag) };
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

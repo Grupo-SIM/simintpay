@@ -38,6 +38,8 @@ export type FinancialConfiguration = {
   globalTargetFeePpm?: number | null;
   /** Target fee actually applied (override, else global); null when none. */
   effectiveTargetFeePpm?: number | null;
+  /** DOM cashback opt-in of the platform (default off); absent for GLOBAL and users. */
+  cashbackActive?: boolean;
   /** Null for GLOBAL, which has no platform row. */
   feeMode?: FeeMode | null;
   /** `METHOD/installments` lanes the platform does not accept; null for GLOBAL. */

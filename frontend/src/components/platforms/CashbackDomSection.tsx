@@ -15,13 +15,16 @@ type Choice = 'inherit' | 'on' | 'off';
 
 /**
  * Cashback DOM. No padrão global fica a configuração manual (ativo, custo e bônus a compradores de
- * outras adquirentes); plataformas e usuários só decidem se o cashback fica ativo, herdando do global.
+ * outras adquirentes); usuários só decidem se o cashback fica ativo, herdando do global, e plataformas
+ * partem desativadas e optam manualmente (o dono também pode ativar).
  */
 export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
   const api = useClienteApi(),
     client = useQueryClient(),
     { toast } = useToast();
   const global = tag === 'GLOBAL';
+  // Plataformas cadastradas não herdam: o padrão é desativado e cada uma opta manualmente.
+  const platform = !global && !/^USER:/i.test(tag);
   const path = `/admin/plataformas/taxas/${encodeURIComponent(tag)}`;
   const [choice, setChoice] = useState<Choice | null>(null);
   const [cost, setCost] = useState<number | null>(null);
@@ -81,8 +84,9 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
   const globalValues = settings.data.data.GLOBAL ?? values;
   const source = settings.data.meta?.sources?.[canonical]?.CASHBACK_DOM_ATIVO;
   const saved: Choice =
-    global || source === 'override'
-      ? (values.CASHBACK_DOM_ATIVO ?? 1) !== 0
+    global || platform || source === 'override'
+      ? (values.CASHBACK_DOM_ATIVO ?? (platform ? 0 : 1)) !== 0 &&
+        (!platform || source === 'override')
         ? 'on'
         : 'off'
       : 'inherit';
@@ -112,7 +116,7 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
           Cashback DOM
         </span>
         <div className="flex items-center gap-3">
-          {!global && selected !== 'inherit' && (
+          {!global && !platform && selected !== 'inherit' && (
             <button
               type="button"
               className="cursor-pointer text-xs underline opacity-70"
@@ -121,7 +125,7 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
               Herdar do global
             </button>
           )}
-          {!global && selected === 'inherit' && (
+          {!global && !platform && selected === 'inherit' && (
             <span className="text-xs opacity-70">Herdado do global</span>
           )}
           <FormSwitch

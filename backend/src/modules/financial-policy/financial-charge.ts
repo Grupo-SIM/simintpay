@@ -237,8 +237,8 @@ export function quoteFinancialCharge(
       },
     };
   }
-  // The target fee does not count the DOM cashback: it is a SimIntPay cost on top of the seller's target,
-  // so it leaves the acquirer cost the target is computed on and is deducted from the margin instead.
+  // The target fee does not count the DOM cashback: it leaves the acquirer cost the target is computed on and
+  // is charged to the seller on top of it (target % + cashback), leaving the SimIntPay margin untouched.
   const withoutCashback = <
     T extends { fixedCents: number; cashbackCents?: number },
   >(
@@ -271,7 +271,8 @@ export function quoteFinancialCharge(
     routedWithCashback && targetFeePpm !== null
       ? withoutCashback(routedWithCashback)
       : routedWithCashback;
-  r.simMarginCents -= cashbackCents;
+  r.netCents -= cashbackCents;
+  r.differenceCents -= cashbackCents;
   const acquirerCostBorneBySimCents = context.platformFeeMode
     ? applyFeeMode(r, context.platformFeeMode, additiveCents, routed)
     : 0;

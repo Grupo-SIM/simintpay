@@ -254,11 +254,27 @@ export function getPlatformTaxaEffective(
   return PLATFORM_TAXA_DEFAULTS[keySuffix as PlataformaTaxaKey] ?? fallback;
 }
 
+/** Plataforma cadastrada: não é GLOBAL, SIMINTPAY nem tag de cliente/usuário. */
+function isPlatformCashbackTag(tag: string): boolean {
+  const canonical = canonicalPlatformTaxaTag(tag);
+  return (
+    canonical !== 'GLOBAL' &&
+    canonical !== 'SIMINTPAY' &&
+    !isClientTaxaTag(canonical)
+  );
+}
+
 /**
  * Cashback DOM: chave global manual, com override por plataforma ou usuário (`tag`).
- * Desligado, não é cobrado nem gerado. Sem override, herda do GLOBAL.
+ * Desligado, não é cobrado nem gerado. Usuários sem override herdam do GLOBAL; plataformas só
+ * têm cashback quando o override próprio o ativa (padrão desativado, optam manualmente).
  */
 export function isDomCashbackActive(tag = 'GLOBAL'): boolean {
+  if (isPlatformCashbackTag(tag))
+    return (
+      getPlatformTaxaSource(tag, 'CASHBACK_DOM_ATIVO') === 'override' &&
+      getPlatformTaxaEffective(tag, 'CASHBACK_DOM_ATIVO', 0) !== 0
+    );
   return (
     getPlatformTaxaEffective(
       tag,

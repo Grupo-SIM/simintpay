@@ -9,6 +9,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { FeeModeField } from './FeeModeField';
 import { AdditiveFeesSection } from './AdditiveFeesSection';
 import { TargetFeeSection } from './TargetFeeSection';
+import { FormSwitch } from '@/components/ui/FormSwitch';
 import { FinancialBulkInterestField } from './FinancialBulkInterestField';
 import { FinancialNumberField } from './FinancialNumberField';
 import { FinancialContractModal } from './FinancialContractModal';
@@ -57,6 +58,13 @@ export function FinancialPolicyDraft({
     ? targetFeePpm
     : (targetFeePpm ?? configuration.globalTargetFeePpm ?? null);
   const targetActive = effectiveTarget !== null && effectiveTarget >= 0;
+  // Platforms opt into DOM cashback (default off); owners and admins may toggle it, the cost is admin-only.
+  const [cashbackActive, setCashbackActive] = useState(
+    configuration.cashbackActive ?? false,
+  );
+  const cashbackChanged =
+    configuration.cashbackActive !== undefined &&
+    cashbackActive !== configuration.cashbackActive;
   const [disabledLanes, setDisabledLanes] = useState<string[]>(
     configuration.disabledLanes ?? [],
   );
@@ -186,11 +194,13 @@ export function FinancialPolicyDraft({
       feeMode !== (configuration.feeMode ?? null) ||
       targetFeePpm !== (configuration.targetFeePpm ?? null) ||
       additiveFeesDraftChanged ||
+      cashbackChanged ||
       disabledLanesChanged
     : JSON.stringify(owner) !== JSON.stringify(configuration.ownerOverrides) ||
       JSON.stringify(lanes) !==
         JSON.stringify(configuration.laneOverrides ?? {}) ||
       interestFreeOverride !== (configuration.interestFreeOverride ?? null) ||
+      cashbackChanged ||
       disabledLanesChanged;
   const simulation = useFinancialSimulation({
     tag,
@@ -230,6 +240,7 @@ export function FinancialPolicyDraft({
               }
             : { owner, interestFree: interestFreeOverride }),
           ...(disabledLanesChanged ? { disabledLanes } : {}),
+          ...(cashbackChanged ? { cashbackActive } : {}),
         },
       ),
     onSuccess: async (response) => {
@@ -393,6 +404,22 @@ export function FinancialPolicyDraft({
           />
         </div>
       </div>
+      {configuration.cashbackActive !== undefined && (
+        <div className="flex max-w-xl items-center justify-between gap-3 rounded-xl border border-zinc-200/80 p-4 dark:border-white/10">
+          <div>
+            <p className="font-medium">Cashback DOM</p>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Ativado, o vendedor paga o custo fixo do cashback além das taxas
+              (ex.: taxa de 10% + R$ 3,00). Desativado por padrão.
+            </p>
+          </div>
+          <FormSwitch
+            aria-label="Cashback DOM"
+            checked={cashbackActive}
+            onChange={setCashbackActive}
+          />
+        </div>
+      )}
       {admin && (
         <div className="space-y-4">
           {feeMode !== null && (
