@@ -1,3 +1,4 @@
+import { loadSaleCosts } from '../../../modules/sale-costs/sale-costs';
 import {
   acquirerCostReais,
   cashbackCostReais,
@@ -250,6 +251,8 @@ export class ListTransactionsUseCase {
       transactions,
     );
 
+    const saleCosts = await loadSaleCosts(this.prisma, transactions);
+
     // Admin sees what SimIntPay affiliates/coproducers took from the margin (reversed ones returned to it).
     const marginParticipation = new Map<string, number>();
     if (input.role === 'ADMIN' && transactions.length) {
@@ -308,6 +311,7 @@ export class ListTransactionsUseCase {
             paymentLinkId: transaction.offerId,
             coproducao: coproducao.get(transaction.id) ?? null,
             afiliacao: own,
+            saleCosts: saleCosts.get(transaction.id) ?? null,
             ...(input.role === 'ADMIN' && {
               cashbackFee: cashbackCostReais(transaction).toFixed(2),
               marginParticipationCents:

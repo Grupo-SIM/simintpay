@@ -422,3 +422,11 @@ Novas cobranças de links, assinaturas e plataformas usam exclusivamente a polí
 ## Transferência de saldo entre contas
 
 `POST /transferencias` move saldo disponível (`balance − lockedBalance`) de uma conta SimIntPay para outra, sem taxa. O destino é informado por e-mail, CPF ou CNPJ (com ou sem máscara) e precisa ser uma conta ativa e não expurgada, diferente da origem; destino inexistente, inativo ou o próprio remetente não revelam a existência da conta (404/422 genéricos). Débito (`TRANSFER_OUT`) e crédito (`TRANSFER_IN`) são lançamentos `nature=TRANSFER` do ledger, sem `platformTag` (afetam apenas o saldo da pessoa, nunca o de uma plataforma), gravados na mesma transação serializável com as duas carteiras travadas em ordem de id; carteira de destino ausente é criada zerada. Não gera `WithdrawRequest`, não conta como Faturado/Saque e não exige saque pendente nem valor mínimo. `GET /transferencias/destinatario?destinatario=` confirma o destinatário devolvendo só o nome parcialmente mascarado. Ambos os endpoints têm limite de requisições para dificultar enumeração de contas.
+
+## Custos por venda
+
+Plataformas e titulares registram custos nomeados de cada venda (ex.: domínio ou VPS revendidos) para obter o lucro líquido. Lucro líquido = líquido do vendedor (`netAmount`) − líquido estornado − custos; só existe em transações COMPLETED (inclui estorno parcial), nas demais é nulo e os custos aparecem apenas como informação.
+
+- **Custos da oferta** (`OfferCost`): valor fixo por venda, editados no formulário da oferta (`PUT /ofertas/:id/custos`) ou pela API da plataforma. São versionados (`createdAt`/`removedAt`): cada venda usa os custos vigentes na sua criação, então alterar a oferta não reescreve o histórico nem retroage a vendas anteriores.
+- **Custos da venda** (`TransactionCost`): custo real informado pela plataforma via `PUT /platforms/:tag/transactions/:id/costs` (conjunto completo, idempotente). Um custo com o mesmo nome (sem diferenciar maiúsculas) de um custo da oferta o substitui naquela venda; valor 0 zera; os demais somam.
+- São custos do vendedor, não da SimIntPay: não alteram saldo, taxas, repasse nem lucro master. Afiliados não os veem.

@@ -263,6 +263,7 @@ model Transaction {
   paymentAttempts  PaymentAttempt[]
   billingQuantityChange BillingQuantityChange?
   charge                Charge?
+  costs                 TransactionCost[]
 
   @@index([userId])
   @@index([offerId])
@@ -1259,6 +1260,7 @@ model Offer {
   transactions    Transaction[]
   accesses        OfferAccess[]
   codeAliases     OfferCodeAlias[]
+  costs           OfferCost[]
 
   @@index([ownerUserId])
 }
@@ -1516,4 +1518,30 @@ model MarginAffiliateAllocation {
   createdAt DateTime @default(now())
   @@id([transactionId, userId])
   @@index([userId])
+}
+
+/// Named cost the seller incurs on every sale of an offer (e.g. a resold domain). Append-only: replacing the
+/// set sets `removedAt` on the active rows and inserts new ones, so a sale uses the costs in force at its creation.
+model OfferCost {
+  id          String    @id @default(uuid())
+  offerId     String
+  name        String
+  amountCents Int
+  createdAt   DateTime  @default(now())
+  removedAt   DateTime?
+  offer       Offer     @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt])
+}
+
+/// Real named cost of one sale reported by the platform; a name equal to an offer cost replaces it for that sale.
+model TransactionCost {
+  id            String      @id @default(uuid())
+  transactionId String
+  name          String
+  amountCents   Int
+  createdAt     DateTime    @default(now())
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
 }

@@ -1,3 +1,4 @@
+import { loadSaleCosts } from '../../../modules/sale-costs/sale-costs';
 import {
   acquirerCostReais,
   cashbackCostReais,
@@ -289,6 +290,8 @@ export class GetTransactionDetailsUseCase {
         amount: true,
         refundedAmount: true,
         refundedNetAmount: true,
+        offerId: true,
+        createdAt: true,
       },
     });
     const settled = this.withStoredAmounts((loaded as any).order, tx);
@@ -321,6 +324,9 @@ export class GetTransactionDetailsUseCase {
         afiliacao,
       };
     const refund = tx ? partialRefundSummary(tx) : null;
+    const saleCosts = tx
+      ? ((await loadSaleCosts(this.prisma, [tx])).get(tx.id) ?? null)
+      : null;
     // Estorno iniciado na SimIntPay: só admin, venda aprovada, adquirente com suporte e saldo a estornar.
     const refundable =
       input.role === 'ADMIN' &&
@@ -332,6 +338,7 @@ export class GetTransactionDetailsUseCase {
       ...detail,
       refundable,
       refund,
+      saleCosts,
       platformTag: tx?.platformTag ?? null,
       acquirer: tx?.acquirer ?? null,
       coproducao,

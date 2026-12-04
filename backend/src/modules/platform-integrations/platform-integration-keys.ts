@@ -1,5 +1,7 @@
 /** Used when no explicit INBOUND_OPERATIONS configuration exists. */
 export const DEFAULT_INBOUND_OPERATIONS = [
+  'costs:read',
+  'costs:write',
   'events:read',
   'finance:read',
   'finance:withdraw',

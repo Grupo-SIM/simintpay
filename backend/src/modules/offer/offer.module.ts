@@ -20,6 +20,7 @@ import { OfferSubscribeService } from './offer-subscribe.service';
 import { OfferAssetsController } from './offer-assets.controller';
 import { OfferAssetsService } from './offer-assets.service';
 import { OfferController } from './offer.controller';
+import { OfferCostsController } from './offer-costs.controller';
 import {
   PaymentLinksCompatController,
   SubscriptionLinksCompatController,
@@ -36,6 +37,7 @@ import { OfferSubscribersService } from './offer-subscribers.service';
     OfferSubscribersController,
     OfferController,
     OfferAssetsController,
+    OfferCostsController,
     PaymentLinksCompatController,
     SubscriptionLinksCompatController,
   ],

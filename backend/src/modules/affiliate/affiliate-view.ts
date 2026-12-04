@@ -269,6 +269,7 @@ export function redactForAffiliate<T extends Record<string, unknown>>(
   for (const field of ['netAmount', 'acquirerFee', 'platformFee'] as const)
     if (field in result) result[field] = field === 'netAmount' ? null : '0';
   if ('refundedNetAmount' in result) result.refundedNetAmount = null;
+  if ('saleCosts' in result) result.saleCosts = null;
   return result as T;
 }
 

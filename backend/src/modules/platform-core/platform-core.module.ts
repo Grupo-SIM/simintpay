@@ -3,6 +3,7 @@ import { CanonicalCardsController } from './canonical-cards.controller';
 import { CanonicalCardsService } from './canonical-cards.service';
 import { ReportSessionGuard } from './report-session.guard';
 import { PlatformLinksController } from './platform-links.controller';
+import { PlatformCostsController } from './platform-costs.controller';
 import { PlatformSalesEventsController } from './platform-sales-events.controller';
 import { PlatformSalesEventsService } from './platform-sales-events.service';
 import { PlatformReportProjectionsController } from './platform-report-projections.controller';
@@ -40,6 +41,7 @@ import { PlatformEventsModule } from './platform-events.module';
   controllers: [
     CanonicalCardsController,
     PlatformLinksController,
+    PlatformCostsController,
     PlatformSalesEventsController,
     PlatformReportProjectionsController,
     PlatformSubscriptionCapabilitiesController,
