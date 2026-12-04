@@ -1,10 +1,19 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { History, Plus } from 'lucide-react';
+import {
+  Archive,
+  ArrowRightLeft,
+  History,
+  Link2,
+  Plus,
+  Undo2,
+} from 'lucide-react';
+import { useTheme } from 'next-themes';
 
 import { Button } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { IconAction } from '@/components/ui/IconAction';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -80,6 +89,9 @@ const PAGE_SIZE = 20;
 
 export default function AdminMaquinetasPage() {
   const { toast } = useToast();
+  const { resolvedTheme } = useTheme();
+  const fieldTheme: 'light' | 'dark' =
+    resolvedTheme === 'dark' ? 'dark' : 'light';
   const [status, setStatus] = useState('');
   const [platformTag, setPlatformTag] = useState('');
   const [search, setSearch] = useState('');
@@ -186,42 +198,45 @@ export default function AdminMaquinetasPage() {
         className: 'text-center',
         headerClassName: 'text-center',
         render: (m) => (
-          <div className="flex flex-wrap justify-center gap-1">
+          <div className="flex items-center justify-center gap-1.5">
             {m.status !== 'RETIRED' && (
-              <Button
-                size="sm"
-                variant="outline"
+              <IconAction
+                label={m.status === 'ASSIGNED' ? 'Reatribuir' : 'Atribuir'}
+                tone="violet"
                 onClick={() => setDialog({ kind: 'assign', machine: m })}
               >
-                {m.status === 'ASSIGNED' ? 'Reatribuir' : 'Atribuir'}
-              </Button>
+                {m.status === 'ASSIGNED' ? (
+                  <ArrowRightLeft size={16} />
+                ) : (
+                  <Link2 size={16} />
+                )}
+              </IconAction>
             )}
             {m.status === 'ASSIGNED' && (
-              <Button
-                size="sm"
-                variant="outline"
+              <IconAction
+                label="Liberar"
+                tone="amber"
                 onClick={() => setDialog({ kind: 'release', machine: m })}
               >
-                Liberar
-              </Button>
+                <Undo2 size={16} />
+              </IconAction>
             )}
             {m.status !== 'RETIRED' && (
-              <Button
-                size="sm"
-                variant="outline"
+              <IconAction
+                label="Aposentar"
+                tone="red"
                 onClick={() => setDialog({ kind: 'retire', machine: m })}
               >
-                Aposentar
-              </Button>
+                <Archive size={16} />
+              </IconAction>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label="Histórico"
+            <IconAction
+              label="Histórico"
+              tone="neutral"
               onClick={() => setDialog({ kind: 'events', machine: m })}
             >
-              <History />
-            </Button>
+              <History size={16} />
+            </IconAction>
           </div>
         ),
       },
@@ -248,6 +263,8 @@ export default function AdminMaquinetasPage() {
           placeholder="Serial, observação ou plataforma"
           value={localSearch}
           onChange={setLocalSearch}
+          theme={fieldTheme}
+          variant="navbar"
         />
         <Dropdown
           label="Status:"
@@ -314,11 +331,19 @@ export default function AdminMaquinetasPage() {
         }
       >
         <div className="flex flex-col gap-3">
-          <Input label="Serial" value={serial} onChange={setSerial} />
+          <Input
+            label="Serial"
+            value={serial}
+            onChange={setSerial}
+            theme={fieldTheme}
+            variant="navbar"
+          />
           <Input
             label="Observação (opcional)"
             value={note}
             onChange={setNote}
+            theme={fieldTheme}
+            variant="navbar"
           />
         </div>
       </Modal>
