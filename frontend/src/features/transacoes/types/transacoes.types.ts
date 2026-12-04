@@ -38,6 +38,9 @@ export type TransacaoAfiliacao = {
 };
 
 export type Transacao = {
+  /** Decimais em reais; refundedNetAmount é nulo para afiliados. */
+  refundedAmount?: string;
+  refundedNetAmount?: string | null;
   coproducao?: TransacaoCoproducao | null;
   afiliacao?: TransacaoAfiliacao | null;
   /** Admin only: participações SimIntPay (afiliados/coprodutores da margem) não estornadas, em centavos. */
@@ -85,6 +88,13 @@ export type TransacaoItem = {
 };
 
 export type TransacaoDetail = {
+  /** Valores estornados e restantes (decimais em reais, como string). */
+  refund?: {
+    refundedAmount: string;
+    refundedNetAmount: string;
+    remainingAmount: string;
+    remainingNetAmount: string;
+  } | null;
   coproducao?: TransacaoCoproducao | null;
   afiliacao?: TransacaoAfiliacao | null;
   platformTag?: string | null;

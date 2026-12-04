@@ -388,6 +388,18 @@ export default function TransacaoDetailPage() {
                 order.paid_date ? formatDateTime(order.paid_date) : 'Não pago'
               }
             />
+            {!affiliateOnly && safeNum(data?.refund?.refundedAmount) > 0 && (
+              <>
+                <InfoRow
+                  label="Valor estornado"
+                  value={formatBRL(data?.refund?.refundedAmount)}
+                />
+                <InfoRow
+                  label="Saldo restante"
+                  value={formatBRL(data?.refund?.remainingAmount)}
+                />
+              </>
+            )}
             {isAdmin && (
               <InfoRow
                 label="Status 3DS"
