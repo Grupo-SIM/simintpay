@@ -1,6 +1,6 @@
 # 0030 — Remoção completa da Frendz
 
-Status: planejado. Pré-requisito do plano 0029 apenas no sentido de que o enum `Acquirer` fica só com `DOM`.
+Status: código concluído (migração gerada, NÃO aplicada em nenhum banco). Pré-requisito do plano 0029 apenas no sentido de que o enum `Acquirer` fica só com `DOM`.
 
 ## Objetivo
 
@@ -29,7 +29,14 @@ A DOM passa a ser a única adquirente.
 
 ## Fases
 
-- [ ] Fase 1 — Levantar dados `FRENDZ` e decidir destino (migrar para DOM, arquivar ou apagar).
-- [ ] Fase 2 — Remover caminhos de código e testes (commits atômicos por pacote/módulo).
-- [ ] Fase 3 — Migração do enum + `AcquirerCatalogue` (seed/linha `FRENDZ` inativa ou removida).
-- [ ] Fase 4 — Docs e `PLATFORM_INTEGRATION_KEYS`; `git grep -i frendz` deve retornar vazio fora de `plans/done`.
+- [x] Fase 1 — Levantar dados `FRENDZ`: o usuário confirmou que não existem dados Frendz no banco; nada a migrar.
+- [x] Fase 2 — Remover caminhos de código e testes (commits atômicos por pacote/módulo).
+- [x] Fase 3 — Migração `20261204160000_remove_frendz_acquirer` recria o enum só com `DOM` e apaga a linha `FRENDZ` do `AcquirerCatalogue`.
+- [x] Fase 4 — Docs e `PLATFORM_INTEGRATION_KEYS`; `git grep -i frendz` deve retornar vazio fora de `plans/done`.
+
+## Pendências de validação
+
+- A migração `20261204160000_remove_frendz_acquirer` foi escrita à mão e **não foi aplicada** em nenhum banco; aplicar
+  (`prisma migrate deploy`) só com autorização. Ela falha se ainda houver linha com `FRENDZ`.
+- Os inventários legados passaram de 113 para 112 contratos ativos (rota `/webhook/frendz` removida).
+- Confirmar que nenhum webhook Frendz externo ainda aponta para o serviço (passarão a 404).
