@@ -19,7 +19,10 @@ import {
   isPhysicalDebit,
   resolveDomFeeReais,
 } from '../../helpers/dom-fee-estimate.helper';
-import { markChargeSettled } from '../../../modules/billing-core/charge-settlement';
+import {
+  emitChargePartiallyRefunded,
+  markChargeSettled,
+} from '../../../modules/billing-core/charge-settlement';
 import {
   creditedSettlementAmount,
   bindLinkPayment,
@@ -409,17 +412,25 @@ export class ProcessDomWebhookUseCase {
       : PaymentMethod.PIX;
   }
 
-  /** Hook for notifications of a recorded partial refund (events are wired in the sales-events service). */
+  /**
+   * A recorded partial refund. The signed outbox reads it from `TransactionRefund`; the unsigned link webhook
+   * is notified here. A refund that zeroes the balance is announced as `purchase_refunded` by the status flow.
+   */
   protected afterPartialRefund(
     existing: { id: string },
     refund: PartialRefundResult,
     paymentId: string,
   ): void {
-    if (refund.applied)
+    if (refund.applied) {
       this.logger.log(
         `[DomWebhook] Estorno parcial #${refund.sequence} da tx ${existing.id} (domPaymentId=${paymentId}): ${refund.amount}, total ${refund.totalRefunded}`,
       );
-    else if (refund.reason === 'exceeds-balance')
+      if (!refund.fullyRefunded && refund.sequence != null)
+        emitChargePartiallyRefunded({
+          transactionId: existing.id,
+          refundSequence: refund.sequence,
+        });
+    } else if (refund.reason === 'exceeds-balance')
       this.logger.error(
         `[DomWebhook] Estorno acima do saldo na tx ${existing.id} (domPaymentId=${paymentId}); ignorado`,
       );

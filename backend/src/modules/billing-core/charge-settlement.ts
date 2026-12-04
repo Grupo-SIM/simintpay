@@ -26,6 +26,35 @@ export function onChargeSettled(listener: ChargeSettledListener): () => void {
   return () => listeners.delete(listener);
 }
 
+export type ChargePartiallyRefundedEvent = {
+  transactionId: string;
+  refundSequence: number;
+};
+type ChargePartiallyRefundedListener = (
+  event: ChargePartiallyRefundedEvent,
+) => void;
+const partialRefundListeners = new Set<ChargePartiallyRefundedListener>();
+
+/** Listener for partial refunds (the sale stays COMPLETED, so `onChargeSettled` never fires for them). */
+export function onChargePartiallyRefunded(
+  listener: ChargePartiallyRefundedListener,
+): () => void {
+  partialRefundListeners.add(listener);
+  return () => partialRefundListeners.delete(listener);
+}
+
+export function emitChargePartiallyRefunded(
+  event: ChargePartiallyRefundedEvent,
+) {
+  for (const l of partialRefundListeners) {
+    try {
+      l(event);
+    } catch {
+      // a faulty listener never breaks the refund flow
+    }
+  }
+}
+
 function emit(event: ChargeSettledEvent) {
   for (const l of listeners) {
     try {

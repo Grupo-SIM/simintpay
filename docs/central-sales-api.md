@@ -51,7 +51,7 @@ O receptor do formato antigo (`saas-netflix-back`, `POST /webhooks-simpay`, vali
 
 Os campos novos (`amountCents`, `netAmountCents`, `eventId`, `occurredAt`, `tracking`, `affiliate`, `items`, `offerId`, `chargeId`) permanecem sem alteração. Receptores do formato novo (ex.: Rastrewin) recebem o mesmo corpo de antes mais `planName`, `amountCharged` e `netAmount`. `chargeback`, `refund_requested`, `card_declined` e `pix_*` não ganham campos legados (o receptor antigo os ignora). Corpo montado por `legacyCompatFields` em `modules/offer/offer-legacy-webhook.ts`.
 
-## Estorno parcial (contrato proposto, não implementado)
+## Estorno parcial
 
 Plano: `plans/0024-estorno-parcial.md`. Valores em centavos no webhook assinado; o webhook não assinado do link usa reais e o token `x-simpay-token`, com os mesmos campos sem o sufixo `Cents` (`refundedAmount` etc.).
 
@@ -116,3 +116,9 @@ Exemplo do `purchase_refunded` que fecha o total após o estorno acima (demais c
 ```
 
 Idempotência: `eventId` de estorno parcial inclui `refundSequence`; reentrega do mesmo estorno repete o `eventId`, estornos distintos geram `eventId` distintos. O `eventId` do estorno total histórico não muda. Assinatura e ausência de CPF/documento/cartão como nos demais eventos. `refundedNetAmountCents` assume devolução proporcional ao bruto; confirmar com a Dom (MDR retido) antes de implementar.
+
+Implementação:
+
+- Assinado: o outbox lê `TransactionRefund` (um `purchase_partially_refunded` por estorno que não zera o saldo, `occurredAt` = data do estorno) e `GET /platforms/:tag/event-history` os lista com o mesmo corpo; o corpo não traz `affiliate` nem `planName`/`amountCharged`/`netAmount` legados. O `purchase_refunded` mantém o `eventId` e o `occurredAt` históricos e ganha os campos novos (venda estornada de uma vez: `refundSequence` 1; após estornos parciais: o restante, com o `refundSequence` do último).
+- Não assinado (oferta avulsa, `Offer.metadata.webhookUrl`): `purchase_partially_refunded` em reais, `amountCharged`/`netAmount` originais, um envio por Charge e `refundSequence`, com nova tentativa em falha transitória (fila em memória, como os demais avisos do link). Mesma deduplicação do canal assinado quando a URL é o `WEBHOOK_URL` da plataforma. Assinaturas (renovação) não avisam estorno parcial por este canal.
+- Estorno cujo total chega ao valor da venda é `purchase_refunded` (`fullyRefunded=true`). Sem alteração de DTO/OpenAPI: o histórico devolve o `payload` armazenado.

@@ -2,6 +2,7 @@ import { splitDocument } from '../../application/utils/document.util';
 import type { PurchasedItem } from './offer-delivery';
 import { offerWebhookUrl } from './offer-legacy-origin';
 import { frequencyLabel, planTypeOf } from './legacy-links.compat';
+import type { refundReaisFields } from '../platform-core/refund-events';
 
 /**
  * Offer-level webhook, same contract the legacy `PaymentLink`/`SubscriptionLink` webhook had:
@@ -11,6 +12,7 @@ import { frequencyLabel, planTypeOf } from './legacy-links.compat';
 export type LegacyWebhookEvent =
   | 'purchase_approved'
   | 'purchase_refunded'
+  | 'purchase_partially_refunded'
   | 'subscription_activated'
   | 'subscription_renewed'
   | 'subscription_expired';
@@ -19,6 +21,7 @@ export type LegacyWebhookEvent =
 export const SIGNED_OUTBOX_EVENTS: ReadonlySet<LegacyWebhookEvent> = new Set([
   'purchase_approved',
   'purchase_refunded',
+  'purchase_partially_refunded',
   'subscription_activated',
 ]);
 
@@ -59,13 +62,16 @@ function buyer(charge: ChargeView, tx: TxView) {
 
 /** `purchase_approved` / `purchase_refunded` of a payment link (`notifyPaymentLinkExternalWebhook`). */
 export function purchaseWebhookBody(input: {
-  event: 'purchase_approved' | 'purchase_refunded';
+  event:
+    'purchase_approved' | 'purchase_refunded' | 'purchase_partially_refunded';
   offer: OfferView;
   charge: ChargeView;
   tx: TxView;
   /** Title of the funnel offer when only an upsell/downsell was bought; the link name otherwise. */
   planName: string;
   items: PurchasedItem[];
+  /** Refund fields (reais) of the refund events; `amountCharged`/`netAmount` stay the original sale values. */
+  refund?: ReturnType<typeof refundReaisFields>;
 }) {
   const { offer, charge, tx } = input;
   return {
@@ -76,6 +82,7 @@ export function purchaseWebhookBody(input: {
     paymentMethod: String(tx.paymentMethod),
     amountCharged: Number(tx.amount),
     netAmount: reais(tx.netAmount ?? tx.amount),
+    ...(input.refund ?? {}),
     orderId: tx.id,
     linkId: offer.id,
     ...splitDocument(tx.customerDocument ?? charge.customerDocument),

@@ -23,23 +23,21 @@ export type RefundAmounts = {
 const num = (v: Money) => Number(Number(v).toFixed(2));
 
 /**
- * The refund that closes the sale is the last row when the status is already REFUNDED (the acquirer may
- * report the closing refund as a status change below the sale amount) or when it reaches the sale amount.
+ * The refund that closes the sale is the last row when it reaches the sale amount. A sale refunded by a
+ * status change without a row for the remainder keeps every row as a partial refund and the remainder
+ * goes in the `purchase_refunded`.
  */
 function closingRowOf(
   rows: RefundRow[],
-  tx: { amount: Money; status: string },
+  tx: { amount: Money },
 ): RefundRow | undefined {
   const last = rows.at(-1);
-  if (!last) return undefined;
-  return tx.status === 'REFUNDED' || num(last.totalRefunded) >= num(tx.amount)
-    ? last
-    : undefined;
+  return last && num(last.totalRefunded) >= num(tx.amount) ? last : undefined;
 }
 
 /** One `purchase_partially_refunded` per recorded refund that did not close the sale. */
 export function partialRefundEvents(
-  tx: { amount: Money; status: string },
+  tx: { amount: Money },
   rows: RefundRow[],
 ): (RefundAmounts & { occurredAt: Date })[] {
   const closing = closingRowOf(rows, tx);
@@ -61,7 +59,7 @@ export function partialRefundEvents(
  * refunds (the whole sale when there were none, as `refundSequence` 1).
  */
 export function closingRefundAmounts(
-  tx: { amount: Money; netAmount: Money | null; status: string },
+  tx: { amount: Money; netAmount: Money | null },
   rows: RefundRow[],
 ): RefundAmounts {
   const closing = closingRowOf(rows, tx);

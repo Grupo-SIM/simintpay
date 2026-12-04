@@ -86,14 +86,14 @@ Cada fase vira commits atômicos (`feat(backend)`, `fix(backend)`, `docs`), sem 
 
 Decisão (2026-11-13): **evento separado**. `purchase_refunded` continua significando estorno total e é o único que revoga acesso; cada estorno parcial gera `purchase_partially_refunded`. Quem não conhece o evento novo o ignora e não revoga acesso por engano.
 
-- [ ] Novo evento `purchase_partially_refunded` e campos aditivos em `purchase_refunded`, nos dois caminhos. Corpos, unidades e regras de uso em `docs/central-sales-api.md`.
-- [ ] Campos novos (centavos no caminho assinado, reais no não assinado): `refundedAmountCents`, `refundedNetAmountCents`, `totalRefundedAmountCents`, `remainingAmountCents`, `refundSequence`, `fullyRefunded`. `amountCents`/`netAmountCents` continuam sendo os valores originais da venda.
-- [ ] `fullyRefunded=false` em `purchase_partially_refunded`; `true` em `purchase_refunded`. O estorno que zera o saldo estornável emite `purchase_refunded` (com `refundSequence` do estorno final), não `purchase_partially_refunded`.
-- [ ] Caminho assinado (`platform-sales-events.service.ts`): o evento deixa de ser derivado só do status. Estornos parciais são lidos de `TransactionRefund`, um evento por linha, com `eventId = sha256(plataforma:tx:evento:refundSequence)` e `occurredAt = TransactionRefund.occurredAt`. O `eventId` do estorno total histórico (sem `refundSequence`) não muda, para não reenviar eventos antigos.
-- [ ] Caminho não assinado (`notifyPaymentLinkExternalWebhook`): mesmo evento e mesmos campos, em reais (`refundedAmount`, `refundedNetAmount`, `totalRefundedAmount`, `remainingAmount`, `refundSequence`, `fullyRefunded`), com `x-simpay-token`.
-- [ ] `GET /platforms/:tag/event-history` passa a listar os estornos parciais com o mesmo corpo.
+- [x] Novo evento `purchase_partially_refunded` e campos aditivos em `purchase_refunded`, nos dois caminhos. Corpos, unidades e regras de uso em `docs/central-sales-api.md`.
+- [x] Campos novos (centavos no caminho assinado, reais no não assinado): `refundedAmountCents`, `refundedNetAmountCents`, `totalRefundedAmountCents`, `remainingAmountCents`, `refundSequence`, `fullyRefunded`. `amountCents`/`netAmountCents` continuam sendo os valores originais da venda.
+- [x] `fullyRefunded=false` em `purchase_partially_refunded`; `true` em `purchase_refunded`. O estorno que zera o saldo estornável emite `purchase_refunded` (com `refundSequence` do estorno final), não `purchase_partially_refunded`.
+- [x] Caminho assinado (`platform-sales-events.service.ts`): o evento deixa de ser derivado só do status. Estornos parciais são lidos de `TransactionRefund`, um evento por linha, com `eventId = sha256(plataforma:tx:evento:refundSequence)` e `occurredAt = TransactionRefund.occurredAt`. O `eventId` do estorno total histórico (sem `refundSequence`) não muda, para não reenviar eventos antigos.
+- [x] Caminho não assinado (`notifyPaymentLinkExternalWebhook`): mesmo evento e mesmos campos, em reais (`refundedAmount`, `refundedNetAmount`, `totalRefundedAmount`, `remainingAmount`, `refundSequence`, `fullyRefunded`), com `x-simpay-token`.
+- [x] `GET /platforms/:tag/event-history` passa a listar os estornos parciais com o mesmo corpo.
 - [ ] Avisar os integradores (ex.: Areaflix) antes de ligar o evento em produção. Como `purchase_refunded` não muda de significado, não há risco de revogação indevida; o aviso serve para quem quiser registrar o valor devolvido.
-- [ ] OpenAPI/SDK conforme a skill `backend-endpoint-sdk`, se algum DTO ou resposta mudar.
+- [x] OpenAPI/SDK conforme a skill `backend-endpoint-sdk`, se algum DTO ou resposta mudar.
 
 ### Fase 5: relatórios, dashboard e frontend
 

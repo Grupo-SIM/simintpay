@@ -17,9 +17,16 @@ import { PrismaService } from '../../infrastructure/database/prisma/prisma.servi
 import { EmailService } from '../../infrastructure/email/email.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import {
+  onChargePartiallyRefunded,
   onChargeSettled,
+  type ChargePartiallyRefundedEvent,
   type ChargeSettledEvent,
 } from '../billing-core/charge-settlement';
+import {
+  closingRefundAmounts,
+  partialRefundEvents,
+  refundReaisFields,
+} from '../platform-core/refund-events';
 import { isReactivationCharge } from '../billing-core/contract-advance';
 import { readOfferFulfillment, type ChargeItem } from './offer-fulfillment';
 import {
@@ -40,12 +47,16 @@ export type DeliveryStep =
   | 'subscriptionActivated'
   | 'webhookApproved'
   | 'webhookRefunded'
+  | `webhookPartiallyRefunded:${number}`
   | 'webhookActivated'
   | 'webhookRenewed'
   | 'webhookExpired';
 
 /** Marker step of each legacy link webhook event. */
-export const WEBHOOK_STEPS: Record<LegacyWebhookEvent, DeliveryStep> = {
+export const WEBHOOK_STEPS: Record<
+  Exclude<LegacyWebhookEvent, 'purchase_partially_refunded'>,
+  DeliveryStep
+> = {
   purchase_approved: 'webhookApproved',
   purchase_refunded: 'webhookRefunded',
   subscription_activated: 'webhookActivated',
@@ -97,6 +108,7 @@ export type DeliveryOutcome = 'done' | 'retry' | 'skipped';
 export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OfferFulfillmentService.name);
   private off: (() => void) | null = null;
+  private offPartial: (() => void) | null = null;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
@@ -113,10 +125,14 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.off = onChargeSettled((event) => this.schedule(event));
+    this.offPartial = onChargePartiallyRefunded((event) =>
+      this.schedulePartialRefund(event),
+    );
   }
 
   onModuleDestroy() {
     this.off?.();
+    this.offPartial?.();
     for (const t of this.timers) clearTimeout(t);
   }
 
@@ -259,7 +275,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     const { offer, charge, tx, delivery, refunded } = input;
     if (!this.webhooks) return true;
     const oneOff = offer.renewalMode === 'NONE';
-    let event: LegacyWebhookEvent;
+    let event: Exclude<LegacyWebhookEvent, 'purchase_partially_refunded'>;
     if (refunded) {
       if (!oneOff) return true;
       event = 'purchase_refunded';
@@ -281,6 +297,13 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
             // O pedido principal mantém o nome da oferta; só upsell/downsell traz o título dele.
             planName: delivery.kind === 'OFFER' ? delivery.title : offer.name,
             items: delivery.items,
+            ...(event === 'purchase_refunded'
+              ? {
+                  refund: refundReaisFields(
+                    closingRefundAmounts(tx, await this.refundRows(tx.id)),
+                  ),
+                }
+              : {}),
           })
         : subscriptionWebhookBody({ event, offer, charge, tx });
     // Ciclo sem líquido liquidado ainda: espera (o líquido aparece logo depois da liquidação).
@@ -294,6 +317,105 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
       return ok;
     });
     return !failed;
+  }
+
+  private async refundRows(transactionId: string) {
+    // Fakes de teste sem a tabela de estornos tratam a venda como estornada de uma vez.
+    return (
+      (await this.prisma.transactionRefund?.findMany({
+        where: { transactionId },
+        orderBy: { sequence: 'asc' },
+      })) ?? []
+    );
+  }
+
+  /** Agenda o aviso de estorno parcial para depois do commit de quem registrou o estorno. */
+  schedulePartialRefund(event: ChargePartiallyRefundedEvent, attempt = 0) {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      this.deliverPartialRefund(event)
+        .then((outcome) => {
+          if (outcome === 'retry' && attempt + 1 < RETRY_DELAYS_MS.length)
+            this.schedulePartialRefund(event, attempt + 1);
+          else if (outcome === 'retry')
+            this.logger.warn(
+              `[OfferFulfillment] Aviso do estorno parcial #${event.refundSequence} da tx ${event.transactionId} pendente após as tentativas; descartado`,
+            );
+        })
+        .catch((err: unknown) =>
+          this.logger.error(
+            `[OfferFulfillment] Falha no estorno parcial (tx=${event.transactionId}): ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    }, RETRY_DELAYS_MS[attempt]);
+    timer.unref?.();
+    this.timers.add(timer);
+  }
+
+  /**
+   * `purchase_partially_refunded` do webhook do link (avulso): um marcador por Charge e estorno
+   * (`refundSequence`). Assinatura não tem estorno parcial avisado por este canal.
+   */
+  async deliverPartialRefund(
+    event: ChargePartiallyRefundedEvent,
+  ): Promise<DeliveryOutcome> {
+    if (!this.webhooks) return 'skipped';
+    const [charge, tx] = await Promise.all([
+      this.prisma.charge.findUnique({
+        where: { transactionId: event.transactionId },
+      }),
+      this.prisma.transaction.findUnique({
+        where: { id: event.transactionId },
+      }),
+    ]);
+    if (!charge?.offerId || !tx) return 'skipped';
+    const offer = await this.prisma.offer.findUnique({
+      where: { id: charge.offerId },
+    });
+    if (!offer || offer.renewalMode !== 'NONE') return 'skipped';
+    const name = 'purchase_partially_refunded';
+    if (!this.webhooks.target(offer, name)) return 'skipped';
+
+    const rows = await this.refundRows(tx.id);
+    const refund = partialRefundEvents(tx, rows).find(
+      (r) => r.sequence === event.refundSequence,
+    );
+    // A refund that closed the sale is announced as `purchase_refunded` by the status flow.
+    if (!refund)
+      return rows.length < event.refundSequence ? 'retry' : 'skipped';
+
+    const snap = (charge.snapshot ?? {}) as { items?: ChargeItem[] };
+    const items: ChargeItem[] = snap.items?.length
+      ? snap.items
+      : [
+          {
+            role: 'MAIN',
+            offerId: offer.id,
+            title: offer.name,
+            amountCents: offer.amountCents,
+          },
+        ];
+    const delivery = await this.buildDelivery(offer, items);
+    const body = purchaseWebhookBody({
+      event: name,
+      offer,
+      charge,
+      tx,
+      planName: delivery.kind === 'OFFER' ? delivery.title : offer.name,
+      items: delivery.items,
+      refund: refundReaisFields(refund),
+    });
+    let failed = false;
+    await this.once(
+      charge.id,
+      `webhookPartiallyRefunded:${refund.sequence}`,
+      async () => {
+        const ok = await this.webhooks!.send(offer, name, body);
+        if (!ok) failed = true;
+        return ok;
+      },
+    );
+    return failed ? 'retry' : 'done';
   }
 
   /**
