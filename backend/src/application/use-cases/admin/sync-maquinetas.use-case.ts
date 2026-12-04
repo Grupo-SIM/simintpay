@@ -5,10 +5,8 @@ import {
   quoteReportedPos,
 } from '../../../modules/financial-policy/financial-charge';
 import { isPhysicalDebit } from '../../helpers/dom-fee-estimate.helper';
-import {
-  registeredPlatformTags,
-  getPlatformOwnerId,
-} from '../../../modules/module.registry';
+import { getPlatformOwnerId } from '../../../modules/module.registry';
+import { machinePlatforms } from '../../../modules/platform-core/platform-machine-registry';
 import { getPlatformIntegrationValue } from '../../../modules/platform-integrations/platform-integrations.store';
 import { Injectable, Logger } from '@nestjs/common';
 import { applyWalletEntry } from '../../../modules/wallet-ledger/wallet-ledger';
@@ -47,25 +45,17 @@ type MaquinetaPlatform = {
 };
 
 function configuredMachinePlatforms(): MaquinetaPlatform[] {
-  return registeredPlatformTags().flatMap((tag) => {
-    const serials = (getPlatformIntegrationValue(tag, 'MACHINE_SERIALS') ?? '')
+  return [...machinePlatforms()].map(([tag, serials]) => ({
+    tag,
+    tenantTag: `[TENANT:${tag}]`,
+    // MACHINE_DOCUMENTS stays the CNPJ fallback: the DOM listing carries no serial.
+    documents: (getPlatformIntegrationValue(tag, 'MACHINE_DOCUMENTS') ?? '')
       .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    if (!serials.length) return [];
-    return [
-      {
-        tag,
-        tenantTag: `[TENANT:${tag}]`,
-        documents: (getPlatformIntegrationValue(tag, 'MACHINE_DOCUMENTS') ?? '')
-          .split(',')
-          .filter(Boolean),
-        serials,
-        isDefault: false,
-        fallbackSerial: `POS-${tag}`,
-      },
-    ];
-  });
+      .filter(Boolean),
+    serials,
+    isDefault: false,
+    fallbackSerial: `POS-${tag}`,
+  }));
 }
 
 function round2(n: number): number {
@@ -504,9 +494,9 @@ export class SyncMaquinetasUseCase {
     const email = String(
       item.customer_email ?? item.customer?.email ?? '',
     ).toLowerCase();
-    const serial = String(
-      item.serial_number ?? item.terminal_serial ?? '',
-    ).toUpperCase();
+    const serial = String(item.serial_number ?? item.terminal_serial ?? '')
+      .trim()
+      .toUpperCase();
     const name = String(
       item.customer?.name ?? item.customer_name ?? '',
     ).toUpperCase();
@@ -537,9 +527,9 @@ export class SyncMaquinetasUseCase {
   }
 
   private extractSerial(item: any, platform: MaquinetaPlatform): string {
-    const serial = String(
-      item.serial_number ?? item.terminal_serial ?? '',
-    ).toUpperCase();
+    const serial = String(item.serial_number ?? item.terminal_serial ?? '')
+      .trim()
+      .toUpperCase();
     if (serial && serial !== 'SEM-SERIAL') return serial;
 
     const name = String(

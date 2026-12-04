@@ -46,10 +46,7 @@ import {
   transactionPlatformTag,
   transactionPlatformTagData,
 } from '../../../modules/platform-core/transaction-platform';
-import {
-  getPlatformOwnerId,
-  registeredPlatformTags,
-} from '../../../modules/module.registry';
+import { getPlatformOwnerId } from '../../../modules/module.registry';
 import { getPlatformIntegrationValue } from '../../../modules/platform-integrations/platform-integrations.store';
 import {
   QUEUE_SERVICE,
@@ -85,25 +82,15 @@ import {
 } from '../../../modules/platform-taxas/platform-taxas.keys';
 import { calculateSellerNetValue } from '../../helpers/transaction-fee.helper';
 import { getEbookTaxaServico } from '../../../modules/ebooksim/ebooksim.config';
+import {
+  normalizeSerial,
+  resolveMachineOwner,
+} from '../../../modules/platform-core/platform-machine-registry';
 import { calculateMaquinetaFees } from '../../helpers/maquineta-fee.helper';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import { notifyZeroGrauPaymentStatus } from '../../../modules/zero-grau/services/zero-grau-webhook-notifier';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
-
-function machineOwners(): Record<string, string> {
-  return Object.fromEntries(
-    registeredPlatformTags().flatMap((tag) => {
-      const owner = getPlatformOwnerId(tag);
-      return owner
-        ? (getPlatformIntegrationValue(tag, 'MACHINE_SERIALS') ?? '')
-            .split(',')
-            .filter(Boolean)
-            .map((serial) => [serial.trim(), owner])
-        : [];
-    }),
-  );
-}
 
 type LegacyNoticeContext = {
   eventId?: string;
@@ -324,12 +311,11 @@ export class ProcessDomWebhookUseCase {
   }
 
   private detectSerial(data: RawDomData): string | null {
-    if (data.serial_number && machineOwners()[data.serial_number]) {
-      return data.serial_number;
-    }
+    const serial = normalizeSerial(data.serial_number);
+    if (serial && resolveMachineOwner(serial)) return serial;
     const name = data.customer?.name ?? '';
     const m = name.match(/Terminal:\s*([A-Z0-9]+)/);
-    if (m && machineOwners()[m[1]]) return m[1];
+    if (m && resolveMachineOwner(m[1])) return normalizeSerial(m[1]);
     return null;
   }
 
@@ -1605,15 +1591,9 @@ export class ProcessDomWebhookUseCase {
       return;
     }
 
-    const userId = machineOwners()[serial];
-    const matches = registeredPlatformTags().filter((tag) =>
-      (getPlatformIntegrationValue(tag, 'MACHINE_SERIALS') ?? '')
-        .split(',')
-        .map((value) => value.trim())
-        .includes(serial),
-    );
-    if (!userId || matches.length !== 1)
-      throw new Error('Terminal sem plataforma única cadastrada');
+    const owner = resolveMachineOwner(serial);
+    if (!owner) throw new Error('Terminal sem plataforma única cadastrada');
+    const userId = owner.ownerUserId;
 
     const alreadySynced = await this.prisma.transaction.findFirst({
       where: { domPaymentId: data.id, userId },
@@ -1630,7 +1610,7 @@ export class ProcessDomWebhookUseCase {
     // `liquid_amount` que a DOM devolve serve só de referência do custo dela.
     // Mesmo modelo do sync-maquinetas — os dois caminhos precisam gravar igual.
     const amountReais = data.amount / 100;
-    const platformTag = matches[0];
+    const platformTag = owner.tag;
     let fees = calculateMaquinetaFees(
       platformTag,
       amountReais,
