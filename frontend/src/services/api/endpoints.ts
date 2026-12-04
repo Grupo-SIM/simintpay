@@ -49,6 +49,13 @@ export const endpoints = {
   extrato: {
     list: '/extrato',
   },
+  vouchers: {
+    list: '/vouchers',
+    create: '/vouchers',
+    update: (id: string) => `/vouchers/${encodeURIComponent(id)}`,
+    remove: (id: string) => `/vouchers/${encodeURIComponent(id)}`,
+    usages: (id: string) => `/vouchers/${encodeURIComponent(id)}/usages`,
+  },
   ofertas: {
     list: '/ofertas',
     create: '/ofertas',
