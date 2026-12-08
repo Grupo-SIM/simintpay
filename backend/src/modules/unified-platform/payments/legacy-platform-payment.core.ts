@@ -16,6 +16,9 @@ import {
   estimatedCost,
   listAcquirerFees,
 } from '../../financial-policy/acquirer-fees';
+import { captureAffiliate } from '../../affiliate/affiliate-capture';
+import { withCoproduction } from '../../coproduction/coproduction.service';
+import { paymentTracking } from '../../platform-core/payment-tracking';
 import { PlatformPaymentLookup } from './platform-payment-lookup';
 import { postDomCheckout } from './dom-checkout.acquirer';
 import { PlatformPaymentExecution } from './platform-payment-execution';
@@ -24,7 +27,7 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
 import { CheckoutPixDto } from '../../renovada/dtos/checkout-pix.dto';
 import { CheckoutCreditCardDto } from '../../renovada/dtos/checkout-credit-card.dto';
-import { TransactionStatus, PaymentMethod } from '@prisma/client';
+import { Prisma, TransactionStatus, PaymentMethod } from '@prisma/client';
 import dayjs from 'dayjs';
 import { ReconcilePendingTransactionsUseCase } from '../../../application/use-cases/webhook/reconcile-pending-transactions.use-case';
 import type { ModuleConfig } from '../../module-config.interface';
@@ -33,6 +36,9 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+
+/** Optional client attribution accepted only by adapters whose DTO declares it (Atlas). */
+export type AffiliateTrackingInput = { tracking?: { aff?: string } };
 
 interface DomPagamentosResponse {
   id: string;
@@ -127,6 +133,35 @@ export class LegacyPlatformPaymentCore {
       description?.trim() ||
       (this.tag === 'ATLAS' ? 'HOSTING Compra Atlas Hosting' : 'Pagamento PIX')
     );
+  }
+
+  /**
+   * Affiliate attribution of a legacy sale. Without a valid `tracking.aff` nothing changes: the
+   * sale keeps its historical snapshot and tracking. Only the affiliate is resolved here, never
+   * coproduction, which legacy sales never captured.
+   */
+  private async affiliateAttribution(
+    platform: { id: string; tag: string; ownerUserId: string },
+    input: { tracking?: unknown; email: string },
+    financialSnapshot: Prisma.InputJsonValue | undefined,
+    netAmount: number,
+  ) {
+    const tracking = paymentTracking(input.tracking);
+    if (!tracking.aff) return { tracking: {}, financialSnapshot };
+    const snapshot = await captureAffiliate(this.prisma, null, {
+      product: 'plataformas',
+      productId: platform.id,
+      ownerUserId: platform.ownerUserId,
+      platformTag: platform.tag,
+      tracking,
+      buyerEmail: input.email,
+    });
+    if (snapshot && snapshot.baseCents === undefined)
+      snapshot.baseCents = Math.round(netAmount * 100);
+    return {
+      tracking,
+      financialSnapshot: withCoproduction(financialSnapshot, snapshot),
+    };
   }
 
   private async assertPlatformOwner(userId: string) {
@@ -225,7 +260,10 @@ export class LegacyPlatformPaymentCore {
     };
   }
 
-  async createPaymentPix(userId: string, body: CheckoutPixDto): Promise<any> {
+  async createPaymentPix(
+    userId: string,
+    body: CheckoutPixDto & AffiliateTrackingInput,
+  ): Promise<any> {
     try {
       this.logger.log(
         `📱 [${this.tag}] Criando pagamento PIX para usuário ${userId}`,
@@ -301,11 +339,24 @@ export class LegacyPlatformPaymentCore {
         body?.description,
       );
 
+      const affiliation = await this.affiliateAttribution(
+        platform,
+        body,
+        (cost
+          ? {
+              ...financialQuote.financialSnapshot,
+              acquirerCost: cost.acquirerCost,
+            }
+          : financialQuote.financialSnapshot) as Prisma.InputJsonValue,
+        amountWithoutAllFee,
+      );
+
       const transaction = await new PlatformPaymentExecution(
         this.prisma,
       ).reserve({
         userId,
         tracking: {
+          ...affiliation.tracking,
           reportAttribution: {
             platformId: platform.id,
             ownerUserId: platform.ownerUserId,
@@ -314,12 +365,7 @@ export class LegacyPlatformPaymentCore {
         },
         ...(financialQuote
           ? {
-              financialSnapshot: cost
-                ? {
-                    ...financialQuote.financialSnapshot,
-                    acquirerCost: cost.acquirerCost,
-                  }
-                : financialQuote.financialSnapshot,
+              financialSnapshot: affiliation.financialSnapshot,
               settlementBasis: 'FINAL_NET' as const,
             }
           : {}),
@@ -410,7 +456,7 @@ export class LegacyPlatformPaymentCore {
 
   async createPaymentCreditCard(
     userId: string,
-    body: CheckoutCreditCardDto,
+    body: CheckoutCreditCardDto & AffiliateTrackingInput,
   ): Promise<any> {
     try {
       if (this.tag === 'BOSQUE')
@@ -489,11 +535,24 @@ export class LegacyPlatformPaymentCore {
         body?.description,
       );
 
+      const affiliation = await this.affiliateAttribution(
+        platform,
+        body,
+        (cost
+          ? {
+              ...financialQuote.financialSnapshot,
+              acquirerCost: cost.acquirerCost,
+            }
+          : financialQuote.financialSnapshot) as Prisma.InputJsonValue,
+        amountWithoutAllFee,
+      );
+
       const transaction = await new PlatformPaymentExecution(
         this.prisma,
       ).reserve({
         userId,
         tracking: {
+          ...affiliation.tracking,
           reportAttribution: {
             platformId: platform.id,
             ownerUserId: platform.ownerUserId,
@@ -502,12 +561,7 @@ export class LegacyPlatformPaymentCore {
         },
         ...(financialQuote
           ? {
-              financialSnapshot: cost
-                ? {
-                    ...financialQuote.financialSnapshot,
-                    acquirerCost: cost.acquirerCost,
-                  }
-                : financialQuote.financialSnapshot,
+              financialSnapshot: affiliation.financialSnapshot,
               settlementBasis: 'FINAL_NET' as const,
             }
           : {}),
