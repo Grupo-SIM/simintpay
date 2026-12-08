@@ -16,5 +16,6 @@ import { MarginAffiliateService } from './margin-affiliate.service';
     JwtAuthGuard,
     CoproductionSessionGuard,
   ],
+  exports: [AffiliateService],
 })
 export class AffiliateModule {}

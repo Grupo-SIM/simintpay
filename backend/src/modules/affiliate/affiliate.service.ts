@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
@@ -227,28 +228,210 @@ export class AffiliateService {
         linkBaseUrl: input.linkBaseUrl,
         affiliates,
       };
-      for (const a of affiliates)
-        await ensureAffiliateCode(tx, scope.platformId, a.userId);
-      const list = JSON.stringify(affiliates);
-      await tx.$executeRaw`INSERT INTO "AffiliateAgreement" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates, "actorId")
-        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${next.linkBaseUrl}, ${list}::jsonb, ${actorId})
-        ON CONFLICT (product, "productId") DO UPDATE SET version = EXCLUDED.version, "defaultPercentageBps" = EXCLUDED."defaultPercentageBps", "commissionOnRenewals" = EXCLUDED."commissionOnRenewals", "linkBaseUrl" = EXCLUDED."linkBaseUrl", affiliates = EXCLUDED.affiliates, "actorId" = EXCLUDED."actorId", "updatedAt" = now()`;
-      await tx.$executeRaw`INSERT INTO "AffiliateAgreementRevision" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates, "actorId")
-        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${next.linkBaseUrl}, ${list}::jsonb, ${actorId})`;
-      // Joint limit with the coproduction, checked on the state just written; the throw rolls it back.
-      await assertJointLimit(tx, captureCoproduction, {
+      await this.commit(
+        tx,
         product,
         id,
-        ownerId: scope.ownerId,
-        platformId: scope.platformId,
-        platformTag: scope.platformTag,
-      });
+        actorId,
+        { ...scope, platformId: scope.platformId },
+        next,
+      );
       const platform =
         product === 'ofertas'
           ? await readAffiliateConfig(tx, 'plataformas', scope.platformId)
           : null;
       return this.present(tx, product, scope, next, platform);
     });
+  }
+
+  /** Writes one accepted version (agreement + immutable revision) and enforces the joint limit. */
+  private async commit(
+    tx: Tx,
+    product: AffiliateProduct,
+    id: string,
+    actorId: string,
+    scope: Scope & { platformId: string },
+    next: AffiliateConfig,
+  ) {
+    for (const a of next.affiliates)
+      await ensureAffiliateCode(tx, scope.platformId, a.userId);
+    const list = JSON.stringify(next.affiliates);
+    await tx.$executeRaw`INSERT INTO "AffiliateAgreement" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates, "actorId")
+        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${next.linkBaseUrl}, ${list}::jsonb, ${actorId})
+        ON CONFLICT (product, "productId") DO UPDATE SET version = EXCLUDED.version, "defaultPercentageBps" = EXCLUDED."defaultPercentageBps", "commissionOnRenewals" = EXCLUDED."commissionOnRenewals", "linkBaseUrl" = EXCLUDED."linkBaseUrl", affiliates = EXCLUDED.affiliates, "actorId" = EXCLUDED."actorId", "updatedAt" = now()`;
+    await tx.$executeRaw`INSERT INTO "AffiliateAgreementRevision" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates, "actorId")
+        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${next.linkBaseUrl}, ${list}::jsonb, ${actorId})`;
+    // Joint limit with the coproduction, checked on the state just written; the throw rolls it back.
+    await assertJointLimit(tx, captureCoproduction, {
+      product,
+      id,
+      ownerId: scope.ownerId,
+      platformId: scope.platformId,
+      platformTag: scope.platformTag,
+    });
+  }
+
+  /**
+   * Idempotent "ensure" of one person in the platform's affiliate list, for trusted server-side
+   * callers (the Atlas integration). Same rules as the owner's PUT: platform advisory lock,
+   * next immutable revision, joint 100% limit; the saved version is read under the lock so no
+   * client version is needed. Other entries and settings of the agreement are preserved. A
+   * repeat with the same percentage writes nothing.
+   */
+  async ensureMember(
+    platformTag: string,
+    userId: string,
+    percentageBps: number,
+  ): Promise<{ code: string; platformId: string }> {
+    if (
+      !Number.isInteger(percentageBps) ||
+      percentageBps < 1 ||
+      percentageBps > 10000
+    )
+      throw new BadRequestException('Percentual inválido');
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        { id: string; ownerUserId: string; tag: string }[]
+      >`SELECT id, "ownerUserId", tag FROM "Platform" WHERE tag = ${platformTag} AND "isActive" = true FOR SHARE`;
+      if (!rows.length)
+        throw new NotFoundException('Plataforma não encontrada');
+      const platform = rows[0];
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: {
+          isActive: true,
+          isPurged: true,
+          clientStatus: true,
+          role: true,
+        },
+      });
+      if (
+        !user?.isActive ||
+        user.isPurged ||
+        user.clientStatus !== 'APPROVED' ||
+        user.role !== 'USER'
+      )
+        throw new UnprocessableEntityException({
+          code: 'AFFILIATE_ACCOUNT_NOT_ELIGIBLE',
+          message: 'Afiliado deve ter uma conta cliente ativa e aprovada',
+        });
+      if (userId === platform.ownerUserId)
+        throw new BadRequestException('Proprietário não pode ser afiliado');
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`affiliate:${platform.id}`}, 0))::text`;
+      const previous =
+        (await readAffiliateConfig(tx, 'plataformas', platform.id)) ??
+        emptyConfig('plataformas');
+      const current = previous.affiliates.find((a) => a.userId === userId);
+      if (current?.percentageBps === percentageBps)
+        return {
+          code: await ensureAffiliateCode(tx, platform.id, userId),
+          platformId: platform.id,
+        };
+      const next: AffiliateConfig = {
+        ...previous,
+        version: previous.version + 1,
+        affiliates: current
+          ? previous.affiliates.map((a) =>
+              a.userId === userId ? { ...a, percentageBps } : a,
+            )
+          : [...previous.affiliates, { userId, percentageBps }],
+      };
+      await this.commit(
+        tx,
+        'plataformas',
+        platform.id,
+        platform.ownerUserId,
+        {
+          ownerId: platform.ownerUserId,
+          platformId: platform.id,
+          platformTag: platform.tag,
+        },
+        next,
+      );
+      return {
+        code: await ensureAffiliateCode(tx, platform.id, userId),
+        platformId: platform.id,
+      };
+    });
+  }
+
+  /**
+   * Commissions of one affiliate on one platform, for trusted server-side callers. Same source and
+   * states as `receipts`; nothing about the buyer is read.
+   */
+  async receiptsOnPlatform(
+    userId: string,
+    platformTag: string,
+    options: {
+      page: number;
+      limit: number;
+      startDate?: string;
+      endDate?: string;
+    },
+  ) {
+    const { start, end } = parseReceiptFilters({
+      startDate: options.startDate,
+      endDate: options.endDate,
+    });
+    const offset = (options.page - 1) * options.limit;
+    return this.prisma.$transaction(
+      async (tx) => {
+        const predicate = Prisma.sql`a."userId" = ${userId} AND t."platformTag" = ${platformTag}
+        ${start ? Prisma.sql`AND t."createdAt" >= ${start}` : Prisma.empty}
+        ${end ? Prisma.sql`AND t."createdAt" < ${end}` : Prisma.empty}`;
+        const [totals, rows] = await Promise.all([
+          tx.$queryRaw<
+            {
+              count: bigint;
+              available: Prisma.Decimal;
+              locked: Prisma.Decimal;
+              reversed: Prisma.Decimal;
+            }[]
+          >(Prisma.sql`SELECT count(*) AS count,
+            coalesce(sum(a.amount) FILTER (WHERE a.state = 'AVAILABLE'), 0) AS available,
+            coalesce(sum(a.amount) FILTER (WHERE a.state = 'LOCKED'), 0) AS locked,
+            coalesce(sum(a.amount) FILTER (WHERE a.state = 'REVERSED'), 0) AS reversed
+            FROM "AffiliateAllocation" a JOIN "Transaction" t ON t.id = a."transactionId" WHERE ${predicate}`),
+          tx.$queryRaw<
+            {
+              transactionId: string;
+              paymentRef: string | null;
+              amount: Prisma.Decimal;
+              state: string;
+              isRenewal: boolean;
+              createdAt: Date;
+              description: string | null;
+            }[]
+          >(Prisma.sql`SELECT a."transactionId", coalesce(t."domPaymentId", t."externalPaymentId") AS "paymentRef", a.amount, a.state, a."isRenewal", a."createdAt", t.description
+            FROM "AffiliateAllocation" a JOIN "Transaction" t ON t.id = a."transactionId"
+            WHERE ${predicate}
+            ORDER BY a."createdAt" DESC, a."transactionId" ASC LIMIT ${options.limit} OFFSET ${offset}`),
+        ]);
+        const reais = (value: Prisma.Decimal) =>
+          new Prisma.Decimal(value).toNumber();
+        return {
+          items: rows.map((row) => ({
+            transactionId: row.transactionId,
+            paymentRef: row.paymentRef,
+            amount: reais(row.amount),
+            state: row.state,
+            isRenewal: row.isRenewal,
+            createdAt: row.createdAt,
+            // Internal marker of the tenant is not part of the product description.
+            description:
+              row.description?.replace(/\[TENANT:[^\]]*\]/gi, '').trim() ||
+              undefined,
+          })),
+          total: Number(totals[0].count),
+          summary: {
+            credited: reais(totals[0].available),
+            locked: reais(totals[0].locked),
+            reversed: reais(totals[0].reversed),
+          },
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   async receipts(
