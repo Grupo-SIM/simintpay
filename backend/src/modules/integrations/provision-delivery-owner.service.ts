@@ -9,7 +9,7 @@ import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { EmailService } from '../../infrastructure/email/email.service';
-import { buildResetTokenSecret } from '../../application/use-cases/auth/forgot-password.use-case';
+import { sendPasswordSetupLink } from './password-setup-link';
 import { isValidDocument } from '../../application/validators/is-document.validator';
 import {
   deliveryAccessResult,
@@ -266,29 +266,11 @@ export class ProvisionDeliveryOwnerService {
       initializePlatformIntegrationsCache(this.prisma),
     ]);
     // Sending after commit allows a failed delivery to be retried without duplicate accounts.
-    if (!input.password) {
-      if (!process.env.JWT_SECRET)
-        throw new BadRequestException(
-          'JWT_SECRET não configurado para definição de senha',
-        );
-      const token = await this.jwt.signAsync(
-        { sub: result.user.id, type: 'pwreset' },
-        {
-          secret: buildResetTokenSecret(result.user.password),
-          expiresIn: '1h',
-        },
+    if (!input.password)
+      await sendPasswordSetupLink(
+        { jwt: this.jwt, email: this.email },
+        result.user,
       );
-      const base = (
-        process.env.APP_URL ??
-        process.env.FRONTEND_URL ??
-        'https://www.simintpay.com'
-      ).replace(/\/+$/, '');
-      await this.email.sendPasswordReset({
-        to: email,
-        name: result.user.name,
-        resetUrl: `${base}/redefinir-senha?token=${encodeURIComponent(token)}`,
-      });
-    }
     if (canonical) {
       const access = result as typeof result &
         ReturnType<typeof deliveryAccessResult>;
