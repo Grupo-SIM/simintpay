@@ -14,7 +14,7 @@ import { InternalPagatgFinanceController } from '../../../presentation/controlle
 import { InternalAreaflixFinanceService } from '../../unified-platform/finance/legacy-areaflix-finance.service';
 import { InternalAreaflixFinanceController } from '../../../presentation/controllers/internal-areaflix-finance.controller';
 const definitions = [
-  ['ATLAS', InternalAtlasFinanceService, InternalAtlasFinanceController, false],
+  ['ATLAS', InternalAtlasFinanceService, InternalAtlasFinanceController, true],
   [
     'BOSQUE',
     InternalBosqueFinanceService,
@@ -128,14 +128,16 @@ for (const [tag, Service, Controller, reserves] of definitions) {
     expect(alias).toMatchObject({ success: true, id: canonical.id });
     const old = a.p.withdrawRequest.create.mock.calls[0][0].data;
     const current = b.p.withdrawRequest.create.mock.calls[0][0].data;
-    for (const key of ['userId', 'platform', 'pixKey', 'status', 'acquirer'])
+    for (const key of ['userId', 'pixKey', 'status', 'acquirer'])
       expect(old[key]).toEqual(current[key]);
+    // Legacy aliases historically stored the tag in lower case.
+    expect(old.platform.toUpperCase()).toBe(current.platform);
     for (const key of ['amount', 'grossAmount', 'fee'])
       expect(new Prisma.Decimal(old[key]).equals(current[key])).toBe(true);
     expect(current.acquirer).toBe('DOM');
     expect(canonical.grossAmountCents).toBe(grossCents);
     expect(canonical.amountCents + canonical.feeCents).toBe(grossCents);
-    // Legacy no-reservation policies remain confined to inventoried aliases.
+    // Legacy no-reservation policies remain confined to inventoried aliases (Atlas reserves: affiliates own their wallet).
     // The wallet is moved by the BalanceLog trigger: a reservation is one WITHDRAW_REQUESTED row.
     expect(a.p.balanceLog.create).toHaveBeenCalledTimes(reserves ? 1 : 0);
     expect(b.p.balanceLog.create).toHaveBeenCalledTimes(1);
