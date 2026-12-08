@@ -234,3 +234,41 @@ affiliates: [{ email, percentageBps }], coproducers: [{ email, percentageBps }] 
   sai dele.
 - Pendente: relatórios de lucro Simpay ainda não abatem essas comissões; a pessoa ainda não as vê em
   `/comissoes/recebimentos` (aparecem na carteira/extrato).
+
+## Afiliados do Atlas (carteira própria)
+
+O Atlas Hosting é só o frontend: cada afiliado é uma conta SimIntPay (nome, CPF e e-mail dele) com
+carteira própria, na lista de afiliados do acordo da plataforma `ATLAS`. A comissão é a nativa e vai
+direto para essa carteira; o saldo não passa pela carteira do Atlas. O percentual incide sobre o
+**líquido após taxas** da venda (não sobre o bruto), como em qualquer afiliado.
+
+Rotas internas (`x-internal-token`, valores em reais; contrato detalhado em
+[legacy-platform-routes.md](legacy-platform-routes.md)):
+
+- `PUT /internal/atlas/finance/affiliates` `{ name, email, cpf, percentageBps }`: "ensure" idempotente.
+  Localiza a conta por CPF (com ou sem máscara) e e-mail, nunca duas contas (409). Sem conta, cria
+  cliente aprovado (elegibilidade de afiliado: ativo, `clientStatus APPROVED`, papel `USER`), carteira
+  zerada, sem senha, e envia o link de definição de senha depois do commit. Conta existente não
+  aprovada é recusada (422), nunca aprovada por esta rota. Inclui ou atualiza a pessoa no acordo da
+  plataforma com o mesmo mecanismo do PUT de sessão (lock `affiliate:<platformId>`, nova revisão
+  imutável, limite conjunto com a co-produção); repetir o mesmo percentual não grava revisão.
+  Resposta `{ userId, code, percentageBps, created }`.
+- `POST /atlas/payments/pix` e `/atlas/payments/credit-card` aceitam `tracking?: { aff?: string }`.
+  Código inválido ou desconhecido não gera comissão nem erro. Sem `tracking` o comportamento é o de
+  antes. Vendas legadas do Atlas capturam só o afiliado; co-produção nunca foi aplicada a elas.
+- `GET /internal/atlas/finance/affiliate/receipts`: comissões do afiliado na plataforma ATLAS (mesma
+  fonte de `/comissoes/recebimentos`), com `paymentRef` (id do pagamento na adquirente) e sem dados do
+  comprador.
+- `POST /internal/atlas/finance/wallet-credit` `{ name, email, cpf, amount, referenceId, description }`:
+  transferência da carteira do dono do Atlas para a do usuário, idempotente por `referenceId`, usada
+  na venda de exclusividade de template. Lançamentos `ATLAS_WALLET_CREDIT_OUT`/`_IN`
+  (`nature TRANSFER`, `platformTag ATLAS`); saldo do dono insuficiente: 422.
+- Saque (`POST /internal/atlas/finance/withdraw`) valida e reserva a carteira própria; aceita
+  `idempotencyKey` opcional.
+- Estorno e chargeback revertem a alocação pelo liquidador comum (`REVERSED`), sem rota própria: não
+  existe reversão de alocação reutilizável sem estornar o comprador.
+
+Migração dos saldos acumulados: `backend/scripts/migrate-atlas-affiliate-balances.ts <arquivo.json>`
+(`[{ name, email, cpf, amount }]`). Padrão é dry-run; `--apply --confirm-host=<host>` debita o dono do
+Atlas e credita cada afiliado (`ATLAS_AFFILIATE_MIGRATION_OUT`/`_IN`), idempotente por CPF e recusado se
+o saldo do dono não cobre o total.
