@@ -7,6 +7,11 @@ import { PlatformFinanceService } from '../../unified-platform/finance/platform-
 import { InternalAtlasFinanceService } from '../../unified-platform/finance/legacy-atlas-finance.service';
 import { LegacyPlatformPaymentCore } from '../../unified-platform/payments/legacy-platform-payment.core';
 import { AtlasAffiliateService } from '../services/atlas-affiliate.service';
+import {
+  parseMigrationItems,
+  runMigration,
+} from '../services/atlas-affiliate-migration';
+import { transferFromAtlasOwner } from '../services/atlas-wallet-transfer';
 import { db, run } from '../../affiliate/tests/affiliate-fixture.test';
 
 const cpf = () => {
@@ -413,5 +418,69 @@ run(
       availableBalance: 60,
       lockedBalance: 100,
     });
+  },
+);
+
+run(
+  'balance migration credits each affiliate once, outside the affiliate agreement',
+  async () => {
+    const s = await setup();
+    const p = s.person();
+    const items = parseMigrationItems([
+      { name: p.name, email: p.email, cpf: p.cpf, amount: 33.33 },
+    ]);
+    const migration = {
+      ownerUserId: s.owner.id,
+      ownerAvailable: async () =>
+        (
+          await s.prisma.wallet.findUniqueOrThrow({
+            where: { userId: s.owner.id },
+          })
+        ).balance,
+      lookup: async () => null,
+      ensureAccount: (item: any) => s.atlas.ensureAccount(item),
+      transfer: (input: any) =>
+        transferFromAtlasOwner(s.prisma as never, {
+          kind: 'ATLAS_AFFILIATE_MIGRATION',
+          fromUserId: s.owner.id,
+          ...input,
+        }),
+    };
+    const dry = await runMigration(migration, items, false);
+    expect(dry.outcomes[0].status).toBe('DRY_RUN');
+    expect(await s.prisma.user.count({ where: { cpf: items[0].cpf } })).toBe(0);
+    const first = await runMigration(migration, items, true);
+    const second = await runMigration(migration, items, true);
+    expect(first.outcomes[0].status).toBe('APPLIED');
+    expect(second.outcomes[0].status).toBe('ALREADY_APPLIED');
+    const userId = first.outcomes[0].userId!;
+    expect(await s.wallet(userId)).toEqual({
+      balance: '33.33',
+      locked: '0.00',
+    });
+    expect(await s.wallet(s.owner.id)).toEqual({
+      balance: (s.ownerStart - 33.33).toFixed(2),
+      locked: '0.00',
+    });
+    const logs = await s.prisma.balanceLog.findMany({
+      where: {
+        source: 'ATLAS_AFFILIATE_MIGRATION',
+        metadata: {
+          path: ['referenceId'],
+          equals: `atlas-affiliate-migration:${items[0].cpf}`,
+        },
+      },
+    });
+    expect(logs.map((l) => [l.action, l.platformTag, l.nature]).sort()).toEqual(
+      [
+        ['ATLAS_AFFILIATE_MIGRATION_IN', 'ATLAS', 'TRANSFER'],
+        ['ATLAS_AFFILIATE_MIGRATION_OUT', 'ATLAS', 'TRANSFER'],
+      ],
+    );
+    expect(
+      await s.prisma.affiliateAgreement.count({
+        where: { productId: s.platform.id },
+      }),
+    ).toBe(0);
   },
 );
