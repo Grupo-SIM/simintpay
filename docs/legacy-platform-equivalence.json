@@ -793,6 +793,27 @@
     "compatibility": "Consultas e projeções corporativas preservadas; canônico estrito e valores em centavos."
   },
   {
+    "method": "PUT",
+    "path": "/internal/atlas/finance/affiliates",
+    "canonical": "PUT /internal/atlas/finance/affiliates",
+    "evidence": ["src/modules/atlas/atlas-affiliate.test.ts"],
+    "compatibility": "Rota nova sem alias anterior: conta própria do afiliado e acordo nativo da plataforma; valores em reais."
+  },
+  {
+    "method": "GET",
+    "path": "/internal/atlas/finance/affiliate/receipts",
+    "canonical": "GET /internal/atlas/finance/affiliate/receipts",
+    "evidence": ["src/modules/atlas/atlas-affiliate.test.ts"],
+    "compatibility": "Rota nova sem alias anterior: comissões nativas do afiliado na plataforma Atlas, em reais, sem dados do comprador."
+  },
+  {
+    "method": "POST",
+    "path": "/internal/atlas/finance/wallet-credit",
+    "canonical": "POST /internal/atlas/finance/wallet-credit",
+    "evidence": ["src/modules/atlas/atlas-affiliate.test.ts"],
+    "compatibility": "Rota nova sem alias anterior: transferência idempotente da carteira do dono Atlas, em reais."
+  },
+  {
     "method": "GET",
     "path": "/internal/bosque/finance/summary",
     "canonical": "GET /platforms/:tag/finance/summary",

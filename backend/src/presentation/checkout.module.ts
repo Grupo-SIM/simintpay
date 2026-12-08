@@ -6,6 +6,11 @@ import { InternalRenovadaFinanceService } from '../modules/unified-platform/fina
 import { InternalBosqueFinanceService } from '../modules/unified-platform/finance/legacy-bosque-finance.service';
 import { InternalAtlasFinanceService } from '../modules/unified-platform/finance/legacy-atlas-finance.service';
 import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { AffiliateModule } from '../modules/affiliate/affiliate.module';
+import { AtlasAffiliateService } from '../modules/atlas/services/atlas-affiliate.service';
+import { EmailService } from '../infrastructure/email/email.service';
+import { InternalAtlasAffiliateController } from './controllers/internal-atlas-affiliate.controller';
 import { CheckoutController } from './controllers/checkout.controller';
 import { InternalPagatgFinanceController } from './controllers/internal-pagatg-finance.controller';
 import { InternalRenovadaFinanceController } from './controllers/internal-renovada-finance.controller';
@@ -17,19 +22,27 @@ import { VoucherModule } from './voucher.module';
 import { CheckoutEventsService } from '../application/services/checkout-events.service';
 
 @Module({
-  imports: [ApiDomModule, VoucherModule],
+  imports: [
+    ApiDomModule,
+    VoucherModule,
+    AffiliateModule,
+    JwtModule.register({}),
+  ],
   controllers: [
     CheckoutController,
     InternalPagatgFinanceController,
     InternalRenovadaFinanceController,
     InternalBosqueFinanceController,
     InternalAtlasFinanceController,
+    InternalAtlasAffiliateController,
     InternalAreaflixFinanceController,
   ],
   providers: [
     LegacyInternalAuthGuard,
     CheckoutEventsService,
     PlatformFinanceService,
+    EmailService,
+    AtlasAffiliateService,
     InternalAtlasFinanceService,
     InternalBosqueFinanceService,
     InternalRenovadaFinanceService,

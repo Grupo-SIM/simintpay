@@ -989,6 +989,39 @@ export const ORIGINAL_LEGACY_PLATFORM_CONTRACTS = [
     sse: false,
   },
   {
+    method: 'PUT',
+    path: '/internal/atlas/finance/affiliates',
+    source:
+      'src/presentation/controllers/internal-atlas-affiliate.controller.ts',
+    handler: 'ensureAffiliate',
+    auth: 'x-internal-token',
+    equivalent: '/platforms/:tag/finance',
+    response: '200 / R$ quando monetário',
+    sse: false,
+  },
+  {
+    method: 'GET',
+    path: '/internal/atlas/finance/affiliate/receipts',
+    source:
+      'src/presentation/controllers/internal-atlas-affiliate.controller.ts',
+    handler: 'receipts',
+    auth: 'x-internal-token',
+    equivalent: '/platforms/:tag/finance',
+    response: '200 / R$ quando monetário',
+    sse: false,
+  },
+  {
+    method: 'POST',
+    path: '/internal/atlas/finance/wallet-credit',
+    source:
+      'src/presentation/controllers/internal-atlas-affiliate.controller.ts',
+    handler: 'creditWallet',
+    auth: 'x-internal-token',
+    equivalent: '/platforms/:tag/finance',
+    response: '201 / R$ quando monetário',
+    sse: false,
+  },
+  {
     method: 'POST',
     path: '/internal/betai/cobranca',
     source: 'src/presentation/controllers/internal-betai.controller.ts',

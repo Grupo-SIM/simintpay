@@ -85,13 +85,13 @@ for (const contract of LEGACY_PLATFORM_CONTRACTS) {
     }
   });
 }
-test('inventory preserves 135 historical contracts and 112 active contracts synchronized with documentation', () => {
-  expect(ORIGINAL_LEGACY_PLATFORM_CONTRACTS).toHaveLength(135);
+test('inventory preserves 138 historical contracts and 115 active contracts synchronized with documentation', () => {
+  expect(ORIGINAL_LEGACY_PLATFORM_CONTRACTS).toHaveLength(138);
   expect(RETIRED_LEGACY_PLATFORM_CONTRACTS).toHaveLength(23);
-  expect(LEGACY_PLATFORM_CONTRACTS).toHaveLength(112);
+  expect(LEGACY_PLATFORM_CONTRACTS).toHaveLength(115);
   expect(
     new Set(LEGACY_PLATFORM_CONTRACTS.map((c) => `${c.method} ${c.path}`)).size,
-  ).toBe(112);
+  ).toBe(115);
   const documentation = readFileSync(
     '../docs/legacy-platform-routes.md',
     'utf8',

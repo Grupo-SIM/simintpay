@@ -1,6 +1,6 @@
 # Inventário dos contratos legados de plataformas
 
-Registro de caracterização dos controllers existentes antes da unificação. Cada entrada registra contrato declarado, não execução de serviços externos. Paths sem prefixo global (`main.ts` não define prefixo). A coluna de operação equivalente conserva a família identificada na caracterização original. Mapeamento final dos 112 contratos ativos, rotas canônicas concretas e evidências comportamentais: [legacy-platform-equivalence.md](legacy-platform-equivalence.md). Oito proxies administrativos BetAI, aliases de comunidades/usuários SaaS (plano 0023) e os sete aliases `/internal/ebook/finance/*` (plano 0026) foram retirados; inventário histórico original permanece com 143 entradas.
+Registro de caracterização dos controllers existentes antes da unificação. Cada entrada registra contrato declarado, não execução de serviços externos. Paths sem prefixo global (`main.ts` não define prefixo). A coluna de operação equivalente conserva a família identificada na caracterização original. Mapeamento final dos 115 contratos ativos, rotas canônicas concretas e evidências comportamentais: [legacy-platform-equivalence.md](legacy-platform-equivalence.md). Oito proxies administrativos BetAI, aliases de comunidades/usuários SaaS (plano 0023) e os sete aliases `/internal/ebook/finance/*` (plano 0026) foram retirados; inventário histórico original permanece com 143 entradas.
 
 ## Convenções preservadas
 
@@ -689,14 +689,17 @@ Exceções no handler: `new BadRequestException('Nenhuma conta simintpay encontr
 
 ### internal/atlas/finance
 
-Fonte: [src/presentation/controllers/internal-atlas-finance.controller.ts](../backend/src/presentation/controllers/internal-atlas-finance.controller.ts).
+Fontes: [src/presentation/controllers/internal-atlas-finance.controller.ts](../backend/src/presentation/controllers/internal-atlas-finance.controller.ts) (saldo e saque) e [src/presentation/controllers/internal-atlas-affiliate.controller.ts](../backend/src/presentation/controllers/internal-atlas-affiliate.controller.ts) (afiliados e crédito de carteira; rotas posteriores à caracterização, sem alias anterior).
 
-| Método / caminho                           | Auth             | Operação equivalente no núcleo | HTTP / unidade            |
-| ------------------------------------------ | ---------------- | ------------------------------ | ------------------------- |
-| GET `/internal/atlas/finance/health`       | anônimo          | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
-| GET `/internal/atlas/finance/summary`      | x-internal-token | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
-| POST `/internal/atlas/finance/withdraw`    | x-internal-token | `/platforms/:tag/finance`      | 201 / R$ quando monetário |
-| GET `/internal/atlas/finance/withdraw/:id` | x-internal-token | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| Método / caminho                                 | Auth             | Operação equivalente no núcleo | HTTP / unidade            |
+| ------------------------------------------------ | ---------------- | ------------------------------ | ------------------------- |
+| GET `/internal/atlas/finance/health`             | anônimo          | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| GET `/internal/atlas/finance/summary`            | x-internal-token | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| POST `/internal/atlas/finance/withdraw`          | x-internal-token | `/platforms/:tag/finance`      | 201 / R$ quando monetário |
+| GET `/internal/atlas/finance/withdraw/:id`       | x-internal-token | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| PUT `/internal/atlas/finance/affiliates`         | x-internal-token | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| GET `/internal/atlas/finance/affiliate/receipts` | x-internal-token | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| POST `/internal/atlas/finance/wallet-credit`     | x-internal-token | `/platforms/:tag/finance`      | 201 / R$ quando monetário |
 
 **`health`** (linha 22). Entrada: sem parâmetros.
 
@@ -706,7 +709,7 @@ Retorno declarado: `{ status: 'ok', service: 'atlas-finance-internal' }`.
 
 Retorno declarado: `{ userExists: false, availableBalance: 0, pendingWithdraws: 0, lockedBalance: 0 }`; `{ userExists: true, availableBalance: Math.max(0, Number((balanceNet - lockedNet).toFixed(2))), pendingWithdraws: Number(pendingGross.toFixed(2)), lockedBalance: Number(lockedNet.toFixed(2)), }`.
 
-**`requestWithdraw`** (linha 107). Entrada: `@Body() body: { cpf?: string; email?: string; userId?: string; amount: number; pixKey: string }, @Headers('x-internal-token') internalToken?: string`.
+**`requestWithdraw`** (linha 107). Entrada: `@Body() body: { cpf?: string; email?: string; userId?: string; amount: number; pixKey: string; idempotencyKey?: string }, @Headers('x-internal-token') internalToken?: string`.
 
 Retorno declarado: `{ success: true, id: created.id, netPayout }`.
 
@@ -717,6 +720,14 @@ Exceções no handler: `new BadRequestException( 'Usuário não encontrado na Si
 Retorno declarado: `withdraw`.
 
 Exceções no handler: `new NotFoundException('Saque não encontrado')`. Exceções de serviços delegados também se propagam.
+
+**`requestWithdraw`: reserva de carteira.** Aceita `idempotencyKey?` (`[A-Za-z0-9._:-]{1,120}`); a mesma chave devolve o mesmo saque. Reserva o valor bruto da carteira do usuário (`max(0, saldo - bloqueado) >= amount`) e falha com 400 `Saldo insuficiente` ou `Carteira não encontrada`. Afiliados do Atlas têm carteira própria; a antiga exceção sem reserva foi removida.
+
+**`ensureAffiliate`** (`PUT /internal/atlas/finance/affiliates`). Corpo `{ name, email, cpf, percentageBps }` (`percentageBps` inteiro 1..10000, sobre o líquido após taxas). Cria a conta (cliente aprovado, carteira zerada, sem senha, link de definição enviado após o commit) quando CPF e e-mail não existem; inclui a pessoa no acordo de afiliados da plataforma ATLAS. Resposta `{ userId, code, percentageBps, created }`. 409: CPF e e-mail de contas diferentes ou conta inativa; 422: conta existente não aprovada ou plataforma indisponível; 400: dados inválidos, dono como afiliado ou soma acima de 100%.
+
+**`receipts`** (`GET /internal/atlas/finance/affiliate/receipts?cpf=&email=&userId=&page=&limit=&startDate=&endDate=`). Resposta `{ items: [{ transactionId, paymentRef, amount, state, isRenewal, createdAt, description? }], total, summary: { credited, locked, reversed } }`, valores em reais, só plataforma ATLAS; usuário inexistente devolve lista vazia; 409 quando os identificadores apontam para contas diferentes.
+
+**`creditWallet`** (`POST /internal/atlas/finance/wallet-credit`). Corpo `{ name, email, cpf, amount, referenceId, description }`; transfere da carteira do dono do Atlas para a do usuário (criada como em `ensureAffiliate`), idempotente por `referenceId` (outro destino ou valor com o mesmo `referenceId`: 409; saldo do dono insuficiente: 422). Resposta `{ id, balance }`: `id` é o lançamento de crédito e `balance` o saldo do destinatário em reais.
 
 ### internal/betai
 
@@ -1002,7 +1013,7 @@ Exceções no handler: `new UnauthorizedException('Invalid webhook secret')`; `n
 - Integrações de comerciantes correspondem a `/platforms/:tag/merchants/:externalMerchantId/...`. Implementação legada injeta ZeroGrauPaymentService e usa DOM_TOKEN de ZERO-GRAU para status; remover esse acoplamento no serviço compartilhado sem alterar contrato do alias.
 - Alias deve chamar diretamente operação compartilhada e traduzir contrato. Sem redirect, loopback HTTP, cálculo financeiro duplicado ou acesso canônico anônimo.
 - Manutenção que substitui/zera/recalcula carteira compartilhada deve bloquear; histórico sem plataforma identificada não recebe plataforma arbitrária.
-- Inventário histórico cobre 135 declarações de rotas corporativas/internas; 112 permanecem registradas e 23 aliases (BetAI, comunidades e usuários SaaS, plano 0023; `/internal/ebook/finance/*`, plano 0026) foram removidos. Serviços retornados por delegação e DTOs referenciados integram contrato e precisam de testes de equivalência antes de substituir implementação.
+- Inventário histórico cobre 138 declarações de rotas corporativas/internas; 115 permanecem registradas e 23 aliases (BetAI, comunidades e usuários SaaS, plano 0023; `/internal/ebook/finance/*`, plano 0026) foram removidos. Serviços retornados por delegação e DTOs referenciados integram contrato e precisam de testes de equivalência antes de substituir implementação.
 
 ## Delegação implementada na continuação: BetAI
 
