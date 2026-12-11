@@ -61,6 +61,8 @@ export function NewChargeForm({
       : clients.data.filter((item) => item.id === selectedId);
   const single = targets.length === 1 ? targets[0] : null;
   const balance = { data: single?.saldoDisponivel ?? 0 };
+  const adjust = mode === 'debitar' || mode === 'creditar';
+  const sign = mode === 'creditar' ? 1 : -1;
   const amount = Number(value.replace(/\./g, '').replace(',', '.'));
   const mutation = useMutation({
     mutationFn: async () => {
@@ -69,16 +71,24 @@ export function NewChargeForm({
         descricao: description.trim() || undefined,
         ...(mode === 'pagar' ? { dueDate } : {}),
       };
-      if (mode === 'debitar') {
+      if (adjust) {
         const result = await chargesApi().post<{
           resultados: { ok: boolean; erro?: string; saldoDepois?: number }[];
-        }>(endpoints.admin.cobrancas.debitar, payload);
+        }>(
+          mode === 'creditar'
+            ? endpoints.admin.cobrancas.creditar
+            : endpoints.admin.cobrancas.debitar,
+          payload,
+        );
         const failed = result.resultados.filter((item) => !item.ok);
         if (failed.length > 0)
           throw new Error(
             failed.length === 1 && targets.length === 1
-              ? failed[0]?.erro || 'Débito não aplicado.'
-              : `${failed.length} de ${targets.length} débitos não aplicados.`,
+              ? failed[0]?.erro ||
+                  (mode === 'creditar'
+                    ? 'Crédito não aplicado.'
+                    : 'Débito não aplicado.')
+              : `${failed.length} de ${targets.length} ${mode === 'creditar' ? 'créditos' : 'débitos'} não aplicados.`,
           );
         return single ? result.resultados[0]?.saldoDepois : undefined;
       }
@@ -96,10 +106,14 @@ export function NewChargeForm({
       void cache.invalidateQueries({ queryKey: ['cobrancas'] });
       toast({
         type: 'success',
-        title: mode === 'debitar' ? 'Débito aplicado' : 'Cobrança gerada',
+        title: adjust
+          ? mode === 'creditar'
+            ? 'Crédito aplicado'
+            : 'Débito aplicado'
+          : 'Cobrança gerada',
         description:
           saldo !== undefined
-            ? `Saldo após débito: ${money(saldo)}`
+            ? `Saldo após ${mode === 'creditar' ? 'crédito' : 'débito'}: ${money(saldo)}`
             : 'Link disponível no histórico.',
       });
       onSuccess();
@@ -131,7 +145,7 @@ export function NewChargeForm({
         onSubmit={(event) => {
           event.preventDefault();
           if (valid && !mutation.isPending) {
-            if (mode === 'debitar' && !review) setReview(true);
+            if (adjust && !review) setReview(true);
             else if (mode === 'pagar') mutation.mutate();
           }
         }}
@@ -205,6 +219,7 @@ export function NewChargeForm({
           options={[
             { value: 'pagar', label: 'Gerar cobrança a pagar' },
             { value: 'debitar', label: 'Debitar do saldo' },
+            { value: 'creditar', label: 'Creditar no saldo' },
           ]}
           portal
         />
@@ -242,20 +257,24 @@ export function NewChargeForm({
             onChange={setDueDate}
           />
         )}
-        {mode === 'debitar' && valid && single && (
+        {adjust && valid && single && (
           <p
-            className={`rounded-lg border p-3 text-sm ${balance.data - amount < 0 ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'}`}
+            className={`rounded-lg border p-3 text-sm ${mode === 'debitar' && balance.data - amount < 0 ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'}`}
           >
-            Saldo após débito: {money(balance.data - amount)}.{' '}
-            {balance.data - amount < 0 && 'Conta ficará com saldo negativo.'}{' '}
+            Saldo após {mode === 'creditar' ? 'crédito' : 'débito'}:{' '}
+            {money(balance.data - sign * amount)}.{' '}
+            {mode === 'debitar' &&
+              balance.data - amount < 0 &&
+              'Conta ficará com saldo negativo.'}{' '}
             {review &&
-              'Débito imediato, sem desfazer automático. Confira antes de confirmar.'}
+              `${mode === 'creditar' ? 'Crédito' : 'Débito'} imediato, sem desfazer automático. Confira antes de confirmar.`}
           </p>
         )}
-        {mode === 'debitar' && valid && !single && review && (
+        {adjust && valid && !single && review && (
           <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
-            Débito imediato em {targets.length} contas, sem desfazer automático.
-            Contas podem ficar com saldo negativo.
+            {mode === 'creditar' ? 'Crédito' : 'Débito'} imediato em{' '}
+            {targets.length} contas, sem desfazer automático.
+            {mode === 'debitar' && ' Contas podem ficar com saldo negativo.'}
           </p>
         )}
         <div className="flex justify-end gap-2">
@@ -268,18 +287,22 @@ export function NewChargeForm({
             Descartar
           </ActionButton>
           <span>
-            {mode === 'debitar' && review ? (
+            {adjust && review ? (
               <ConfirmActionButton
                 variant="outline"
                 className="h-10 cursor-pointer rounded-full border-violet-500/30 bg-violet-500/10 px-4 text-violet-700 dark:text-violet-300"
                 type="button"
-                label="Aplicar débito"
-                confirmation="Débito imediato e sem desfazer. Confirmar?"
-                confirmContent="Confirmar débito"
+                label={
+                  mode === 'creditar' ? 'Aplicar crédito' : 'Aplicar débito'
+                }
+                confirmation={`${mode === 'creditar' ? 'Crédito' : 'Débito'} imediato e sem desfazer. Confirmar?`}
+                confirmContent={
+                  mode === 'creditar' ? 'Confirmar crédito' : 'Confirmar débito'
+                }
                 disabled={!valid || mutation.isPending}
                 onConfirm={() => mutation.mutate()}
               >
-                Aplicar débito
+                {mode === 'creditar' ? 'Aplicar crédito' : 'Aplicar débito'}
               </ConfirmActionButton>
             ) : (
               <ActionButton
@@ -292,7 +315,9 @@ export function NewChargeForm({
                   ? 'Salvando…'
                   : mode === 'debitar'
                     ? 'Revisar débito'
-                    : 'Salvar'}
+                    : mode === 'creditar'
+                      ? 'Revisar crédito'
+                      : 'Salvar'}
               </ActionButton>
             )}
           </span>

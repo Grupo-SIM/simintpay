@@ -6494,6 +6494,32 @@ export class AdminController {
     body: { itens?: { userId: string; amount: number }[]; descricao?: string },
     @CurrentUser() master?: JwtPayload,
   ) {
+    return this.aplicarAjusteSaldo(body, master, 'DEBIT');
+  }
+
+  @Post('cobrancas/creditar')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Credita no saldo dos clientes selecionados via BalanceLog (modo crédito).',
+  })
+  async creditarCobrancas(
+    @Body()
+    body: { itens?: { userId: string; amount: number }[]; descricao?: string },
+    @CurrentUser() master?: JwtPayload,
+  ) {
+    return this.aplicarAjusteSaldo(body, master, 'CREDIT');
+  }
+
+  private async aplicarAjusteSaldo(
+    body: { itens?: { userId: string; amount: number }[]; descricao?: string },
+    master: JwtPayload | undefined,
+    mode: 'DEBIT' | 'CREDIT',
+  ) {
+    const credit = mode === 'CREDIT';
     const masterId = master?.sub ?? '';
     const itens = (body?.itens ?? []).filter(
       (i) =>
@@ -6504,7 +6530,10 @@ export class AdminController {
 
     await this.assertClientesCobraveis(itens.map((i) => i.userId));
 
-    const descricao = body?.descricao?.trim() || 'Cobrança (débito do saldo)';
+    const descricao =
+      body?.descricao?.trim() || credit
+        ? 'Crédito no saldo'
+        : 'Cobrança (débito do saldo)';
     const resultados: Array<{
       userId: string;
       ok: boolean;
@@ -6524,12 +6553,13 @@ export class AdminController {
           });
           if (!wallet) throw new Error('Carteira não encontrada');
           const locked = Number(wallet.lockedBalance);
-          const after = Number((Number(wallet.balance) - amount).toFixed(2));
-          const ficouNegativo = after - locked < 0;
+          const signed = credit ? amount : -amount;
+          const after = Number((Number(wallet.balance) + signed).toFixed(2));
+          const ficouNegativo = !credit && after - locked < 0;
           await tx.balanceLog.create({
             data: {
               userId: item.userId,
-              action: 'COBRANCA_DEBIT',
+              action: credit ? 'COBRANCA_CREDIT' : 'COBRANCA_DEBIT',
 
               balanceDelta: new Prisma.Decimal(after).sub(wallet.balance),
 
@@ -6537,7 +6567,12 @@ export class AdminController {
 
               source: 'MASTER_COBRANCA',
               description: descricao,
-              metadata: { via: 'admin/cobrancas/debitar', masterId },
+              metadata: {
+                via: credit
+                  ? 'admin/cobrancas/creditar'
+                  : 'admin/cobrancas/debitar',
+                masterId,
+              },
             },
           });
           await tx.cobranca.create({
@@ -6545,7 +6580,7 @@ export class AdminController {
               userId: item.userId,
               amount,
               description: descricao,
-              mode: 'DEBIT',
+              mode,
               status: 'APPLIED',
               createdByUserId: masterId,
               saldoAntes: wallet.balance,

@@ -155,6 +155,7 @@ export const endpoints = {
     cobrancas: {
       clientes: '/admin/cobrancas/clientes',
       excluirCliente: (id: string) => `/admin/cobrancas/clientes/${id}`,
+      creditar: '/admin/cobrancas/creditar',
       debitar: '/admin/cobrancas/debitar',
       gerar: '/admin/cobrancas/gerar',
       historico: '/admin/cobrancas',
