@@ -6396,9 +6396,8 @@ export class AdminController {
     const size = Math.min(Math.max(1, Number(pageSize) || 20), 100);
 
     const where: Prisma.UserWhereInput = {
-      // Clientes aprovados que já tiveram alguma transação (venda), independentemente do saldo.
+      // Todos os usuários SimIntPay aprovados (ordem alfabética), independentemente de vendas ou saldo.
       clientStatus: 'APPROVED',
-      transactions: { some: {} },
       billingExcluded: false,
       NOT: { email: { endsWith: '@auto.simpay.com', mode: 'insensitive' } },
       ...(term
@@ -6463,21 +6462,20 @@ export class AdminController {
   }
 
   /**
-   * Cobrança só vale para clientes (donos de plataforma), isto é, contas marcadas
-   * como empresa em /admin/usuarios. Usuários finais das plataformas vivem em
-   * ExternalPlatformUser e nunca chegam aqui; o que bloqueamos são contas pessoais.
+   * Cobrança vale para qualquer usuário SimIntPay aprovado. Usuários finais das
+   * plataformas vivem em ExternalPlatformUser e nunca chegam aqui.
    */
   private async assertClientesCobraveis(userIds: string[]) {
     const ids = Array.from(new Set(userIds));
     const validos = await this.prisma.user.findMany({
-      where: { id: { in: ids }, isCompany: true },
+      where: { id: { in: ids }, clientStatus: 'APPROVED' },
       select: { id: true },
     });
     if (validos.length !== ids.length) {
       const validSet = new Set(validos.map((u) => u.id));
       const invalidos = ids.filter((id) => !validSet.has(id));
       throw new BadRequestException(
-        `Só é possível cobrar clientes marcados como empresa. Contas inválidas: ${invalidos.join(', ')}`,
+        `Só é possível cobrar usuários aprovados. Contas inválidas: ${invalidos.join(', ')}`,
       );
     }
   }
