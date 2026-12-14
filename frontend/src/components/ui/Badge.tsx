@@ -7,6 +7,8 @@ type Variant =
   | 'FAILED'
   | 'REJECTED'
   | 'REFUNDED'
+  | 'CHARGEBACK'
+  | 'MEDIATION'
   | 'DEFAULT';
 
 function getVariant(value: string): Variant {
@@ -31,6 +33,8 @@ function getVariant(value: string): Variant {
     return 'REJECTED';
   if (v === 'REFUNDED' || v === 'ESTORNADA' || v === 'ESTORNADO')
     return 'REFUNDED';
+  if (v === 'CHARGEBACK') return 'CHARGEBACK';
+  if (v === 'IN_MEDIATION') return 'MEDIATION';
   return 'DEFAULT';
 }
 
@@ -46,6 +50,12 @@ function getClasses(variant: Variant) {
   }
   if (variant === 'REFUNDED') {
     return 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-400';
+  }
+  if (variant === 'CHARGEBACK') {
+    return 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-500/20 dark:bg-orange-500/10 dark:text-orange-400';
+  }
+  if (variant === 'MEDIATION') {
+    return 'border-yellow-200 bg-yellow-50 text-yellow-700 dark:border-yellow-500/20 dark:bg-yellow-500/10 dark:text-yellow-400';
   }
   return 'border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400';
 }

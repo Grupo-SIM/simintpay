@@ -133,6 +133,26 @@ function StatusBadge({ status }: { status: string }) {
       </span>
     );
   }
+  if (s === 'CHARGEBACK') {
+    return (
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          background: 'rgba(249,115,22,0.15)',
+          color: '#f97316',
+          border: '1px solid rgba(249,115,22,0.3)',
+          borderRadius: 20,
+          padding: '2px 10px',
+          fontSize: 11,
+          fontWeight: 700,
+        }}
+      >
+        <AlertCircle size={10} /> CHARGEBACK
+      </span>
+    );
+  }
   return (
     <span
       style={{

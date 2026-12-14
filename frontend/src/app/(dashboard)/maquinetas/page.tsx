@@ -56,6 +56,8 @@ function mapStatusLabel(status: string | undefined | null) {
   if (s === 'PENDING') return 'Pendente';
   if (s === 'FAILED') return 'Recusado';
   if (s === 'REFUNDED') return 'Estornado';
+  if (s === 'CHARGEBACK') return 'Chargeback';
+  if (s === 'IN_MEDIATION') return 'Em mediação';
   return status ?? '-';
 }
 
@@ -65,6 +67,8 @@ function mapStatusToBadge(status: string | undefined | null): string {
   if (s === 'PENDING') return 'PENDING';
   if (s === 'FAILED') return 'FAILED';
   if (s === 'REFUNDED') return 'REFUNDED';
+  if (s === 'CHARGEBACK') return 'CHARGEBACK';
+  if (s === 'IN_MEDIATION') return 'IN_MEDIATION';
   return 'PENDING';
 }
 
