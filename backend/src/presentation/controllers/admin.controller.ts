@@ -362,7 +362,8 @@ function buildConsolidadoResumoWhere(
  * Mesma regra que o front (`mapDomStatusToInternal` em transacoes.service.ts).
  * Garante que os cards de distribuição batam com a listagem admin (API DOM).
  */
-type DomStatusBucket = 'PENDING' | 'COMPLETED' | 'REFUNDED' | 'FAILED';
+type DomStatusBucket =
+  'PENDING' | 'COMPLETED' | 'REFUNDED' | 'CHARGEBACK' | 'FAILED';
 
 function domRawStatusToBucket(
   status: string | undefined | null,
@@ -377,7 +378,7 @@ function domRawStatusToBucket(
     return 'COMPLETED';
   }
   if (s === 'refunded' || s === 'pending_refund') return 'REFUNDED';
-  if (s === 'chargeback') return 'REFUNDED';
+  if (s === 'chargeback') return 'CHARGEBACK';
   if (s === 'failed' || s === 'not_authorized' || s === 'expired')
     return 'FAILED';
   return 'PENDING';
@@ -388,6 +389,7 @@ const DOM_DIST_STATUS_LABEL: Record<DomStatusBucket, string> = {
   PENDING: 'Pendente',
   COMPLETED: 'Aprovado',
   REFUNDED: 'Estornado',
+  CHARGEBACK: 'Chargeback',
   FAILED: 'Recusado',
 };
 
@@ -4495,6 +4497,7 @@ export class AdminController {
       'PENDING',
       'COMPLETED',
       'REFUNDED',
+      'CHARGEBACK',
       'FAILED',
     ];
     const items = buckets
