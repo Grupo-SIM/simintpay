@@ -71,4 +71,4 @@ Correção pontual já aplicada: `get-me.use-case.ts` passou a usar a carteira p
 
 ## Descartado (2026-11-17)
 
-Superado pelo [0019](../0019-balancelog-read-source.md), que assume a leitura de saldo pelo `BalanceLog`. O serviço `WalletLedgerService` proposto aqui nunca foi criado: o código usa `applyWalletEntry`.
+Superado pelo [0019](../done/0019-balancelog-read-source.md), que assume a leitura de saldo pelo `BalanceLog`. O serviço `WalletLedgerService` proposto aqui nunca foi criado: o código usa `applyWalletEntry`.

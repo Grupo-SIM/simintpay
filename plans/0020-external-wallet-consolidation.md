@@ -1,6 +1,6 @@
 # Consolidação das carteiras externas
 
-Continuação do [plano 0019](0019-balancelog-read-source.md) e do plano de trabalho original `/home/hyoretsu/.claude/plans/giggly-riding-toucan.md`.
+Continuação do [plano 0019](done/0019-balancelog-read-source.md) e do plano de trabalho original `/home/hyoretsu/.claude/plans/giggly-riding-toucan.md`.
 
 ## Decisões e limites
 

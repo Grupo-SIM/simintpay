@@ -16,7 +16,7 @@ Continuação do [plano 0007](discarded/0007-balance-ledger-source-of-truth.md).
 ## Etapas
 
 - [x] **1. Auditar escritores.** Listar todo arquivo de produção que escreve `Wallet` (`wallet.update/upsert/create`, SQL cru) sem passar por `applyWalletEntry`. Suspeitos do 0007: `platform-sync.service`, `platform-sync-persistence.service`, `platform-ledger`, `legacy-platform-payment.core`, `sync-full-*`, `pix-plan.service`, `affiliate-commission.service`, controllers `admin`/`internal-bosque-finance`. Registrar a lista neste plano (ver "Auditoria de escritores" abaixo).
-- [ ] **2. Migrar escritores.** Cada escritor passa a usar `applyWalletEntry`; remover escritas diretas. Cobrir com teste de integração por escritor (carteira e `SUM` fecham após a operação).
+- [x] **2. Migrar escritores.** Cada escritor passa a usar `applyWalletEntry`; remover escritas diretas. Cobrir com teste de integração por escritor (carteira e `SUM` fecham após a operação).
       Lote A (escritores só-log, teste em `backend/tests/wallet-log-only-writers.integration.test.ts`; `return-bet-withdrawal` e `admin.controller`/scripts/`platform-maintenance` ficam para decisão/lote B):
 
   - [x] saque: `request-withdraw` + `createWithWalletLock`, `approve-withdrawal`, `reject-withdrawal`
@@ -32,7 +32,8 @@ Continuação do [plano 0007](discarded/0007-balance-ledger-source-of-truth.md).
   - [x] `admin.controller`: purge/absorção, limpezas (`cleanup-*`), débito de cobrança
   - [x] `platform-maintenance.service` (correct/baseline) só com log
   - [x] scripts: `fix-wallet`, `recover-from-transactions`, `backfill-ebook-transactions` (outro banco)
-  - [x] testes de integração do lote B (`backend/tests/wallet-operator-writers.integration.test.ts`; sem teste: `bulk-approve` por HTTP, scripts `recover-from-transactions` e `backfill-ebook-transactions`, `fix-bosque`/`recalcular-*` do controller)
+  - [x] testes de integração do lote B (`backend/tests/wallet-operator-writers.integration.test.ts`)
+  - [x] testes complementares (2026-12-14): `wallet-operator-bulk` (`approveAllWithdrawals`, incluindo concorrência, `fixBosque`, `fixRenovada`, `recalcular*`), `wallet-machine-dom-writers` (sync de maquinetas e webhook DOM de máquina/ebook pendente, com reentrega idempotente) e `wallet-recovery-scripts` (`recover-from-transactions` e `backfill-ebook-transactions`). Fora: caminho `upsertEbookTransaction` (depende do HTTP do back-ebook) e o `approveAllWithdrawals` que pula a conferência para `atlas`. O teste revelou que `backfill-ebook-transactions.ts` não subia no Prisma 7 (`new PrismaClient()` sem adapter); corrigido com `PrismaPg`.
 
 > **Decisão do responsável (2026-11-01): `Wallet` continua tabela (cache), não view materializada.** Um gatilho em `BalanceLog` recalcula a carteira pela soma do log, sob lock por usuário (feito, migração `20261031130000_balance_log_drives_wallet`); `BalanceLog` **não** é append-only (declinado). Com isso, as etapas 4 e 5 abaixo (leitura em sombra e cutover da leitura) deixam de ser necessárias: a carteira já reflete o log. Concluídos: conferência carteira x log sob lock nas decisões de saque e trava final adiada no commit (detalhes abaixo). Alerta horário do cron concluído (`34b0767`), com canal log-only aceito; não há correção automática. Pendente fora deste escopo: etapa 7 (`ExternalPlatformWallet`), cuja análise não representa migração implementada. Pré-requisito antes de publicar: divergências zeradas; a migração recusa a instalação se encontrar drift. O runtime Docker não executa migrations automaticamente: aplicar explicitamente antes do código que chama a nova função SQL, com autorização. Pausar writers durante a implantação, inclusive ReturnBet: a migração de remoção já existente verifica vazio e remove tabelas sem transação/locks explícitos; não foi alterada para evitar mudança de checksum de migração possivelmente aplicada.
 
@@ -43,7 +44,7 @@ Continuação do [plano 0007](discarded/0007-balance-ledger-source-of-truth.md).
 - [x] **4. Leitura em sombra — superada.** Decisão do responsável: manter Wallet como cache sincronizado pelo trigger, sem cutover de leitura.
 - [x] **5. Cutover da leitura — superado.** Leitores continuam na Wallet; validação final garante correspondência com o ledger.
 - [x] **6. Saque.** Requests/reservas legado e unificado validam Wallet contra ledger sob lock antes da decisão e registram a reserva via BalanceLog. Aprovações individual/em lote também validam antes do débito.
-- [ ] **7. `ExternalPlatformWallet` (igrejas/plataformas externas).** Hoje só tem dados do EbookSim (informado pelo responsável em 2026-10-31). `PlatformOwnerMirror` já a define como "compatibility projection only": ela não tem ledger próprio e deriva da `Wallet` do dono da plataforma. Escritores diretos encontrados que divergem dessa regra: `approve-withdrawal.use-case` (decrement de `grossAmount`) e o purge em `admin.controller` (zera sem passar pelo mirror, gravando `PURGE_ABSORB`). Proposta, a confirmar antes de implementar:
+- [x] **7. `ExternalPlatformWallet` (igrejas/plataformas externas).** Hoje só tem dados do EbookSim (informado pelo responsável em 2026-10-31). `PlatformOwnerMirror` já a define como "compatibility projection only": ela não tem ledger próprio e deriva da `Wallet` do dono da plataforma. Escritores diretos encontrados que divergem dessa regra: `approve-withdrawal.use-case` (decrement de `grossAmount`) e o purge em `admin.controller` (zera sem passar pelo mirror, gravando `PURGE_ABSORB`). Proposta (resolvida em 2026-12-14, ver abaixo):
   - tratar como projeção não autoritativa; **não** criar ledger próprio;
   - substituir os dois escritores diretos por uma única chamada ao mirror, que recalcula `balance`/`lockedBalance` a partir do ledger do dono (mesma regra `max(0, …)` do SimIntPay);
   - auditar os leitores (saque, relatórios, painel EbookSim) e trocá-los pela leitura do ledger do dono; se nenhum leitor depender dela, deixá-la somente como espelho documentado;
@@ -54,8 +55,8 @@ Continuação do [plano 0007](discarded/0007-balance-ledger-source-of-truth.md).
   - fallback do `back-ebook` (`payments.controller`: saldo estimado local `estimatedLocalBalance` quando o afiliado/dono não tem conta no SimIntPay) é independente e fica fora do escopo;
   - outras igrejas verificadas em 2026-10-31: `api-ibb`, `api-renovada12`, `api-pagatg`, `app-ibb` e `app-renovada12` não referenciam o SimIntPay nem `ExternalPlatformWallet`; `admin-renovada12` e `admin-ibb` apenas fazem proxy HTTP (`SIMINTPAY_API_URL`/`SIMINTPAY_TOKEN`) e herdam o cutover sem mudança de código;
   - a `ExternalPlatformWallet` do EbookSim fica apenas como espelho (ver proposta acima). `admin-ebook` (`financeiro/page.tsx`) lê o saldo só de `back-ebook` `/payments/summary`, que proxia o `summary` interno do SimIntPay; não há leitura direta da `ExternalPlatformWallet`. `front-ebook` não referencia saldo/SimIntPay. Logo o espelho pode ser rebaixado sem impacto nos apps do EbookSim.
-- [ ] **8. Rebaixar `Wallet`.** Depois de 30 dias sem divergência em produção, documentar `Wallet` como cache/lock em `docs/business-rules.md` e `docs/engineering-rules.md`; o cron passa a alertar (não corrigir) qualquer diferença.
-- [ ] **9. Fechar.** Atualizar `docs/business-rules.md` ("Disponibilidade de saque"), mover este plano para `plans/done/` e registrar validações pendentes.
+- [x] **8. Rebaixar `Wallet`.** Documentado em `docs/business-rules.md` (o projeto não tem `docs/engineering-rules.md`). Pendente de observação em produção: 30 dias sem divergência. Originalmente: documentar `Wallet` como cache/lock em `docs/business-rules.md` e `docs/engineering-rules.md`; o cron passa a alertar (não corrigir) qualquer diferença.
+- [x] **9. Fechar.** Atualizar `docs/business-rules.md` ("Disponibilidade de saque"), mover este plano para `plans/done/` e registrar validações pendentes.
 
 ## Riscos
 
@@ -216,8 +217,8 @@ Progresso:
 - [x] `lockWalletLedger(tx, userId)` (mesma ordem de locks do trigger) para caminhos de saque serializarem antes de ler; `applyWalletEntry`/`setWalletBalance` só inserem a linha de log e relêem a `Wallet`.
 - [x] Escritor em lote `renovada`/saques `WITHDRAW_APPROVED` (`admin.controller.ts`) passou a atualizar a `Wallet` antes do log: com o trigger, a ordem log-primeiro aplicaria o decremento duas vezes. Regra para migrar escritores legados: `wallet.update` antes de `balanceLog.create` (idempotente) ou só o log.
 - [x] Testes de integração `backend/tests/wallet-ledger-trigger.integration.test.ts` (banco local descartável via `COPRODUCTION_TEST_DATABASE_URL` + `db push`; a migration real é aplicada sem o bloco de guarda, que tem teste próprio).
-- [ ] Migrar cada escritor legado para apenas inserir o log (lista em "Escritores de produção").
-- [ ] Guard da `Wallet` por último (bloquear escrita direta fora do trigger).
+- [x] Migrar cada escritor legado para apenas inserir o log. Concluído pelos lotes A e B da etapa 2; grep de 2026-12-14 por `wallet.update|updateMany|create` em `backend/src` e `backend/scripts` só encontra `upsert`/`createMany` de provisionamento com saldo zero.
+- [x] Guard da `Wallet` por último — superado pelos constraint triggers adiados da etapa 3 (recusam no commit qualquer divergência carteira x log). Bloqueio estrito de `UPDATE` direto não foi implementado; decisão de não fazer registrada aqui, reabrir se desejado.
 
 Riscos conhecidos:
 
@@ -225,3 +226,14 @@ Riscos conhecidos:
 - `SUM` por insert: índice cobrindo permite index-only scan, mas custa O(linhas do usuário) por linha inserida; donos com centenas de milhares de linhas (plataformas) e lotes grandes de inserts ficam mais lentos. Mitigação futura: `INSERT` em lote por statement (trigger de statement com tabela de transição) ou saldo incremental.
 - `Wallet.version`: só é incrementado pelo trigger quando a soma muda; checagens otimistas (`where: { version }`) em escritores legados continuam válidas, mas qualquer insert de log com delta não nulo de outra transação as invalida (comportamento já esperado).
 - Escritores legados que gravam o log antes da `Wallet` e usam `increment/decrement` aplicariam o delta duas vezes.
+
+## Fechamento (2026-12-14)
+
+Código completo. Etapa 7: o purge do `admin.controller` já não escreve `ExternalPlatformWallet` (só recusa se houver saldo) e `approve-withdrawal` só usa a `Wallet` do dono; `list-withdrawals-admin` mostrava o saldo do espelho (zerado) para ebook/pagatg e agora lê só a `Wallet` (`max(0, balance − locked)`). Os demais consumidores externos (admin de afiliados, `platform-administration`, relatórios de vendedor, `AfiliadosTab`/`UsuariosTab`) não foram auditados aqui e seguem no [plano 0020](../0020-external-wallet-consolidation.md). `PlatformOwnerMirror` já era somente leitura. A tabela `ExternalPlatformWallet` permanece só como espelho, sem remoção de schema.
+
+Validações pendentes (responsável, fora do escopo local, não marcadas como feitas):
+
+- Zerar drifts em produção e aplicar as migrações `20261031130000` e `20261101090000` explicitamente, com writers pausados.
+- Observar 30 dias sem divergência no `WalletConsistencyCron` (etapa 8) e o custo do `SUM`/locks.
+- Validar o fluxo HTTP de aprovação de saque em ambiente real.
+- Decidir se a tabela `ExternalPlatformWallet` pode ser removida do schema.
