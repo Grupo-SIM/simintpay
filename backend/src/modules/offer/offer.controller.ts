@@ -212,7 +212,7 @@ export class OfferController {
   })
   @ApiResponse({ status: 404 })
   get(@CurrentUser() user: JwtPayload | undefined, @Param('id') id: string) {
-    return this.offers.get(actorOf(user), id);
+    return this.offers.getDetail(actorOf(user), id);
   }
 
   @Post()

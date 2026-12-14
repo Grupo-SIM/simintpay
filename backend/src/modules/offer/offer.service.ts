@@ -33,6 +33,7 @@ import {
 import {
   mirrorOfferFulfillment,
   offerOriginalAmountCents,
+  readProductFiles,
   sumAmountCents,
   type FunnelItemInput,
   type OfferProductInput,
@@ -658,6 +659,49 @@ export class OfferService {
 
   async get(actor: OfferActor, id: string): Promise<Offer> {
     return this.owned(actor, id);
+  }
+
+  /** Oferta com os produtos (itens principais) e o funil, para o painel editar. */
+  async getDetail(actor: OfferActor, id: string) {
+    const offer = await this.owned(actor, id);
+    const [products, funnel] = await Promise.all([
+      this.prisma.offerProduct.findMany({
+        where: { offerId: id },
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        include: { product: true },
+      }),
+      this.prisma.offerFunnelItem.findMany({
+        where: { offerId: id },
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        include: { product: true },
+      }),
+    ]);
+    const view = (p: (typeof products)[number]['product']) => ({
+      productId: p.id,
+      name: p.name,
+      description: p.description,
+      isActive: p.isActive,
+      hasImage: Boolean(p.imageUrl),
+      fileCount: readProductFiles(p.files).length,
+    });
+    return {
+      ...offer,
+      products: products.map((r) => ({
+        ...view(r.product),
+        amountCents: r.amountCents,
+        originalAmountCents: r.originalAmountCents,
+      })),
+      funnel: funnel.map((r) => ({
+        ...view(r.product),
+        role: r.role,
+        amountCents: r.amountCents,
+        originalAmountCents: r.originalAmountCents,
+        headline: r.headline,
+        countdownSeconds: r.countdownSeconds,
+        isActive: r.isActive,
+        productIsActive: r.product.isActive,
+      })),
+    };
   }
 
   async deactivate(actor: OfferActor, id: string): Promise<Offer> {
