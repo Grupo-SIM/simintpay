@@ -16,6 +16,7 @@ model User {
   adminAccessLogs AdminAccessLog[] @relation("AdminAccessLogAdmin")
   createdCobrancas Cobranca[] @relation("CobrancaCreator")
   createdOffers Offer[] @relation("OfferCreator")
+  ownedProducts Product[] @relation("ProductOwner")
   ownedStoredCards StoredCard[] @relation("StoredCardOwner")
   ownedOfferAccesses OfferAccess[] @relation("OfferAccessOwner")
   ownedCharges Charge[] @relation("ChargeOwner")
@@ -1263,6 +1264,8 @@ model Offer {
   accesses        OfferAccess[]
   codeAliases     OfferCodeAlias[]
   costs           OfferCost[]
+  products        OfferProduct[]
+  funnelItems     OfferFunnelItem[]
 
   @@index([ownerUserId])
 }
@@ -1595,4 +1598,66 @@ model PlatformMachineEvent {
   machine        PlatformMachine @relation(fields: [machineId], references: [id], onDelete: Cascade)
 
   @@index([machineId, createdAt])
+}
+
+
+/// A deliverable item (files, e-mail text, redirect, image) owned by a seller. Sold through
+/// `OfferProduct` (main items of an offer) and `OfferFunnelItem` (bump, upsell, downsell), each with its own price.
+model Product {
+  id          String   @id @default(uuid())
+  ownerUserId String
+  owner       User     @relation("ProductOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  name        String
+  description String?
+  /// Private storage URL of the product image.
+  imageUrl    String?
+  /// `FulfillmentFile[]` (same shape as the former `Offer.fulfillment.files`).
+  files       Json     @default("[]")
+  emailBody   String?
+  redirectUrl String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  offers      OfferProduct[]
+  funnelItems OfferFunnelItem[]
+
+  @@index([ownerUserId])
+}
+
+/// A product sold as part of an offer. `Offer.amountCents` is the sum of `amountCents` of its items.
+model OfferProduct {
+  id                  String   @id @default(uuid())
+  offerId             String
+  productId           String
+  offer               Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  product             Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  amountCents         Int
+  /// Struck-through "from" price; only meaningful when greater than `amountCents`.
+  originalAmountCents Int?
+  position            Int      @default(0)
+  createdAt           DateTime @default(now())
+
+  @@unique([offerId, productId])
+  @@index([productId])
+}
+
+/// Funnel step of an offer (order bump, upsell or downsell) selling a product at its own price.
+model OfferFunnelItem {
+  id                  String   @id @default(uuid())
+  offerId             String
+  productId           String
+  offer               Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  product             Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// BUMP | UPSELL | DOWNSELL
+  role                String
+  amountCents         Int
+  originalAmountCents Int?
+  headline            String?
+  countdownSeconds    Int?
+  isActive            Boolean  @default(true)
+  position            Int      @default(0)
+  createdAt           DateTime @default(now())
+
+  @@unique([offerId, productId])
+  @@index([productId])
 }
