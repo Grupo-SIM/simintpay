@@ -2,72 +2,21 @@ import { Injectable } from '@nestjs/common';
 import { WithdrawStatus } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
 
-/** Módulos em que o saque trava saldo na carteira principal (User.wallet), não só em ExternalPlatformWallet. */
-const USE_MAIN_WALLET_FOR_CAPITAL = new Set([
-  'renovada',
-  'bosque',
-  'revalida',
-  'atlas',
-  'comunidade',
-]);
-
 type WalletRow = { balance: unknown; lockedBalance: unknown } | null;
 
-/** Saldo já reflete regras da carteira; aqui só expomos disponível = balance − locked (sem fator de liquidez extra). */
-function saldoDisponivel(balance: number, locked: number): number {
-  return Number(Math.max(0, balance - locked).toFixed(2));
-}
-
 /**
- * Capital atualizado após bloqueios, por plataforma do saque:
- * - renovada/bosque/…: User.wallet (onde o lock do saque é aplicado);
- * - ebook/pagatg/…: ExternalPlatformUser + wallet da mesma plataforma do saque, com fallback na carteira principal.
+ * Saldo disponível do cliente = max(0, balance − locked) da Wallet do usuário (projeção do
+ * BalanceLog). A ExternalPlatformWallet é só espelho de compatibilidade, sem ledger próprio, e
+ * nunca é lida para decisão ou exibição de saldo.
  */
-function resolveSaldoAtualCliente(input: {
-  platformOnWithdraw: string | null;
-  tenantSlug: string | null;
-  mainWallet: WalletRow;
-  externalPlatformUsers: Array<{
-    platform: string;
-    wallet: WalletRow;
-  }>;
-}): number {
-  const platformSlug =
-    (input.platformOnWithdraw ?? input.tenantSlug ?? null)?.toLowerCase() ??
-    null;
-  const slugKey = platformSlug ?? '';
-
-  if (
-    platformSlug &&
-    USE_MAIN_WALLET_FOR_CAPITAL.has(slugKey) &&
-    input.mainWallet
-  ) {
-    return saldoDisponivel(
-      Number(input.mainWallet.balance),
-      Number(input.mainWallet.lockedBalance),
-    );
-  }
-
-  if (platformSlug) {
-    const ext = input.externalPlatformUsers.find(
-      (u) => u.platform.toLowerCase() === platformSlug,
-    );
-    if (ext?.wallet) {
-      return saldoDisponivel(
-        Number(ext.wallet.balance),
-        Number(ext.wallet.lockedBalance),
-      );
-    }
-  }
-
-  if (input.mainWallet) {
-    return saldoDisponivel(
-      Number(input.mainWallet.balance),
-      Number(input.mainWallet.lockedBalance),
-    );
-  }
-
-  return 0;
+function resolveSaldoAtualCliente(mainWallet: WalletRow): number {
+  if (!mainWallet) return 0;
+  return Number(
+    Math.max(
+      0,
+      Number(mainWallet.balance) - Number(mainWallet.lockedBalance),
+    ).toFixed(2),
+  );
 }
 
 function mapWithdrawStatusToPt(
@@ -162,9 +111,6 @@ export class ListWithdrawalsAdminUseCase {
               email: true,
               platform: { select: { name: true, tag: true } },
               wallet: { select: { balance: true, lockedBalance: true } },
-              externalPlatformUsers: {
-                include: { wallet: true },
-              },
             },
           },
         },
@@ -215,12 +161,7 @@ export class ListWithdrawalsAdminUseCase {
               }
               return null;
             })(),
-            saldoAtual: resolveSaldoAtualCliente({
-              platformOnWithdraw: platformStored,
-              tenantSlug: w.user.platform?.tag ?? null,
-              mainWallet: w.user.wallet ?? null,
-              externalPlatformUsers: w.user.externalPlatformUsers,
-            }),
+            saldoAtual: resolveSaldoAtualCliente(w.user.wallet ?? null),
           },
           criadoEm: w.createdAt.toISOString(),
           atualizadoEm: w.updatedAt.toISOString(),
