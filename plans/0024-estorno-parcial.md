@@ -80,7 +80,7 @@ Cada fase vira commits atômicos (`feat(backend)`, `fix(backend)`, `docs`), sem 
 - [ ] Declarar `refunds?: { total_refunds?: number; details?: ... }` em `RawDomData`.
 - [ ] No handler, para `status=paid` com `refunds.total_refunds` maior que `Transaction.refundedAmount`, chamar `applyPartialRefund` com a diferença. Usar `details[]` quando houver, e `total_refunds` como fonte de verdade para o total (mais robusto a ordem e perda de eventos).
 - [ ] Tratar `CHARGE-REFUND` e `refunded` com `total_refunds < amount` como parcial, não total (a Dom pode enviar `refunded` só no total; confirmar na fase 0).
-- [ ] Reconciliação: o polling/sincronização da Dom (`DOM_SYNC_SETUP.md`) também lê `refunds` e aplica a mesma função, para cobrir webhook perdido.
+- [x] Reconciliação (`reconcileRefunds`, a cada hora, janela de 30 dias; depende de a listagem da Dom trazer `refunds`, não confirmado): o polling/sincronização da Dom (`DOM_SYNC_SETUP.md`) também lê `refunds` e aplica a mesma função, para cobrir webhook perdido.
 
 ### Fase 4: avisos ao webhook externo (contrato)
 

@@ -1,6 +1,7 @@
 import { whereTransactionPlatform } from '../../../modules/platform-core/transaction-platform';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { domRefundedTotalReais } from '../../helpers/dom-refunds.helper';
 import { BillingCycleService } from '../../../modules/billing-core/billing-cycle.service';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
 import { PAYMENT_GATEWAY } from '../../../core/services/payment-gateway.interface';
@@ -700,6 +701,78 @@ export class ReconcilePendingTransactionsUseCase {
     }
     this.logger.log(
       `${prefix} done: pendingChecked=${result.checked} completed=${result.completed} unmatched=${result.unmatched} imported=${result.imported}`,
+    );
+    return result;
+  }
+
+  /**
+   * Estorno parcial não muda o status da Dom (continua `paid`), então o webhook pode não chegar.
+   * Lista as transações recentes da Dom e reaplica, pelo caminho do webhook, as vendas locais
+   * COMPLETED cujo `refunds.total_refunds` supera o `refundedAmount` registrado. Idempotente:
+   * a assinatura carrega o total acumulado e `applyPartialRefund` ignora totais já registrados.
+   */
+  async reconcileRefunds(windowDays = 30): Promise<{
+    scanned: number;
+    applied: number;
+  }> {
+    const prefix = '[Reconcile][refunds]';
+    const result = { scanned: 0, applied: 0 };
+    const token = process.env.DOM_TOKEN;
+    if (!token) return result;
+    try {
+      const now = Date.now();
+      const refunded: Array<{ row: DomTransactionItem; total: number }> = [];
+      for (let page = 1; page <= 100; page++) {
+        const res = await this.gateway.listDomTransactions(token, {
+          page,
+          limit: 100,
+          begin_date: this.toYmd(new Date(now - windowDays * 86_400_000)),
+          end_date: this.toYmd(new Date(now + 86_400_000)),
+        });
+        const txs = res.transactions ?? [];
+        result.scanned += txs.length;
+        for (const row of txs) {
+          const total = domRefundedTotalReais(row.refunds);
+          if (total != null && String(row.status).toLowerCase() === 'paid')
+            refunded.push({ row, total });
+        }
+        if (txs.length < 100) break;
+      }
+      if (!refunded.length) return result;
+      const local = await this.prisma.transaction.findMany({
+        where: {
+          status: 'COMPLETED',
+          domPaymentId: { in: refunded.map(({ row }) => String(row.id)) },
+        },
+        select: { domPaymentId: true, refundedAmount: true },
+      });
+      const recorded = new Map(
+        local.map((t) => [t.domPaymentId, Number(t.refundedAmount)]),
+      );
+      for (const { row, total } of refunded) {
+        const known = recorded.get(String(row.id));
+        if (known == null || total <= known) continue;
+        await this.webhook.execute({
+          event: 'reconcile.partial_refund',
+          signature: `reconcile-refund:${row.id}:${Math.round(total * 100)}`,
+          data: {
+            id: String(row.id),
+            status: 'paid',
+            amount: Math.round(Number(row.amount) * 100),
+            payment_method: row.payment_method,
+            created_at: row.created_at,
+            refunds: row.refunds,
+          },
+        });
+        result.applied++;
+      }
+    } catch (err) {
+      this.logger.warn(
+        `${prefix} falhou: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    this.logger.log(
+      `${prefix} done: scanned=${result.scanned} applied=${result.applied}`,
     );
     return result;
   }

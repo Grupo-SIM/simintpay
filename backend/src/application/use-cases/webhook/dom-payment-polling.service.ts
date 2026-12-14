@@ -15,6 +15,7 @@ export class DomPaymentPollingService
   private timer?: ReturnType<typeof setInterval>;
   private draftTimer?: ReturnType<typeof setInterval>;
   private syncTimer?: ReturnType<typeof setInterval>;
+  private refundTimer?: ReturnType<typeof setInterval>;
 
   constructor(
     private readonly reconcile: ReconcilePendingTransactionsUseCase,
@@ -43,12 +44,20 @@ export class DomPaymentPollingService
       300_000,
     );
     this.syncTimer.unref();
+    // Estornos parciais mantêm `paid` na Dom e podem não gerar webhook: reconcilia a cada hora.
+    this.refundTimer = setInterval(
+      () => void this.reconcile.reconcileRefunds(),
+      3_600_000,
+    );
+    this.refundTimer.unref();
   }
 
   onApplicationShutdown(): void {
     if (this.timer) clearInterval(this.timer);
     if (this.draftTimer) clearInterval(this.draftTimer);
     if (this.syncTimer) clearInterval(this.syncTimer);
+    if (this.refundTimer) clearInterval(this.refundTimer);
+    this.refundTimer = undefined;
     this.timer = undefined;
     this.draftTimer = undefined;
     this.syncTimer = undefined;
