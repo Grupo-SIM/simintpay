@@ -266,8 +266,9 @@ export class DashboardSummaryUseCase {
     }
 
     // 8. Chargebacks (Simplificado para o dash)
-    // Estorno parcial mantém a venda COMPLETED: conta o bruto devolvido; o
-    // estorno total (REFUNDED) conta o valor inteiro da venda, sem somar duas vezes.
+    // Valores líquidos, como em owned-platform-reports: estorno parcial mantém a venda
+    // COMPLETED e conta o líquido devolvido; o total (REFUNDED) conta o líquido da venda,
+    // sem somar duas vezes.
     const refundedTxs = txsInPeriod.filter(
       (t) =>
         t.status === TransactionStatus.REFUNDED ||
@@ -279,8 +280,8 @@ export class DashboardSummaryUseCase {
         acc +
         Number(
           t.status === TransactionStatus.REFUNDED
-            ? t.amount || 0
-            : t.refundedAmount || t.amount || 0,
+            ? t.netAmount || 0
+            : t.refundedNetAmount || 0,
         ),
       0,
     );
@@ -290,7 +291,7 @@ export class DashboardSummaryUseCase {
       where: { userId, status: TransactionStatus.CHARGEBACK },
       select: {
         id: true,
-        amount: true,
+        netAmount: true,
         updatedAt: true,
         statusHistory: {
           where: { toStatus: TransactionStatus.CHARGEBACK },
@@ -306,7 +307,7 @@ export class DashboardSummaryUseCase {
     });
     const chargebacksCount = chargebacksInPeriod.length;
     const chargebacksAmount = chargebacksInPeriod.reduce(
-      (acc, t) => acc + Number(t.amount || 0),
+      (acc, t) => acc + Number(t.netAmount || 0),
       0,
     );
 
