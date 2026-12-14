@@ -27,16 +27,73 @@ export function makeOffer(over: Record<string, unknown> = {}): any {
   };
 }
 
+/** Produto do catálogo fake (entrega e imagem opcionais). */
+export function makeProduct(over: Record<string, unknown> = {}): any {
+  return {
+    id: 'prod-1',
+    ownerUserId: 'owner',
+    name: 'Produto',
+    description: null,
+    imageUrl: null,
+    files: [],
+    emailBody: null,
+    redirectUrl: null,
+    isActive: true,
+    ...over,
+  };
+}
+
+/** Linhas fake de `OfferProduct` (itens principais) e `OfferFunnelItem` (funil). */
+export type Catalog = {
+  products?: any[];
+  offerProducts?: any[];
+  funnel?: any[];
+};
+
 export function makeOfferDb(
   offer: any,
   fixtureOpts: any = {},
   moreOffers: any[] = [],
+  catalog: Catalog = {},
 ) {
   const base = makeFakePrisma(fixtureOpts);
   const offers = [offer, ...moreOffers];
   const charges: any[] = [];
   const refs: any[] = [];
+  const products = catalog.products ?? [];
+  const offerProducts = catalog.offerProducts ?? [];
+  const funnel = catalog.funnel ?? [];
+  const withProduct = (row: any) => ({
+    ...row,
+    product: products.find((p) => p.id === row.productId),
+  });
   const extra = {
+    offerProduct: {
+      findMany: async ({ where }: any) =>
+        offerProducts
+          .filter((r) => r.offerId === where.offerId)
+          .map(withProduct)
+          .filter((r) => !where.product?.isActive || r.product?.isActive),
+    },
+    offerFunnelItem: {
+      findMany: async ({ where }: any) =>
+        funnel
+          .filter(
+            (r) =>
+              r.offerId === where.offerId &&
+              (where.isActive === undefined ||
+                (r.isActive !== false) === where.isActive) &&
+              (!where.role || r.role === where.role),
+          )
+          .map(withProduct)
+          .filter(
+            (r) =>
+              r.product &&
+              (!where.product?.isActive || r.product.isActive) &&
+              (!where.product?.ownerUserId ||
+                r.product.ownerUserId === where.product.ownerUserId),
+          ),
+    },
     offer: {
       findUnique: async ({ where }: any) =>
         offers.find((o) => o.code === where.code || o.id === where.id) ?? null,
@@ -83,7 +140,9 @@ export function makeOfferDb(
           (c) =>
             (!where.status || c.status === where.status) &&
             (!where.offerId || c.offerId === where.offerId) &&
-            c.snapshot?.parentChargeId === where.AND?.[0]?.snapshot?.equals,
+            c.snapshot?.parentChargeId === where.AND?.[0]?.snapshot?.equals &&
+            (where.AND?.[1] === undefined ||
+              c.snapshot?.funnelProductId === where.AND[1].snapshot.equals),
         ).length,
       create: async ({ data }: any) => {
         const row = {
@@ -155,7 +214,17 @@ export function makeOfferDb(
       return run;
     },
   };
-  return { prisma, base, offers, charges, refs, extra };
+  return {
+    prisma,
+    base,
+    offers,
+    charges,
+    refs,
+    extra,
+    products,
+    offerProducts,
+    funnel,
+  };
 }
 
 export const money = (v: any) => Number(new Prisma.Decimal(v).toString());

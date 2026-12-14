@@ -201,11 +201,11 @@ export class UpdateOfferDto {
   @ApiPropertyOptional({
     type: () => [OfferFunnelItemDto],
     description:
-      'Funil completo (envie sempre inteiro): até 5 BUMP, 1 UPSELL e 1 DOWNSELL; downsell exige upsell',
+      'Funil completo (envie sempre inteiro): BUMP, UPSELL e DOWNSELL; downsell exige upsell',
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(7)
+  @ArrayMaxSize(50)
   @ValidateNested({ each: true })
   @Type(() => OfferFunnelItemDto)
   funnel?: OfferFunnelItemDto[];

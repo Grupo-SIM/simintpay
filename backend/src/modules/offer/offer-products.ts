@@ -23,7 +23,6 @@ export function readProductFiles(raw: unknown): FulfillmentFile[] {
 }
 
 export const MAX_OFFER_PRODUCTS = 20;
-export const MAX_FUNNEL = { BUMP: 5, UPSELL: 1, DOWNSELL: 1 } as const;
 
 export type OfferProductInput = {
   /** Produto existente do titular. Sem ele, um produto novo é criado com `name`. */
@@ -116,13 +115,6 @@ export function funnelItemIssues(
         );
     }
   });
-  for (const role of FULFILLMENT_ROLES) {
-    const count = items.filter((i) => i.role === role).length;
-    if (count > MAX_FUNNEL[role])
-      issues.push(
-        `Máximo de ${MAX_FUNNEL[role]} ${role === 'BUMP' ? 'order bumps' : role === 'UPSELL' ? 'upsell' : 'downsell'} por oferta`,
-      );
-  }
   if (
     items.some((i) => i.role === 'DOWNSELL') &&
     !items.some((i) => i.role === 'UPSELL')

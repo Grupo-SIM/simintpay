@@ -13,6 +13,7 @@ function setup(
     chargeStatus?: string;
     txStatus?: string;
     extraOffers?: any[];
+    products?: any[];
   } = {},
 ) {
   const offer = {
@@ -40,6 +41,10 @@ function setup(
   const prisma: any = {
     charge: { findUnique: async () => charge },
     transaction: { findUnique: async () => tx },
+    product: {
+      findMany: async ({ where }: any) =>
+        (over.products ?? []).filter((p) => where.id.in.includes(p.id)),
+    },
     offer: {
       findUnique: async ({ where }: any) =>
         offers.find((o) => o.id === where.id) ?? null,
@@ -201,5 +206,86 @@ describe('markChargeSettled hook', () => {
       { transactionId: 'tx', kind: 'PAID' },
       { transactionId: 'tx', kind: 'REFUNDED' },
     ]);
+  });
+});
+
+describe('pedido com vários produtos', () => {
+  const product = (n: number, over: Record<string, unknown> = {}) => ({
+    id: `p${n}`,
+    name: `Produto ${n}`,
+    emailBody: `Texto ${n}`,
+    redirectUrl: null,
+    files: [
+      {
+        fileName: `p${n}.pdf`,
+        fileUrl: `https://gateway.storjshare.io/p${n}.pdf`,
+      },
+    ],
+    ...over,
+  });
+  const item = (n: number, role = 'MAIN') => ({
+    role,
+    offerId: 'offer-1',
+    productId: `p${n}`,
+    title: `Produto ${n}`,
+    amountCents: 1000 * n,
+  });
+
+  test('5 produtos entregáveis geram um único e-mail com os 5 materiais', async () => {
+    const f = setup(null, {
+      products: [1, 2, 3, 4, 5].map((n) => product(n)),
+      items: [1, 2, 3, 4, 5].map((n) => item(n)),
+    });
+    expect(
+      await f.service.deliver({ transactionId: 'tx-1', kind: 'PAID' }),
+    ).toBe('done');
+    expect(f.emails).toHaveLength(1);
+    const [kind, mail] = f.emails[0];
+    expect(kind).toBe('ebook');
+    expect(mail.attachments.map((a: any) => a.filename)).toEqual([
+      'p1.pdf',
+      'p2.pdf',
+      'p3.pdf',
+      'p4.pdf',
+      'p5.pdf',
+    ]);
+    for (const n of [1, 2, 3, 4, 5]) expect(mail.body).toContain(`Texto ${n}`);
+    expect(mail.title).toBe(
+      'Curso + Produto 2 + Produto 3 + Produto 4 + Produto 5',
+    );
+  });
+
+  test('repetir o evento de pagamento não reenvia o e-mail', async () => {
+    const f = setup(null, {
+      products: [1, 2, 3].map((n) => product(n)),
+      items: [1, 2, 3].map((n) => item(n)),
+    });
+    const paid = { transactionId: 'tx-1', kind: 'PAID' as const };
+    await f.service.deliver(paid);
+    await f.service.deliver(paid);
+    expect(f.emails).toHaveLength(1);
+  });
+
+  test('produto principal único mantém o texto puro e bumps levam o título', async () => {
+    const f = setup(null, {
+      products: [product(1), product(2)],
+      items: [item(1), item(2, 'BUMP')],
+    });
+    await f.service.deliver({ transactionId: 'tx-1', kind: 'PAID' });
+    expect(f.emails).toHaveLength(1);
+    expect(f.emails[0][1].body).toBe('Texto 1\n\n— Produto 2 —\nTexto 2');
+  });
+
+  test('upsell entrega só o material do próprio produto', async () => {
+    const f = setup(null, {
+      products: [product(1), product(2)],
+      items: [item(2, 'UPSELL')],
+    });
+    await f.service.deliver({ transactionId: 'tx-1', kind: 'PAID' });
+    expect(f.emails).toHaveLength(1);
+    expect(f.emails[0][1].attachments.map((a: any) => a.filename)).toEqual([
+      'p2.pdf',
+    ]);
+    expect(f.emails[0][1].body).toBe('Texto 2');
   });
 });

@@ -111,49 +111,79 @@ describe('checkFulfillment funnel write rules', () => {
 });
 
 describe('public bumps', () => {
-  const parent = (bumps: unknown[]) => ({
-    id: 'main',
+  const product = (id: string, name: string, extra = {}) => ({
+    id,
+    name,
+    description: null,
+    imageUrl: null,
+    isActive: true,
     ownerUserId: 'u1',
-    fulfillment: { bumps },
+    ...extra,
   });
+  const item = (productId: string, role: string, over = {}) => ({
+    offerId: 'main',
+    productId,
+    role,
+    amountCents: 2000,
+    originalAmountCents: null,
+    headline: null,
+    countdownSeconds: null,
+    isActive: true,
+    ...over,
+  });
+  const products = [
+    product('p1', 'Bump'),
+    product('p2', 'Up', { imageUrl: 'img' }),
+    product('p3', 'Down'),
+  ];
+  const withFunnel = (rows: any[]) =>
+    new OfferService(
+      {
+        offerFunnelItem: {
+          findMany: async ({ where }: any) =>
+            rows
+              .filter((r) => where.isActive === undefined || r.isActive)
+              .map((r) => ({
+                ...r,
+                product: products.find((p) => p.id === r.productId),
+              })),
+        },
+      } as any,
+      {} as any,
+    ) as any;
+  const main = { id: 'main', ownerUserId: 'u1', code: 'MAIN', currency: 'BRL' };
 
-  test('skips inactive entries and nulls non-discount original prices', async () => {
-    const out = await (service() as any).publicBumps(
-      parent([
-        {
-          offerId: 'b1',
-          role: 'BUMP',
-          headline: 'Oi',
-          originalAmountCents: 1500,
-        },
-        {
-          offerId: 'up',
-          role: 'UPSELL',
-          originalAmountCents: 9000,
-          countdownSeconds: 120,
-        },
-        { offerId: 'dn', role: 'DOWNSELL', isActive: false },
-      ]),
-      new Date(),
-    );
-    expect(out.map((b: any) => b.code)).toEqual(['B1', 'UP']);
+  test('skips inactive entries, keys items by product id and nulls non-discount original prices', async () => {
+    const out = await withFunnel([
+      item('p1', 'BUMP', { headline: 'Oi', originalAmountCents: 1500 }),
+      item('p2', 'UPSELL', {
+        amountCents: 5000,
+        originalAmountCents: 9000,
+        countdownSeconds: 120,
+      }),
+      item('p3', 'DOWNSELL', { isActive: false }),
+    ]).publicBumps(main);
+    expect(out.map((b: any) => b.code)).toEqual(['p1', 'p2']);
     expect(out[0]).toMatchObject({
       headline: 'Oi',
       originalAmountCents: null,
       countdownSeconds: null,
+      imageUrl: null,
     });
     expect(out[1]).toMatchObject({
       headline: null,
       originalAmountCents: 9000,
       countdownSeconds: 120,
     });
+    expect(out[1].imageUrl).toContain(
+      '/ofertas/public/MAIN/produtos/p2/imagem',
+    );
   });
 
-  test('a BUMP entry carrying a countdown is invalid and reads as empty', async () => {
-    const out = await (service() as any).publicBumps(
-      parent([{ offerId: 'b1', role: 'BUMP', countdownSeconds: 60 }]),
-      new Date(),
-    );
-    expect(out).toEqual([]);
+  test('a BUMP never exposes a countdown', async () => {
+    const out = await withFunnel([
+      item('p1', 'BUMP', { countdownSeconds: 60 }),
+    ]).publicBumps(main);
+    expect(out[0].countdownSeconds).toBeNull();
   });
 });

@@ -392,28 +392,33 @@ export class OfferService {
       existing.id,
     );
     if (items) assertOfferItems(items.write);
+    const data: Prisma.OfferUpdateInput = {
+      ...this.persistable(normalized),
+      ...(destination
+        ? {
+            owner: { connect: { id: ownerUserId } },
+            platformTag,
+          }
+        : {}),
+      name: dto.name,
+      description: dto.description,
+      isActive: dto.isActive,
+      expiresAt:
+        dto.expiresAt === null
+          ? null
+          : dto.expiresAt
+            ? new Date(dto.expiresAt)
+            : undefined,
+      maxUses: dto.maxUses,
+      fulfillment,
+    };
+    // Edição sem produtos, funil nem entrega: um único UPDATE, sem transação.
+    if (!items) return this.prisma.offer.update({ where: { id }, data });
     return this.prisma.$transaction(async (tx) => {
-      const saved = await tx.offer.update({
-        where: { id },
-        data: {
-          ...this.persistable(normalized),
-          ...(destination ? { ownerUserId, platformTag } : {}),
-          name: dto.name,
-          description: dto.description,
-          isActive: dto.isActive,
-          expiresAt:
-            dto.expiresAt === null
-              ? null
-              : dto.expiresAt
-                ? new Date(dto.expiresAt)
-                : undefined,
-          maxUses: dto.maxUses,
-          fulfillment,
-        },
-      });
-      if (items) await writeOfferItems(tx, saved, items.write);
+      const saved = await tx.offer.update({ where: { id }, data });
+      await writeOfferItems(tx, saved, items.write);
       if (dto.fulfillment !== undefined) await this.applyDelivery(tx, id, dto);
-      return items ? tx.offer.findUniqueOrThrow({ where: { id } }) : saved;
+      return tx.offer.findUniqueOrThrow({ where: { id } });
     });
   }
 
