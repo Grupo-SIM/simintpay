@@ -13,10 +13,15 @@
  *   EBOOK_ID              — (opcional) UUID genérico para autores sem conta simpay
  */
 
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient as SimpayPrisma } from '@prisma/client';
 import { Client as PgClient } from 'pg';
 
-const simpay = new SimpayPrisma();
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error('DATABASE_URL não configurado');
+const simpay = new SimpayPrisma({
+  adapter: new PrismaPg({ connectionString: databaseUrl }),
+});
 
 const EBOOK_USER_ID =
   process.env.EBOOK_ID || 'd4fbf80f-6f13-4bc6-8e15-ebook00000001';
