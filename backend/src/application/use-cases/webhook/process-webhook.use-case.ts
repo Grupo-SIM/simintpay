@@ -7,6 +7,7 @@ import {
   linkChargeReference,
   settleFinalNet,
 } from '../../../modules/platform-core/link-settlement';
+import { partialRefundWalletDebited } from '../../../modules/platform-core/partial-refund';
 import { markChargeSettled } from '../../../modules/billing-core/charge-settlement';
 import { CheckoutEventsService } from '../../services/checkout-events.service';
 import { notifyZeroGrauPaymentStatus } from '../../../modules/zero-grau/services/zero-grau-webhook-notifier';
@@ -316,11 +317,19 @@ export class ProcessWebhookUseCase {
           if (settled) await markChargeSettled(p, t.id, nextStatus);
           return settled;
         }
+        const fromMediation = t.status === TransactionStatus.IN_MEDIATION;
         if (
-          t.status === TransactionStatus.COMPLETED &&
-          ['refunded', 'chargeback', 'in_mediation'].includes(status)
-        )
+          (t.status === TransactionStatus.COMPLETED &&
+            ['refunded', 'chargeback', 'in_mediation'].includes(status)) ||
+          (fromMediation && ['paid', 'refunded', 'chargeback'].includes(status))
+        ) {
           creditAmount = await creditedSettlementAmount(p, t.id, creditAmount);
+          // Partial refunds already returned part of the credit: only the remainder is reverted.
+          if (status === 'refunded' || status === 'chargeback')
+            creditAmount = creditAmount.sub(
+              await partialRefundWalletDebited(p, t.id),
+            );
+        }
         const claimed = await p.transaction.updateMany({
           where: { id: t.id, status: t.status },
           data: { previousStatus: t.status, status: nextStatus },
@@ -343,8 +352,12 @@ export class ProcessWebhookUseCase {
 
           if (status === 'paid') {
             balanceDelta = creditAmount;
+            // Mediation held the funds in `locked`: release them back to balance.
+            if (fromMediation) lockedDelta = creditAmount.neg();
           } else if (status === 'refunded' || status === 'chargeback') {
-            balanceDelta = creditAmount.neg();
+            // From mediation the funds sit in `locked`, not in `balance`.
+            if (fromMediation) lockedDelta = creditAmount.neg();
+            else balanceDelta = creditAmount.neg();
           } else if (status === 'in_mediation') {
             balanceDelta = creditAmount.neg();
             lockedDelta = creditAmount;
@@ -372,7 +385,7 @@ export class ProcessWebhookUseCase {
           });
         }
 
-        if (nextStatus === TransactionStatus.COMPLETED) {
+        if (nextStatus === TransactionStatus.COMPLETED && !fromMediation) {
           await this.affiliateCommission.applyForTransaction(p, {
             transactionId: t.id,
             referredUserId: t.userId,

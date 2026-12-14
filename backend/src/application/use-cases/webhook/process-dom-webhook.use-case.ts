@@ -596,13 +596,21 @@ export class ProcessDomWebhookUseCase {
           if (settled) await markChargeSettled(p, existing.id, nextStatus);
           return settled;
         }
+        const fromMediation =
+          existing.status === TransactionStatus.IN_MEDIATION;
         if (
-          existing.status === TransactionStatus.COMPLETED &&
-          [
-            TransactionStatus.REFUNDED,
-            TransactionStatus.CHARGEBACK,
-            TransactionStatus.IN_MEDIATION,
-          ].includes(nextStatus as never)
+          (existing.status === TransactionStatus.COMPLETED &&
+            [
+              TransactionStatus.REFUNDED,
+              TransactionStatus.CHARGEBACK,
+              TransactionStatus.IN_MEDIATION,
+            ].includes(nextStatus as never)) ||
+          (fromMediation &&
+            [
+              TransactionStatus.COMPLETED,
+              TransactionStatus.REFUNDED,
+              TransactionStatus.CHARGEBACK,
+            ].includes(nextStatus as never))
         ) {
           delta = await creditedSettlementAmount(p, existing.id, delta);
           // Partial refunds already returned part of the credit: only the remainder is reverted.
@@ -645,6 +653,15 @@ export class ProcessDomWebhookUseCase {
           existing.status !== TransactionStatus.COMPLETED
         ) {
           balanceDelta = delta;
+          // Mediation held the funds in `locked`: release them back to balance.
+          if (fromMediation) lockedDelta = delta.neg();
+        } else if (
+          (nextStatus === TransactionStatus.REFUNDED ||
+            nextStatus === TransactionStatus.CHARGEBACK) &&
+          fromMediation
+        ) {
+          // Funds are in `locked`: release them without touching balance.
+          lockedDelta = delta.neg();
         } else if (
           (nextStatus === TransactionStatus.REFUNDED ||
             nextStatus === TransactionStatus.CHARGEBACK) &&
@@ -677,7 +694,8 @@ export class ProcessDomWebhookUseCase {
 
         if (
           nextStatus === TransactionStatus.COMPLETED &&
-          existing.status !== TransactionStatus.COMPLETED
+          existing.status !== TransactionStatus.COMPLETED &&
+          !fromMediation
         ) {
           await this.affiliateCommission.applyForTransaction(p, {
             transactionId: existing.id,
@@ -687,7 +705,7 @@ export class ProcessDomWebhookUseCase {
         } else if (
           (nextStatus === TransactionStatus.REFUNDED ||
             nextStatus === TransactionStatus.CHARGEBACK) &&
-          existing.status === TransactionStatus.COMPLETED
+          (existing.status === TransactionStatus.COMPLETED || fromMediation)
         ) {
           await this.affiliateCommission.reverseForTransaction(p, existing.id);
         }
