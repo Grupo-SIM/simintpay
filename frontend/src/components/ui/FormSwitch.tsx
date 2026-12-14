@@ -19,7 +19,7 @@ export function FormSwitch({
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-6 w-11 items-center rounded-full cursor-pointer border-2 border-zinc-400/40 transition-colors',
+        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full cursor-pointer border-2 border-zinc-400/40 transition-colors',
         checked ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-600',
       )}
     >
