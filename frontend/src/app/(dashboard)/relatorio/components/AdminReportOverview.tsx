@@ -519,7 +519,7 @@ export default function AdminReportOverview({
         {/* ── Taxas Sim Int Pay: somente a margem aplicada ── */}
         <section className="flex flex-col gap-3">
           <h2 className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Lucro SimIntPay
+            Margem SimIntPay
           </h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {[

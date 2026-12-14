@@ -126,7 +126,7 @@ export function AtlasExtraCards({
             iconClassName="text-yellow-600 bg-yellow-50 dark:bg-yellow-950/30 dark:text-yellow-400"
           />
           <MetricCard
-            label="Lucro SimIntPay — Saque"
+            label="Margem SimIntPay — Saque"
             tooltip="R$ 2 por saque de afiliado aprovado."
             value={
               isLoading ? 'Carregando...' : formatBRL(data?.lucroSimpayDeSaque)
