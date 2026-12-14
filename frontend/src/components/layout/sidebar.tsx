@@ -32,16 +32,6 @@ import {
 import { endpoints } from '@/services/api/endpoints';
 import { useCurrentUser } from '@/hooks/use-current-user';
 
-const MENU_ITEMS = [
-  { href: '/painel', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/transacoes', icon: CreditCard, label: 'Transações' },
-  { href: '/saques', icon: ArrowDownToLine, label: 'Saques' },
-  { href: '/transferencias', icon: ArrowLeftRight, label: 'Transferências' },
-  { href: '/ofertas/assinantes', icon: Users, label: 'Assinantes' },
-  { href: '/cobrancas', icon: Receipt, label: 'Cobranças' },
-  { href: '/relatorio', icon: BarChart2, label: 'Relatórios' },
-];
-
 const RENOVADA_ITEMS = [
   { href: '/maquinetas', icon: Smartphone, label: 'Maquinetas' },
 ];
@@ -392,6 +382,16 @@ export function Sidebar() {
             href="/saques"
             icon={ArrowDownToLine}
             label="Saques"
+          />
+        )}
+        {!user?.isAdmin && (
+          <NavLink
+            open={open}
+            pathname={pathname}
+            labelStyle={labelStyle}
+            href="/transferencias"
+            icon={ArrowLeftRight}
+            label="Transferências"
           />
         )}
         {!user?.isAdmin && (
