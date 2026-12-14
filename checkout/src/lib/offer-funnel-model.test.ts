@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   firstFunnelStage,
   funnelChargeBody,
-  funnelPrice,
+  funnelAmount,
   nextFunnelStage,
 } from './offer-funnel-model';
 import type { PublicOffer } from './offer-checkout-model';
@@ -44,27 +44,27 @@ describe('offer funnel', () => {
     expect(nextFunnelStage(offer(['UPSELL']), 'upsell', false)).toBe('done');
   });
 
-  test('prices card at 1x and builds the child charge body', () => {
-    const pricing = {
-      options: [
-        {
-          installments: 1,
-          totalAmount: 11,
-          installmentAmount: 11,
-          interestAmount: 0,
-        },
-      ],
-      pixAmount: 10,
-      debitAmount: 10.5,
-    };
-    expect(funnelPrice(pricing, 'credit_card')).toBe(11);
-    expect(funnelPrice(pricing, 'pix')).toBe(10);
+  test('charges the funnel item amount and targets the main offer with funnelProductId', () => {
+    const o = offer(['UPSELL']);
+    const item = o.bumps![0];
+    expect(funnelAmount({ amountCents: 1990 })).toBe(19.9);
     const body = funnelChargeBody({
       method: 'pix',
       parentChargeId: 'ch1',
+      funnelProductId: item.code,
       customer: { name: 'Ana', email: 'a@b.co', document: '123', phone: '1' },
     });
     expect(body.parentChargeId).toBe('ch1');
+    expect(body.funnelProductId).toBe('B0');
     expect('card' in body).toBe(false);
+    expect('bumpCodes' in body).toBe(false);
+    const card = funnelChargeBody({
+      method: 'credit_card',
+      parentChargeId: 'ch1',
+      funnelProductId: 'B0',
+      customer: { name: 'Ana', email: 'a@b.co', document: '123', phone: '1' },
+      card: { token: 't' },
+    });
+    expect(card.installments).toBe(1);
   });
 });

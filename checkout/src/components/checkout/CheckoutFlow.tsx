@@ -77,6 +77,12 @@ export function CheckoutFlow({
     /** Ex.: "Pagamento único", "Mensal". */
     frequency?: string;
     itemsLabel?: string;
+    /** Preço "de" total, já formatado (riscado; só apresentação). */
+    originalPrice?: string;
+    /** Selo de desconto do total (ex.: "−20%"). */
+    discountBadge?: string;
+    /** Itens da oferta (só quando há mais de um), cada um com o "de" opcional. */
+    items?: { name: string; price: string; originalPrice?: string }[];
   };
   /** Conteúdo extra na etapa Pedido (ex.: order bumps). */
   orderExtra?: ReactNode;
@@ -259,9 +265,19 @@ export function CheckoutFlow({
                     )}
                   </div>
                   <div className="text-right lg:mt-1.5 lg:text-left">
+                    {product.originalPrice && (
+                      <div className="whitespace-nowrap text-[13px] tabular-nums text-[#7d778b] line-through">
+                        {product.originalPrice}
+                      </div>
+                    )}
                     <div className="whitespace-nowrap text-lg font-semibold tabular-nums lg:text-[26px]">
                       {product.price}
                     </div>
+                    {product.discountBadge && (
+                      <span className="mt-1 inline-block rounded-full bg-[linear-gradient(90deg,#a99ef8,#f6b67a)] px-2 py-0.5 text-[11px] font-semibold text-[#17131f]">
+                        {product.discountBadge}
+                      </span>
+                    )}
                     {product.frequency && (
                       <div className="text-xs text-[#a9a3b8]">
                         {product.frequency}
@@ -269,6 +285,26 @@ export function CheckoutFlow({
                     )}
                   </div>
                 </div>
+                {product.items && product.items.length > 0 && (
+                  <ul className="flex flex-col gap-1.5 border-t border-dashed border-white/[0.12] px-1.5 pt-3 lg:col-span-full lg:px-0">
+                    {product.items.map((item, i) => (
+                      <li
+                        key={`${i}-${item.name}`}
+                        className="flex items-baseline justify-between gap-3 text-[13px] text-[#c8c2d4] lg:text-sm"
+                      >
+                        <span className="min-w-0">{item.name}</span>
+                        <span className="whitespace-nowrap tabular-nums">
+                          {item.originalPrice && (
+                            <span className="mr-1.5 text-[#7d778b] line-through">
+                              {item.originalPrice}
+                            </span>
+                          )}
+                          {item.price}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
               {orderExtra}
               <div className="flex items-baseline justify-between px-2 lg:hidden">

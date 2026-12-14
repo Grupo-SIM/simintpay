@@ -32,7 +32,7 @@ import {
   StatusPill,
   SummaryRow,
 } from '@/components/checkout/ui';
-import { OrderBumpCard } from './OrderBumpCard';
+import { OrderBumpCard, discountLabel } from './OrderBumpCard';
 import { cx } from '@/utils/cx';
 import { PixDisplay, usePixConfirmation } from './PixPayment';
 import {
@@ -67,7 +67,10 @@ import {
   isRecurringOffer,
   mapBoletoResponse,
   offerAmount,
+  offerItemsView,
+  offerOriginalCents,
   orderBumpsOf,
+  orderTotalCents,
   type BoletoAddressFields,
   type BoletoResult,
   type OfferMethod,
@@ -592,9 +595,13 @@ export default function OfferCheckout({
     );
   const bumps = orderBumpsOf(offer);
   const chosenBumps = bumps.filter((b) => selectedBumps.includes(b.code));
-  const base =
-    offerAmount(offer) +
-    chosenBumps.reduce((n, b) => n + b.amountCents, 0) / 100;
+  const base = orderTotalCents(offer, selectedBumps) / 100;
+  const items = offerItemsView(offer);
+  const originalCents = offerOriginalCents(offer);
+  const originalOff = discountLabel(
+    offer.amountCents / 100,
+    originalCents != null ? originalCents / 100 : null,
+  );
   // Com cupom, os preços vêm da API já calculados sobre o valor descontado.
   const activePricing = voucher ? voucher.quote.pricing : pricing;
   const activeOptions = voucher ? voucher.quote.pricing.options : options;
@@ -622,6 +629,7 @@ export default function OfferCheckout({
     if (funnelBump)
       return (
         <OfferFunnelScreen
+          offerCode={code ?? ''}
           key={funnelBump.code}
           stage={funnelStage}
           bump={funnelBump}
@@ -743,7 +751,20 @@ export default function OfferCheckout({
         image: offer.imageUrl ?? undefined,
         price: money(offerAmount(offer)),
         frequency: recurring ? frequencyLabel(offer) : 'Pagamento único',
-        itemsLabel: `${1 + chosenBumps.length} ${chosenBumps.length ? 'itens' : 'item'}`,
+        itemsLabel: `${(items.length || 1) + chosenBumps.length} ${(items.length || 1) + chosenBumps.length > 1 ? 'itens' : 'item'}`,
+        originalPrice:
+          originalCents != null ? money(originalCents / 100) : undefined,
+        discountBadge: originalOff ?? undefined,
+        items: items.length
+          ? items.map((i) => ({
+              name: sanitizeCheckoutText(i.name),
+              price: money(i.amountCents / 100),
+              originalPrice:
+                i.originalAmountCents != null
+                  ? money(i.originalAmountCents / 100)
+                  : undefined,
+            }))
+          : undefined,
       }}
       total={recurring && trialDaysOf(offer) > 0 ? money(0) : money(total)}
       totalCaption={recurring ? frequencyLabel(offer) : 'Pagamento único'}
@@ -809,6 +830,22 @@ export default function OfferCheckout({
       }
       asideRows={
         <>
+          {items.map((i, idx) => (
+            <SummaryRow
+              key={`${idx}-${i.name}`}
+              label={sanitizeCheckoutText(i.name)}
+              value={
+                <>
+                  {i.originalAmountCents != null && (
+                    <span className="mr-1.5 text-[#7d778b] line-through">
+                      {money(i.originalAmountCents / 100)}
+                    </span>
+                  )}
+                  {money(i.amountCents / 100)}
+                </>
+              }
+            />
+          ))}
           {chosenBumps.map((b) => (
             <SummaryRow
               key={b.code}

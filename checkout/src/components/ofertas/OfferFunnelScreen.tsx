@@ -2,8 +2,9 @@
 
 /**
  * Tela pós-compra de upsell/downsell do checkout de ofertas. O pedido principal já está pago:
- * cartão cobra a oferta à vista com um clique (re-tokenizando o cartão já digitado), PIX gera um
- * novo código. A cobrança filha é `POST /ofertas/public/:code/charge` com `parentChargeId`.
+ * cartão cobra o item à vista com um clique (re-tokenizando o cartão já digitado), PIX gera um
+ * novo código. A cobrança filha é `POST /ofertas/public/:code/charge` (código da oferta PRINCIPAL) com
+ * `parentChargeId` + `funnelProductId`; o preço é o `amountCents` do item, sem buscar outra oferta.
  * Em `preview` (prévia do dashboard) nada é buscado nem cobrado: usa os dados do rascunho.
  */
 import { useEffect, useState } from 'react';
@@ -23,19 +24,12 @@ import {
   Spinner,
   formatCurrency,
 } from '@/components/checkout/ui';
-import { CheckoutLoadingScreen } from '@/components/checkout/CheckoutStateScreens';
 import {
   isDeclined,
-  type OfferCheckoutPricing,
   type OfferMethod,
   type PublicBump,
-  type PublicOffer,
 } from '@/lib/offer-checkout-model';
-import {
-  acceptsFunnelMethod,
-  funnelChargeBody,
-  funnelPrice,
-} from '@/lib/offer-funnel-model';
+import { funnelAmount, funnelChargeBody } from '@/lib/offer-funnel-model';
 import { tokenizeTypedCard, type TypedCard } from './offer-card-token';
 import { useFunnelCountdown } from './useFunnelCountdown';
 
@@ -91,6 +85,7 @@ const api = (code: string) =>
   `${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}`;
 
 export function OfferFunnelScreen({
+  offerCode,
   stage,
   bump,
   method,
@@ -101,6 +96,8 @@ export function OfferFunnelScreen({
   onAccepted,
   onDeclined,
 }: {
+  /** Código da oferta PRINCIPAL (URL da cobrança). */
+  offerCode: string;
   stage: 'upsell' | 'downsell';
   bump: PublicBump;
   method: OfferMethod;
@@ -113,54 +110,18 @@ export function OfferFunnelScreen({
   onAccepted: (accepted: AcceptedFunnelOffer) => void;
   onDeclined: () => void;
 }) {
-  const [target, setTarget] = useState<{
-    offer: PublicOffer;
-    pricing: OfferCheckoutPricing;
-  } | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pix, setPix] = useState<FunnelPix | null>(null);
   const [confirmed, setConfirmed] = useState(false);
 
-  useEffect(() => {
-    if (preview) return;
-    let alive = true;
-    Promise.all([
-      fetch(api(bump.code)).then((r) => (r.ok ? r.json() : Promise.reject())),
-      fetch(`${api(bump.code)}/pricing`).then((r) =>
-        r.ok ? r.json() : Promise.reject(),
-      ),
-    ])
-      .then(([offer, pricing]) => {
-        if (!alive) return;
-        if (!acceptsFunnelMethod(offer, method)) setLoadFailed(true);
-        else setTarget({ offer, pricing });
-      })
-      .catch(() => alive && setLoadFailed(true));
-    return () => {
-      alive = false;
-    };
-  }, [bump.code, method, preview]);
-
-  // Sem a oferta (indisponível ou sem o meio do pedido), o funil segue sem ela.
-  useEffect(() => {
-    if (loadFailed) onDeclined();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadFailed]);
-
-  const price = target
-    ? funnelPrice(target.pricing, method)
-    : bump.amountCents / 100;
+  const price = funnelAmount(bump);
   const accepted = { code: bump.code, name: bump.name, amount: price };
 
   usePixConfirmation(pix?.id ?? null, confirmed, () => {
     setConfirmed(true);
     onAccepted(accepted);
   });
-
-  if (!target && !preview)
-    return <CheckoutLoadingScreen message="Carregando a oferta…" />;
 
   const isCard = method !== 'pix';
 
@@ -187,13 +148,14 @@ export function OfferFunnelScreen({
         }
         tokenized = res.card;
       }
-      const res = await fetch(`${api(bump.code)}/charge`, {
+      const res = await fetch(`${api(offerCode)}/charge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...funnelChargeBody({
             method,
             parentChargeId,
+            funnelProductId: bump.code,
             customer,
             card: tokenized,
           }),

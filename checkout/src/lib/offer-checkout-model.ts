@@ -29,17 +29,33 @@ export type PublicOffer = {
   imageUrl?: string | null;
   /** Código `PX-` do plano PIX de origem; chave do convite do Telegram. */
   pixPlanCode?: string | null;
-  /** Order bumps vendáveis com a oferta (`GET /ofertas/public/:code`). */
+  /** Itens principais da oferta, cada um com seu preço (ausente em respostas/prévias antigas). */
+  products?: PublicOfferProduct[];
+  /** Soma dos preços "de" dos itens; só vem quando supera `amountCents`. Apresentação apenas. */
+  originalAmountCents?: number | null;
+  /** Itens do funil da oferta (`GET /ofertas/public/:code`); `code` = id do produto. */
   bumps?: PublicBump[];
 };
 
+/** Item principal de uma oferta (`products[]` do GET público). */
+export type PublicOfferProduct = {
+  code: string | null;
+  name: string;
+  description: string | null;
+  amountCents: number;
+  /** Preço "de" riscado em centavos; só vem quando maior que `amountCents`. */
+  originalAmountCents?: number | null;
+};
+
 export type PublicBump = {
+  /** Id do produto do item do funil (não é código de oferta). */
   code: string;
   role: 'BUMP' | 'UPSELL' | 'DOWNSELL';
   name: string;
   description: string | null;
   amountCents: number;
-  /** Imagem da oferta no storage (rota pública do backend); ausente quando não há. */
+  currency?: string;
+  /** Imagem do produto no storage (rota pública do backend); ausente quando não há. */
   imageUrl?: string | null;
   /** Chamada em destaque definida no funil (substitui o título padrão da tela). */
   headline?: string | null;
@@ -54,6 +70,48 @@ export const orderBumpsOf = (offer: PublicOffer): PublicBump[] =>
   offer.renewalMode === 'NONE'
     ? (offer.bumps ?? []).filter((bump) => bump.role === 'BUMP')
     : [];
+
+/** Linha de item do resumo do pedido. */
+export type OrderItemView = {
+  name: string;
+  amountCents: number;
+  originalAmountCents: number | null;
+};
+
+const overPrice = (original: number | null | undefined, amount: number) =>
+  original != null && original > amount ? original : null;
+
+/**
+ * Itens principais para o resumo; só com mais de um produto (com 1 o cabeçalho atual basta).
+ * O "de" é apresentação: nunca altera o valor cobrado.
+ */
+export function offerItemsView(offer: PublicOffer): OrderItemView[] {
+  const products = offer.products ?? [];
+  if (products.length < 2) return [];
+  return products.map((p) => ({
+    name: p.name,
+    amountCents: p.amountCents,
+    originalAmountCents: overPrice(p.originalAmountCents, p.amountCents),
+  }));
+}
+
+/** "De" total da oferta (só quando supera o total); null caso contrário. */
+export const offerOriginalCents = (offer: PublicOffer): number | null =>
+  overPrice(offer.originalAmountCents, offer.amountCents);
+
+/** Total do pedido em centavos: oferta + order bumps marcados (por id de produto). */
+export function orderTotalCents(
+  offer: PublicOffer,
+  selectedBumpCodes: string[],
+): number {
+  const chosen = new Set(selectedBumpCodes);
+  return (
+    offer.amountCents +
+    orderBumpsOf(offer)
+      .filter((b) => chosen.has(b.code))
+      .reduce((n, b) => n + b.amountCents, 0)
+  );
+}
 
 const METHOD_FROM_BACKEND: Record<string, OfferMethod> = {
   PIX: 'pix',
@@ -123,6 +181,7 @@ export function chargeBody(input: {
   installments: number;
   card?: Card;
   address?: BoletoAddressFields;
+  /** Ids de produto dos order bumps marcados. */
   bumpCodes?: string[];
   voucherCode?: string;
 }) {

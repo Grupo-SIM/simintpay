@@ -8,6 +8,9 @@ import {
   isDeclined,
   isRecurringOffer,
   mapBoletoResponse,
+  offerItemsView,
+  offerOriginalCents,
+  orderTotalCents,
   type PublicOffer,
 } from './offer-checkout-model';
 import { maskCep } from './input-masks';
@@ -165,5 +168,107 @@ describe('offer checkout model', () => {
     expect(maskCep('50000')).toBe('50000');
     expect(maskCep('50000000')).toBe('50000-000');
     expect(maskCep('50.000-0009999')).toBe('50000-000');
+  });
+});
+
+describe('products and bumps by product id', () => {
+  const base = {
+    code: 'OF-1',
+    name: 'Kit',
+    description: null,
+    amountCents: 10000,
+    acceptedMethods: ['PIX'],
+    maxInstallments: 1,
+    renewalMode: 'NONE' as const,
+    intervalType: null,
+    intervalCount: null,
+    bumps: [
+      {
+        code: 'prod-a',
+        role: 'BUMP' as const,
+        name: 'A',
+        description: null,
+        amountCents: 1500,
+      },
+      {
+        code: 'prod-b',
+        role: 'BUMP' as const,
+        name: 'B',
+        description: null,
+        amountCents: 700,
+      },
+      {
+        code: 'prod-u',
+        role: 'UPSELL' as const,
+        name: 'U',
+        description: null,
+        amountCents: 900,
+      },
+    ],
+  };
+
+  test('total sums the offer with only the selected BUMP product ids', () => {
+    expect(orderTotalCents(base, [])).toBe(10000);
+    expect(orderTotalCents(base, ['prod-b'])).toBe(10700);
+    expect(orderTotalCents(base, ['prod-a', 'prod-b', 'prod-u', 'x'])).toBe(
+      12200,
+    );
+  });
+
+  test('items view only appears with several products and hides non-discounts', () => {
+    expect(
+      offerItemsView({
+        ...base,
+        products: [
+          { code: 'p', name: 'X', description: null, amountCents: 10000 },
+        ],
+      }),
+    ).toEqual([]);
+    expect(offerItemsView(base)).toEqual([]);
+    const items = offerItemsView({
+      ...base,
+      products: [
+        {
+          code: 'p1',
+          name: 'X',
+          description: null,
+          amountCents: 6000,
+          originalAmountCents: 9000,
+        },
+        {
+          code: 'p2',
+          name: 'Y',
+          description: null,
+          amountCents: 4000,
+          originalAmountCents: 4000,
+        },
+      ],
+    });
+    expect(items.map((i) => i.originalAmountCents)).toEqual([9000, null]);
+  });
+
+  test('aggregate "de" only when it exceeds the total', () => {
+    expect(offerOriginalCents({ ...base, originalAmountCents: 15000 })).toBe(
+      15000,
+    );
+    expect(
+      offerOriginalCents({ ...base, originalAmountCents: 10000 }),
+    ).toBeNull();
+    expect(offerOriginalCents(base)).toBeNull();
+  });
+
+  test('charge body sends product ids in bumpCodes', () => {
+    const body = chargeBody({
+      method: 'pix',
+      customer: {
+        name: 'Ana',
+        email: 'a@b.co',
+        document: '12345678901',
+        phone: '1',
+      },
+      installments: 1,
+      bumpCodes: ['prod-a'],
+    });
+    expect(body.bumpCodes).toEqual(['prod-a']);
   });
 });

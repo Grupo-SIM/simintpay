@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import OfferCheckout from '@/components/ofertas/OfferCheckout';
-import { isOfferPreviewMessage, validPricing } from '@/lib/offer-preview';
+import { parseOfferPreviewDraft, validPricing } from '@/lib/offer-preview';
 import type {
   OfferCheckoutPricing,
   PublicOffer,
@@ -53,9 +53,10 @@ export function OfferPreview({ allowedOrigins }: { allowedOrigins: string[] }) {
         });
         return;
       }
-      if (!isOfferPreviewMessage(event.data)) return;
+      const parsed = parseOfferPreviewDraft(event.data);
+      if (!parsed) return;
       clearTimeout(timeout);
-      setDraft(event.data.draft);
+      setDraft(parsed);
       setRevision((value) => value + 1);
       setFailed(false);
     };
@@ -104,6 +105,7 @@ export function OfferPreview({ allowedOrigins }: { allowedOrigins: string[] }) {
             version: 1,
             requestId,
             bumpCodes,
+            bumpProductIds: bumpCodes,
           },
           parentOrigin,
         );

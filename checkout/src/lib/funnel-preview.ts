@@ -12,6 +12,13 @@ export type FunnelPreviewDraft = {
   }[];
 };
 
+/** Id do item: aceita `id`, `productId` ou o formato antigo `offerId`. */
+function withId(value: unknown): unknown {
+  if (!value || typeof value !== 'object') return value;
+  const { productId, offerId, ...rest } = value as Record<string, unknown>;
+  return { ...rest, id: rest.id ?? productId ?? offerId };
+}
+
 /** Only public offer fields cross the preview boundary. */
 export function isFunnelPreviewMessage(
   value: unknown,
@@ -25,13 +32,14 @@ export function isFunnelPreviewMessage(
     typeof message.draft !== 'object'
   )
     return false;
-  const draft = message.draft as Record<string, unknown>;
+  const rawDraft = message.draft as Record<string, unknown>;
   if (
-    Object.keys(draft).length !== 1 ||
-    !Array.isArray(draft.offers) ||
-    !draft.offers.length
+    Object.keys(rawDraft).length !== 1 ||
+    !Array.isArray(rawDraft.offers) ||
+    !rawDraft.offers.length
   )
     return false;
+  const draft = { offers: rawDraft.offers.map(withId) };
   const ids = new Set<string>();
   return (
     draft.offers.some(
@@ -120,10 +128,11 @@ export function nextFunnelPreviewOffer(
 export function normalizeFunnelPreviewDraft(
   draft: FunnelPreviewDraft,
 ): FunnelPreviewDraft {
+  const offers = draft.offers.map((offer) => withId(offer) as typeof offer);
   return {
     offers: [
-      ...draft.offers.filter((offer) => offer.role === 'UPSELL'),
-      ...draft.offers.filter((offer) => offer.role === 'DOWNSELL'),
+      ...offers.filter((offer) => offer.role === 'UPSELL'),
+      ...offers.filter((offer) => offer.role === 'DOWNSELL'),
     ],
   };
 }

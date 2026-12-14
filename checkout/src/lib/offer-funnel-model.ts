@@ -1,5 +1,4 @@
 import type {
-  OfferCheckoutPricing,
   OfferMethod,
   PublicBump,
   PublicOffer,
@@ -15,7 +14,7 @@ export const FUNNEL_METHODS: OfferMethod[] = [
   'debit_card',
 ];
 
-/** Oferta ligada à principal com o papel pedido (`Offer.fulfillment.bumps`, via GET público). */
+/** Item do funil com o papel pedido (`bumps[]` do GET público). */
 export const funnelOfferOf = (
   offer: PublicOffer,
   role: 'UPSELL' | 'DOWNSELL',
@@ -45,29 +44,16 @@ export function nextFunnelStage(
   return 'done';
 }
 
-/** A oferta do funil precisa aceitar o meio já usado no pedido principal. */
-export const acceptsFunnelMethod = (
-  funnelOffer: { acceptedMethods: string[] },
-  method: OfferMethod,
-) => funnelOffer.acceptedMethods.includes(method.toUpperCase());
+/** Valor cobrado do item do funil em reais: sempre o `amountCents` do item, à vista. */
+export const funnelAmount = (item: { amountCents: number }) =>
+  item.amountCents / 100;
 
-/** Valor cobrado do comprador no meio do pedido principal (cartão sempre à vista). */
-export function funnelPrice(
-  pricing: OfferCheckoutPricing,
-  method: OfferMethod,
-): number {
-  if (method === 'pix') return pricing.pixAmount;
-  if (method === 'debit_card') return pricing.debitAmount;
-  return (
-    pricing.options.find((option) => option.installments === 1)?.totalAmount ??
-    pricing.pixAmount
-  );
-}
-
-/** Corpo de `POST /ofertas/public/:code/charge` do upsell/downsell. */
+/** Corpo de `POST /ofertas/public/:code/charge` (`:code` = oferta principal) do upsell/downsell. */
 export function funnelChargeBody(input: {
   method: OfferMethod;
   parentChargeId: string;
+  /** `code` (id do produto) do item UPSELL/DOWNSELL; a URL usa o código da oferta principal. */
+  funnelProductId: string;
   customer: { name: string; email: string; document: string; phone: string };
   card?: Record<string, string | undefined>;
 }) {
@@ -75,6 +61,7 @@ export function funnelChargeBody(input: {
   return {
     paymentMethod: method,
     parentChargeId: input.parentChargeId,
+    funnelProductId: input.funnelProductId,
     customerName: customer.name,
     customerEmail: customer.email,
     customerDocument: customer.document,
