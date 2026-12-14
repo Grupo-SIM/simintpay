@@ -3,6 +3,7 @@ import {
   acquirerCostReais,
   cashbackCostReais,
 } from '../../helpers/acquirer-cost.helper';
+import { canRefundTransaction } from './refund-permission';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, TransactionStatus } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
@@ -327,10 +328,10 @@ export class GetTransactionDetailsUseCase {
     const saleCosts = tx
       ? ((await loadSaleCosts(this.prisma, [tx])).get(tx.id) ?? null)
       : null;
-    // Estorno iniciado na SimIntPay: só admin, venda aprovada, adquirente com suporte e saldo a estornar.
+    // Estorno iniciado na SimIntPay: admin ou dono da venda/plataforma (nunca coprodutor/afiliado).
     const refundable =
-      input.role === 'ADMIN' &&
       tx != null &&
+      (await canRefundTransaction(this.prisma, input, tx)) &&
       tx.status === TransactionStatus.COMPLETED &&
       this.gatewayResolver.capabilitiesFor(toAcquirer(tx.acquirer)).refund &&
       tx.amount.minus(tx.refundedAmount).gt(0);

@@ -133,7 +133,7 @@ export class TransactionsController {
   @Post(':id/estorno')
   @ApiOperation({
     summary:
-      'Estornar (total ou parcial) na adquirente; somente administrador. O saldo é revertido quando a adquirente confirma',
+      'Estornar (total ou parcial) na adquirente; administrador ou dono da venda/plataforma. O saldo é revertido quando a adquirente confirma',
   })
   async refundRoute(
     @CurrentUser() user: JwtPayload | undefined,

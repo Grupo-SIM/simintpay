@@ -1,13 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma, TransactionStatus } from '@prisma/client';
+import { canRefundTransaction } from './refund-permission';
 import { PrismaService } from '../../../infrastructure/database/prisma/prisma.service';
 import { PaymentGatewayResolver } from '../../../infrastructure/http/payment-gateway.resolver';
 import { toAcquirer } from '../../../core/services/acquirer.enum';
@@ -35,8 +35,6 @@ export class RefundTransactionUseCase {
     amount?: number;
     reason?: string;
   }) {
-    if (input.role !== 'ADMIN')
-      throw new ForbiddenException('Exige administrador');
     if (this.inFlight.has(input.id))
       throw new ConflictException('Já existe um estorno em andamento');
     this.inFlight.add(input.id);
@@ -49,6 +47,7 @@ export class RefundTransactionUseCase {
 
   private async run(input: {
     userId: string;
+    role: string;
     id: string;
     amount?: number;
     reason?: string;
@@ -57,6 +56,8 @@ export class RefundTransactionUseCase {
       where: { id: input.id },
       select: {
         id: true,
+        userId: true,
+        platformTag: true,
         status: true,
         amount: true,
         refundedAmount: true,
@@ -65,7 +66,8 @@ export class RefundTransactionUseCase {
         domTransactionId: true,
       },
     });
-    if (!tx) throw new NotFoundException('Transação não encontrada');
+    if (!tx || !(await canRefundTransaction(this.prisma, input, tx)))
+      throw new NotFoundException('Transação não encontrada');
     if (tx.status !== TransactionStatus.COMPLETED)
       throw new UnprocessableEntityException(
         'Só é possível estornar transações aprovadas',
@@ -109,7 +111,7 @@ export class RefundTransactionUseCase {
       message: input.reason?.trim() || undefined,
     });
     this.logger.warn(
-      `[Refund] admin=${input.userId} tx=${tx.id} acquirer=${acquirer} valor=${requested.toFixed(2)} motivo=${input.reason ?? '-'}`,
+      `[Refund] user=${input.userId} tx=${tx.id} acquirer=${acquirer} valor=${requested.toFixed(2)} motivo=${input.reason ?? '-'}`,
     );
     return {
       status: 'OK',

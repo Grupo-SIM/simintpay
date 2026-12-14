@@ -189,7 +189,7 @@ export default function TransacaoDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {isAdmin && id && data?.refundable && (
+          {id && data?.refundable && (
             <RefundTransactionDialog
               transactionId={id}
               remainingAmount={safeNum(data.refund?.remainingAmount)}
