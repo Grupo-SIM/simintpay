@@ -1089,7 +1089,18 @@ export default function PainelPage() {
                 ),
               },
               chargebackPrevention: { count: 0, amount: 0 },
-              chargebacks: { count: 0, amount: 0 },
+              chargebacks: {
+                count: Number(
+                  res.chargebacks && typeof res.chargebacks === 'object'
+                    ? (res.chargebacks as Record<string, unknown>).quantidade
+                    : 0,
+                ),
+                amount: Number(
+                  res.chargebacks && typeof res.chargebacks === 'object'
+                    ? (res.chargebacks as Record<string, unknown>).valor
+                    : 0,
+                ),
+              },
             },
             _adminMaster: true,
           };
@@ -2869,87 +2880,85 @@ export default function PainelPage() {
                   </div>
                 </div>
 
-                {/* Chargeback (plataforma client view) */}
-                {!adminMaster && (
-                  <div style={cardPad}>
-                    <p
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: 'var(--painel-fg-strong)',
-                        marginBottom: 16,
-                      }}
-                    >
-                      Chargeback
-                    </p>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        marginBottom: 16,
-                      }}
-                    >
-                      <div>
-                        <p
-                          style={{
-                            fontSize: 11,
-                            color: 'var(--painel-subtle)',
-                            marginBottom: 2,
-                          }}
-                        >
-                          Total em chargeback
-                        </p>
-                        <p
-                          style={{
-                            fontSize: 17,
-                            fontWeight: 700,
-                            color: '#ef4444',
-                          }}
-                        >
-                          <BlurValue
-                            show={showBalances}
-                            value={formatBRL(cb?.chargebacks?.amount ?? 0)}
-                          />
-                        </p>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <p
-                          style={{
-                            fontSize: 11,
-                            color: 'var(--painel-subtle)',
-                            marginBottom: 2,
-                          }}
-                        >
-                          Qtd. chargebacks
-                        </p>
-                        <p
-                          style={{
-                            fontSize: 17,
-                            fontWeight: 700,
-                            color: '#f59e0b',
-                          }}
-                        >
-                          {cb?.chargebacks?.count ?? 0}
-                        </p>
-                      </div>
+                {/* Chargeback (cliente/plataforma; admin master: soma de todas as plataformas) */}
+                <div style={cardPad}>
+                  <p
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: 'var(--painel-fg-strong)',
+                      marginBottom: 16,
+                    }}
+                  >
+                    Chargeback
+                  </p>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginBottom: 16,
+                    }}
+                  >
+                    <div>
+                      <p
+                        style={{
+                          fontSize: 11,
+                          color: 'var(--painel-subtle)',
+                          marginBottom: 2,
+                        }}
+                      >
+                        Total em chargeback
+                      </p>
+                      <p
+                        style={{
+                          fontSize: 17,
+                          fontWeight: 700,
+                          color: '#ef4444',
+                        }}
+                      >
+                        <BlurValue
+                          show={showBalances}
+                          value={formatBRL(cb?.chargebacks?.amount ?? 0)}
+                        />
+                      </p>
                     </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 12,
-                      }}
-                    >
-                      <CBRow
-                        label="Chargebacks"
-                        count={cb?.chargebacks?.count ?? 0}
-                        amount={cb?.chargebacks?.amount ?? 0}
-                        maxCount={maxCBCount}
-                        show={showBalances}
-                      />
+                    <div style={{ textAlign: 'right' }}>
+                      <p
+                        style={{
+                          fontSize: 11,
+                          color: 'var(--painel-subtle)',
+                          marginBottom: 2,
+                        }}
+                      >
+                        Qtd. chargebacks
+                      </p>
+                      <p
+                        style={{
+                          fontSize: 17,
+                          fontWeight: 700,
+                          color: '#f59e0b',
+                        }}
+                      >
+                        {cb?.chargebacks?.count ?? 0}
+                      </p>
                     </div>
                   </div>
-                )}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 12,
+                    }}
+                  >
+                    <CBRow
+                      label="Chargebacks"
+                      count={cb?.chargebacks?.count ?? 0}
+                      amount={cb?.chargebacks?.amount ?? 0}
+                      maxCount={maxCBCount}
+                      show={showBalances}
+                    />
+                  </div>
+                </div>
 
                 {/* 2ª coluna: Total em Vendas (Renovada / Bosque) */}
                 {painelPlataformaTag && !adminMaster && (
