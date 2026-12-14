@@ -95,6 +95,7 @@ type Stored = {
 const LEGACY_TOKEN_EVENTS = new Set([
   'purchase_approved',
   'purchase_refunded',
+  'chargeback',
   'subscription_activated',
   'subscription_renewed',
   'subscription_expired',
