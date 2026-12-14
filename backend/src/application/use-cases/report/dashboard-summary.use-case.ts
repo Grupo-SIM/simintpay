@@ -272,7 +272,7 @@ export class DashboardSummaryUseCase {
       (t) =>
         t.status === TransactionStatus.REFUNDED ||
         (t.status === TransactionStatus.COMPLETED &&
-          Number(t.refundedAmount || 0) > 0),
+          Number(t.refundedNetAmount || 0) > 0),
     );
     const totalRefunded = refundedTxs.reduce(
       (acc, t) =>
@@ -280,16 +280,35 @@ export class DashboardSummaryUseCase {
         Number(
           t.status === TransactionStatus.REFUNDED
             ? t.amount || 0
-            : t.refundedAmount || 0,
+            : t.refundedAmount || t.amount || 0,
         ),
       0,
     );
-    const chargebacksCount = txsInPeriod.filter(
-      (t) => t.status === TransactionStatus.CHARGEBACK,
-    ).length;
-    const chargebacksAmount = txsInPeriod
-      .filter((t) => t.status === TransactionStatus.CHARGEBACK)
-      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    // Chargeback conta na data do evento (mudança de status para CHARGEBACK),
+    // não na da criação da venda; sem histórico, cai em updatedAt.
+    const chargebackTxs = await this.prisma.transaction.findMany({
+      where: { userId, status: TransactionStatus.CHARGEBACK },
+      select: {
+        id: true,
+        amount: true,
+        updatedAt: true,
+        statusHistory: {
+          where: { toStatus: TransactionStatus.CHARGEBACK },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+    const chargebacksInPeriod = chargebackTxs.filter((t) => {
+      const eventAt = t.statusHistory?.[0]?.createdAt ?? t.updatedAt;
+      return eventAt >= start && eventAt <= end;
+    });
+    const chargebacksCount = chargebacksInPeriod.length;
+    const chargebacksAmount = chargebacksInPeriod.reduce(
+      (acc, t) => acc + Number(t.amount || 0),
+      0,
+    );
 
     // Participações em produtos de outros donos; já integram a carteira, aqui apenas informativas.
     const coproducao = await coproductionTotals(this.prisma, userId, {
