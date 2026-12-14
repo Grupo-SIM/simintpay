@@ -159,16 +159,17 @@ run(
 run(
   'charge debit may go negative and two submissions debit twice',
   async () => {
-    const user = await newUser({ isCompany: true });
+    const user = await newUser({ isCompany: true, clientStatus: 'APPROVED' });
     await fund(user.id, '50');
+    const master = await newUser();
     const body = { itens: [{ userId: user.id, amount: 80 }] };
-    const first = await controller().debitarCobrancas(body, { sub: 'master' });
+    const first = await controller().debitarCobrancas(body, { sub: master.id });
     expect(first.resultados[0]).toMatchObject({
       ok: true,
       ficouNegativo: true,
     });
     expect(await expectConsistent(user.id)).toEqual(['-30.00', '0.00']);
-    await controller().debitarCobrancas(body, { sub: 'master' });
+    await controller().debitarCobrancas(body, { sub: master.id });
     expect(await expectConsistent(user.id)).toEqual(['-110.00', '0.00']);
     expect(await db!.cobranca.count({ where: { userId: user.id } })).toBe(2);
   },
