@@ -15,8 +15,8 @@ type Choice = 'inherit' | 'on' | 'off';
 
 /**
  * Cashback DOM. No padrão global fica a configuração manual (ativo, custo e bônus a compradores de
- * outras adquirentes); usuários só decidem se o cashback fica ativo, herdando do global, e plataformas
- * partem desativadas e optam manualmente (o dono também pode ativar).
+ * outras adquirentes); tudo parte desativado: usuários herdam do global (ou personalizam) e plataformas optam
+ * manualmente (o dono também pode ativar).
  */
 export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
   const api = useClienteApi(),
@@ -85,7 +85,7 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
   const source = settings.data.meta?.sources?.[canonical]?.CASHBACK_DOM_ATIVO;
   const saved: Choice =
     global || platform || source === 'override'
-      ? (values.CASHBACK_DOM_ATIVO ?? (platform ? 0 : 1)) !== 0 &&
+      ? (values.CASHBACK_DOM_ATIVO ?? 0) !== 0 &&
         (!platform || source === 'override')
         ? 'on'
         : 'off'
@@ -93,7 +93,7 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
   const selected = choice ?? saved;
   const enabled =
     selected === 'inherit'
-      ? (globalValues.CASHBACK_DOM_ATIVO ?? 1) !== 0
+      ? (globalValues.CASHBACK_DOM_ATIVO ?? 0) !== 0
       : selected === 'on';
   const saveButton = (
     <button
