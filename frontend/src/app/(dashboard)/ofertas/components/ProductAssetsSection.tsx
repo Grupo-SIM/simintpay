@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/Toast';
 import { getDefaultApiBaseUrl } from '@/services/api/api.client';
 import { endpoints } from '@/services/api/endpoints';
 import { useClienteApi } from '../../cliente/_shared';
-import { OFFERS_QUERY_KEY } from '../offers';
+import { PRODUCTS_QUERY_KEY } from '../products';
 
 type FileView = { id: string; fileName: string; fileSize: number | null };
 
@@ -21,14 +21,15 @@ const sizeLabel = (bytes: number | null) =>
       ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
       : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-/** PDFs entregues ao comprador e imagem exibida quando a oferta é vendida como bump/upsell/downsell. */
-export function OfferAssetsSection({
-  offerId,
-  offerCode,
+/** PDFs entregues ao comprador e imagem exibida no checkout, por produto (`/produtos/:id/...`). */
+export function ProductAssetsSection({
+  productId,
+  offerCode = null,
   hasImage,
 }: {
-  offerId: string | null;
-  offerCode: string | null;
+  productId: string | null;
+  /** Código de uma oferta ativa que vende o produto; habilita a miniatura da imagem. */
+  offerCode?: string | null;
   hasImage: boolean;
 }) {
   const api = useClienteApi();
@@ -41,18 +42,18 @@ export function OfferAssetsSection({
     has: hasImage,
     version: 0,
   });
-  const filesKey = [OFFERS_QUERY_KEY, 'files', offerId];
+  const filesKey = [PRODUCTS_QUERY_KEY, 'files', productId];
   const files = useQuery({
     queryKey: filesKey,
-    enabled: Boolean(offerId),
+    enabled: Boolean(productId),
     queryFn: () =>
-      api.get<{ files: FileView[] }>(endpoints.ofertas.files(offerId!)),
+      api.get<{ files: FileView[] }>(endpoints.produtos.files(productId!)),
   });
 
-  if (!offerId)
+  if (!productId)
     return (
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        Salve a oferta para anexar PDFs de entrega e a imagem do funil.
+        Salve para anexar PDFs de entrega e a imagem do produto.
       </p>
     );
 
@@ -62,7 +63,7 @@ export function OfferAssetsSection({
     setBusy(true);
     try {
       await action();
-      void queryClient.invalidateQueries({ queryKey: [OFFERS_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [PRODUCTS_QUERY_KEY] });
     } catch (error) {
       toast({
         type: 'error',
@@ -80,7 +81,7 @@ export function OfferAssetsSection({
     for (const file of Array.from(picked)) body.append('files', file);
     void run(async () => {
       const res = await api.post<{ files: FileView[] }>(
-        endpoints.ofertas.files(offerId),
+        endpoints.produtos.files(productId),
         body,
       );
       queryClient.setQueryData(filesKey, res);
@@ -94,14 +95,14 @@ export function OfferAssetsSection({
     const body = new FormData();
     body.append('file', file);
     void run(async () => {
-      await api.post(endpoints.ofertas.image(offerId), body);
+      await api.post(endpoints.produtos.image(productId), body);
       setImage((current) => ({ has: true, version: current.version + 1 }));
     }, 'Não foi possível enviar a imagem.');
     if (imageInput.current) imageInput.current.value = '';
   };
 
   return (
-    <div className="grid gap-5" data-testid="offer-assets">
+    <div className="grid gap-5" data-testid="product-assets">
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -156,7 +157,7 @@ export function OfferAssetsSection({
                   onClick={() =>
                     void run(async () => {
                       const res = await api.delete<{ files: FileView[] }>(
-                        endpoints.ofertas.file(offerId, file.id),
+                        endpoints.produtos.file(productId, file.id),
                       );
                       queryClient.setQueryData(filesKey, res);
                     }, 'Não foi possível remover o arquivo.')
@@ -175,11 +176,14 @@ export function OfferAssetsSection({
           Imagem no checkout (PNG, JPG, WEBP ou GIF, até 5 MB)
         </span>
         <div className="flex items-center gap-3">
-          {image.has && offerCode && (
+          {image.has && !offerCode && (
+            <span className="text-xs text-zinc-500">Imagem cadastrada</span>
+          )}
+          {image.has && offerCode && productId && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={`${getDefaultApiBaseUrl()}${endpoints.ofertas.publicImage(offerCode)}?v=${image.version}`}
-              alt="Imagem da oferta"
+              src={`${getDefaultApiBaseUrl()}${endpoints.produtos.publicImage(offerCode, productId)}?v=${image.version}`}
+              alt="Imagem do produto"
               className="h-16 w-16 rounded-lg border border-zinc-200 object-cover dark:border-white/10"
             />
           )}
@@ -203,7 +207,7 @@ export function OfferAssetsSection({
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await api.delete(endpoints.ofertas.image(offerId));
+                  await api.delete(endpoints.produtos.image(productId));
                   setImage({ has: false, version: 0 });
                 }, 'Não foi possível remover a imagem.')
               }

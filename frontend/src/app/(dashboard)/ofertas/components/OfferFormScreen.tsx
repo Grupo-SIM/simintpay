@@ -2,7 +2,6 @@
 
 import { PaymentLinkPreviewModal } from './PaymentLinkPreviewModal';
 import { Button } from '@/components/ui/Button';
-import { EmailPreview } from '@/components/ui/EmailPreview';
 import { HelpTooltip } from '@/components/ui/HelpTooltip';
 import { useRef, useState } from 'react';
 import { ChevronDown, Eye } from 'lucide-react';
@@ -25,12 +24,7 @@ import {
   ProductFormSection,
   ProductPlatformSection,
 } from '../../cliente/components';
-import {
-  formatCurrencyFromNumber,
-  formatCurrencyInput,
-  parseCurrencyInput,
-  useClienteApi,
-} from '../../cliente/_shared';
+import { useClienteApi } from '../../cliente/_shared';
 import {
   BOLETO_NOTE,
   MAX_BOLETO_DUE_DAYS,
@@ -41,6 +35,7 @@ import {
   hasBoleto,
   isRecurring,
   offerPayload,
+  productsTotalCents,
   validateOfferForm,
   type OfferForm,
 } from '../offer-form';
@@ -56,12 +51,10 @@ import {
   type Offer,
   type OfferInterval,
 } from '../offers';
-import { OfferAssetsSection } from './OfferAssetsSection';
+import { ProductDeliveryEditor } from './ProductDeliveryEditor';
+import { OfferProductsSection } from './OfferProductsSection';
 import { OfferCostsSection } from './OfferCostsSection';
 import { OfferBumpsSection } from './OfferBumpsSection';
-
-const textareaClass =
-  'min-h-28 w-full rounded-lg border border-zinc-200 bg-transparent px-3 py-2 text-sm outline-none focus:border-emerald-600 dark:border-white/10';
 
 function FormBody({
   offer,
@@ -82,9 +75,7 @@ function FormBody({
   const theme: 'light' | 'dark' = resolvedTheme === 'dark' ? 'dark' : 'light';
   const id = offer?.id ?? null;
   const [form, setForm] = useState<OfferForm>(() =>
-    offer
-      ? formFromOffer(offer, formatCurrencyFromNumber)
-      : formFromPreset('ONE_TIME'),
+    offer ? formFromOffer(offer) : formFromPreset('ONE_TIME'),
   );
   const [previewDraft, setPreviewDraft] = useState<Record<
     string,
@@ -98,7 +89,7 @@ function FormBody({
   const [platform, setPlatform] = useState<string | null>(
     offer?.platformTag ?? null,
   );
-  const [amountError, setAmountError] = useState<string | null>(null);
+  const [totalError, setTotalError] = useState<string | null>(null);
   const patch = (changes: Partial<OfferForm>) =>
     setForm((current) => ({ ...current, ...changes }));
   const fail = (description: string) =>
@@ -163,8 +154,13 @@ function FormBody({
       void queryClient.invalidateQueries({ queryKey: [OFFERS_QUERY_KEY] });
       onSaved(result.id, { coproductionFailed: result.coproductionFailed });
     },
-    onError: (error: Error) =>
-      fail(error?.message || 'Não foi possível salvar a oferta.'),
+    onError: (error: Error) => {
+      // O piso do total é validado no backend; a mensagem aparece junto dos valores.
+      setTotalError(
+        error?.message?.includes('valor mínimo') ? error.message : null,
+      );
+      fail(error?.message || 'Não foi possível salvar a oferta.');
+    },
   });
 
   function toggleMethod(method: (typeof OFFER_METHODS)[number], on: boolean) {
@@ -180,18 +176,16 @@ function FormBody({
       fail('Selecione um titular ou uma plataforma válida para continuar.');
       return;
     }
-    const amount = parseCurrencyInput(form.amount);
-    const problem = validateOfferForm(form, amount);
+    const problem = validateOfferForm(form);
     if (problem) {
-      setAmountError(problem.includes('valor mínimo') ? problem : null);
+      setTotalError(null);
       fail(problem);
       return;
     }
-    setAmountError(null);
+    setTotalError(null);
     save.mutate({
       ...offerPayload(
         form,
-        amount,
         id ? undefined : { platformTag: platform ?? undefined },
       ),
       ...(!id && !platform && platformCatalog.user?.isAdmin
@@ -211,11 +205,9 @@ function FormBody({
   }
 
   async function openPreview() {
-    const amountCents = Math.round(
-      (parseCurrencyInput(form.amount) || 0) * 100,
-    );
+    const amountCents = productsTotalCents(form.products);
     if (amountCents <= 0) {
-      fail('Informe um valor para pré-visualizar o checkout.');
+      fail('Informe o valor dos produtos para pré-visualizar o checkout.');
       return;
     }
     if (!platformReady) {
@@ -228,10 +220,19 @@ function FormBody({
         recurring || !form.methods.includes('CREDIT_CARD')
           ? 1
           : Number(form.maxInstallments) || 1;
-      const priceDraft = (selectedBumpOfferIds: string[]) =>
+      // Só order bumps de produto existente e com valor entram na prévia de preço.
+      const previewBumps = recurring
+        ? []
+        : form.bumps.filter(
+            (bump) =>
+              bump.role === 'BUMP' &&
+              bump.productId !== null &&
+              bump.amountCents >= 1,
+          );
+      const priceDraft = (selectedBumpProductIds: string[]) =>
         api.post<{
           pricing: Record<string, unknown>;
-          bumps: ({ offerId: string; code: string } & Record<
+          bumps: ({ productId?: string; code: string } & Record<
             string,
             unknown
           >)[];
@@ -239,27 +240,28 @@ function FormBody({
           amountCents,
           maxInstallments,
           acceptedMethods: form.methods,
-          bumpOfferIds: recurring
-            ? []
-            : form.bumps
-                .filter((bump) => bump.role === 'BUMP')
-                .map((bump) => bump.offerId),
-          // Chamada, preço "de" e ativo de cada order bump, para a prévia igualar o checkout.
-          ...(recurring
-            ? {}
-            : {
-                bumps: form.bumps
-                  .filter((bump) => bump.role === 'BUMP')
-                  .map(
-                    ({ offerId, headline, originalAmountCents, isActive }) => ({
-                      offerId,
-                      headline: headline?.trim() || null,
-                      originalAmountCents: originalAmountCents ?? null,
-                      isActive: isActive !== false,
-                    }),
-                  ),
-              }),
-          selectedBumpOfferIds,
+          bumpProductIds: previewBumps.map((bump) => bump.productId!),
+          // Valor, chamada, preço "de" e ativo de cada order bump, para a prévia igualar o checkout.
+          ...(previewBumps.length > 0
+            ? {
+                bumps: previewBumps.map(
+                  ({
+                    productId,
+                    amountCents: bumpAmount,
+                    headline,
+                    originalAmountCents,
+                    isActive,
+                  }) => ({
+                    productId: productId!,
+                    amountCents: bumpAmount,
+                    headline: headline?.trim() || null,
+                    originalAmountCents: originalAmountCents ?? null,
+                    isActive: isActive !== false,
+                  }),
+                ),
+              }
+            : {}),
+          selectedBumpProductIds,
           ...(id
             ? { offerId: id }
             : {
@@ -268,14 +270,14 @@ function FormBody({
               }),
         });
       const priced = await priceDraft([]);
-      const offerIdByCode = new Map(
-        priced.bumps.map((b) => [b.code, b.offerId]),
+      const productIdByCode = new Map(
+        priced.bumps.map((b) => [b.code, b.productId ?? b.code]),
       );
       // Cada marcação de bump no checkout pede o preço de novo, com a seleção atual.
       previewPricingRef.current = async (codes) =>
         (
           await priceDraft(
-            codes.flatMap((code) => offerIdByCode.get(code) ?? []),
+            codes.flatMap((code) => productIdByCode.get(code) ?? []),
           )
         ).pricing;
       setPreviewDraft({
@@ -290,7 +292,7 @@ function FormBody({
         intervalCount: Number(form.intervalCount) || 1,
         trialDays: Number(form.trialDays) || 0,
         pricing: priced.pricing,
-        bumps: priced.bumps.map(({ offerId: _offerId, ...bump }) => bump),
+        bumps: priced.bumps.map(({ productId: _productId, ...bump }) => bump),
       });
       setPreviewOpen(true);
     } catch (error) {
@@ -420,23 +422,20 @@ function FormBody({
         )}
       </ProductFormSection>
 
-      <ProductFormSection title="Preço e pagamento">
+      <OfferProductsSection
+        products={form.products}
+        offerName={form.name}
+        ownerUserId={user?.isAdmin ? offer?.ownerUserId : undefined}
+        theme={theme}
+        totalError={totalError}
+        onChange={(products) => {
+          patch({ products });
+          if (totalError) setTotalError(null);
+        }}
+      />
+
+      <ProductFormSection title="Pagamento">
         <div className="grid gap-4 md:grid-cols-2">
-          <Input
-            label="Valor"
-            required
-            theme={theme}
-            variant="navbar"
-            prefix="R$"
-            placeholder="0,00"
-            inputMode="decimal"
-            value={form.amount}
-            error={amountError ?? undefined}
-            onChange={(value) => {
-              patch({ amount: formatCurrencyInput(value) });
-              if (amountError) setAmountError(null);
-            }}
-          />
           <Dropdown
             label="Máximo de parcelas (crédito)"
             theme={theme}
@@ -597,7 +596,8 @@ function FormBody({
 
       <OfferBumpsSection
         bumps={form.bumps}
-        selfId={id}
+        orderProductIds={form.products.map((item) => item.productId)}
+        offerCode={offer?.code ?? null}
         ownerUserId={user?.isAdmin ? offer?.ownerUserId : undefined}
         theme={theme}
         onChange={(bumps) => patch({ bumps })}
@@ -635,7 +635,8 @@ function FormBody({
               Entrega
             </span>
             <span className="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">
-              Configure o redirecionamento e o e-mail enviados após o pagamento.
+              Configure, por produto, o e-mail, os arquivos e o redirecionamento
+              enviados após o pagamento.
             </span>
           </span>
           <ChevronDown
@@ -643,37 +644,31 @@ function FormBody({
             className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
           />
         </summary>
-        <div className="px-5 pb-5">
-          <div className="grid gap-4">
-            <Input
-              label="URL de redirecionamento após o pagamento"
-              theme={theme}
-              variant="navbar"
-              placeholder="https://seusite.com/obrigado"
-              value={form.redirectUrl}
-              onChange={(redirectUrl) => patch({ redirectUrl })}
-            />
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Mensagem do e-mail de entrega
-              <textarea
-                name="offer-email-body"
-                className={textareaClass}
-                placeholder="Texto enviado ao comprador depois de pago"
-                value={form.emailBody}
-                onChange={(event) => patch({ emailBody: event.target.value })}
-              />
-            </label>
-            <EmailPreview
-              body={form.emailBody}
-              title={form.name}
-              redirectUrl={form.redirectUrl}
-            />
-            <OfferAssetsSection
-              offerId={id}
-              offerCode={offer?.code ?? null}
-              hasImage={Boolean(offer?.fulfillment?.imageUrl)}
-            />
-          </div>
+        <div className="grid gap-6 px-5 pb-5">
+          {form.products.map((item) => (
+            <div
+              key={item.key}
+              className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-white/10"
+            >
+              <p className="text-sm font-semibold">
+                {item.productId
+                  ? item.name
+                  : item.name.trim() || form.name || 'Produto novo'}
+              </p>
+              {item.productId ? (
+                <ProductDeliveryEditor
+                  productId={item.productId}
+                  offerCode={offer?.code ?? null}
+                  theme={theme}
+                />
+              ) : (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  Salve a oferta para configurar o e-mail, os PDFs e a imagem
+                  deste produto novo.
+                </p>
+              )}
+            </div>
+          ))}
         </div>
       </details>
 

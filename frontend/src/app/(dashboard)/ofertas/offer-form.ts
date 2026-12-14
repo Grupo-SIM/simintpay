@@ -6,21 +6,54 @@ import {
   type OfferRenewal,
   type OfferTemplateId,
 } from './offers';
+import { MAX_PRODUCT_NAME } from './products';
 
 export type BumpRole = 'BUMP' | 'UPSELL' | 'DOWNSELL';
+
+let rowSeq = 0;
+/** Chave estável de linha no cliente (a mesma tela pode ter vários itens de produto novo). */
+export const newRowKey = () => `row-${++rowSeq}`;
+
+/** Produto vendido pela oferta; `productId` nulo = produto novo (criado ao salvar, com `name`). */
+export type FormProduct = {
+  key: string;
+  productId: string | null;
+  name: string;
+  /** Preço do item em centavos (0 = ainda não informado). */
+  amountCents: number;
+  /** Valor "de" (indicador de desconto), em centavos; deve superar o preço. */
+  originalAmountCents: number | null;
+};
+
 /** Entrada do funil; a posição é a ordem do array. Remover a entrada é a exclusão lógica. */
 export type FormBump = {
-  offerId: string;
+  key: string;
+  /** Produto existente; nulo = produto novo, criado ao salvar com `name`. */
+  productId: string | null;
+  name: string;
   role: BumpRole;
+  /** Preço do item no funil, em centavos. */
+  amountCents: number;
   /** Chamada em destaque (até 120). */
   headline?: string | null;
-  /** Preço "de" riscado, em centavos; deve ser maior que o preço da oferta. */
+  /** Preço "de" riscado, em centavos; deve ser maior que o preço do item. */
   originalAmountCents?: number | null;
   /** Só upsell/downsell: segundos de 30 a 3600. */
   countdownSeconds?: number | null;
   /** Ausente equivale a ativo. */
   isActive?: boolean;
 };
+
+export const newProductRow = (
+  init: Partial<Omit<FormProduct, 'key'>> = {},
+): FormProduct => ({
+  key: newRowKey(),
+  productId: null,
+  name: '',
+  amountCents: 0,
+  originalAmountCents: null,
+  ...init,
+});
 
 export const MAX_HEADLINE = 120;
 export const MIN_COUNTDOWN_SECONDS = 30;
@@ -40,7 +73,7 @@ export const BOLETO_NOTE =
 export type OfferForm = {
   name: string;
   description: string;
-  amount: string;
+  products: FormProduct[];
   methods: OfferMethod[];
   maxInstallments: string;
   renewalMode: OfferRenewal;
@@ -52,19 +85,16 @@ export type OfferForm = {
   graceDays: string;
   expiresAt: string;
   maxUses: string;
-  redirectUrl: string;
-  emailBody: string;
+  /** Funil completo (order bump, upsell, downsell); vai inteiro a cada salvamento. */
   bumps: FormBump[];
   boletoDueDays: string;
   /** Partes do fulfillment/metadata que a tela não edita e que a edição deve preservar. */
   keep: {
-    files: unknown[];
     metadata: Record<string, unknown>;
   };
 };
 
 const emptyKeep = (): OfferForm['keep'] => ({
-  files: [],
   metadata: {},
 });
 
@@ -73,7 +103,7 @@ export function formFromPreset(template: OfferTemplateId): OfferForm {
   return {
     name: '',
     description: '',
-    amount: '0,00',
+    products: [newProductRow()],
     methods: [...preset.acceptedMethods],
     maxInstallments: String(preset.maxInstallments),
     renewalMode: preset.renewalMode,
@@ -85,15 +115,13 @@ export function formFromPreset(template: OfferTemplateId): OfferForm {
     graceDays: '',
     expiresAt: '',
     maxUses: '',
-    redirectUrl: '',
-    emailBody: '',
     bumps: [],
     boletoDueDays: '',
     keep: emptyKeep(),
   };
 }
 
-/** Modelo rápido: troca só o que o preset define e mantém nome, valor, entrega e limites. */
+/** Modelo rápido: troca só o que o preset define e mantém nome, produtos e limites. */
 export function applyPreset(
   form: OfferForm,
   template: OfferTemplateId,
@@ -118,31 +146,47 @@ export function toDateInput(iso: string | null | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: number | null | undefined) =>
   value == null ? '' : String(value);
 
-export function formFromOffer(
-  offer: Offer,
-  formatAmount: (value: number) => string,
-): OfferForm {
-  const fulfillment = (offer.fulfillment ?? {}) as Record<string, unknown>;
+/** Itens do pedido; oferta legada sem produtos vira uma linha (o backend cria o produto ao salvar). */
+function productsFromOffer(offer: Offer): FormProduct[] {
+  if (offer.products?.length)
+    return offer.products.map((item) =>
+      newProductRow({
+        productId: item.productId,
+        name: item.name,
+        amountCents: item.amountCents,
+        originalAmountCents: item.originalAmountCents ?? null,
+      }),
+    );
+  return [newProductRow({ name: offer.name, amountCents: offer.amountCents })];
+}
+
+export function formFromOffer(offer: Offer): OfferForm {
   const { boletoDueDays, ...metadata } = (offer.metadata ?? {}) as Record<
     string,
     unknown
   >;
-  const bumps = Array.isArray(fulfillment.bumps)
-    ? (fulfillment.bumps as FormBump[])
-        .filter(
-          (bump) =>
-            typeof bump?.offerId === 'string' && BUMP_ROLES.includes(bump.role),
-        )
-        .map(normalizeBump)
-    : [];
+  const bumps = (offer.funnel ?? [])
+    .filter((item) => BUMP_ROLES.includes(item.role))
+    .map((item) =>
+      normalizeBump({
+        key: newRowKey(),
+        productId: item.productId,
+        name: item.name,
+        role: item.role,
+        amountCents: item.amountCents,
+        headline: item.headline,
+        originalAmountCents: item.originalAmountCents,
+        countdownSeconds: item.countdownSeconds,
+        isActive: item.isActive,
+      }),
+    );
   return {
     name: offer.name,
     description: offer.description ?? '',
-    amount: formatAmount(offer.amountCents / 100),
+    products: productsFromOffer(offer),
     methods: [...offer.acceptedMethods],
     maxInstallments: String(offer.maxInstallments),
     renewalMode: offer.renewalMode,
@@ -154,15 +198,10 @@ export function formFromOffer(
     graceDays: num(offer.graceDays),
     expiresAt: toDateInput(offer.expiresAt),
     maxUses: num(offer.maxUses),
-    redirectUrl: text(fulfillment.redirectUrl),
-    emailBody: text(fulfillment.emailBody),
     bumps,
     boletoDueDays:
       typeof boletoDueDays === 'number' ? String(boletoDueDays) : '',
-    keep: {
-      files: Array.isArray(fulfillment.files) ? fulfillment.files : [],
-      metadata,
-    },
+    keep: { metadata },
   };
 }
 
@@ -246,7 +285,13 @@ const isFunnelRole = (role: BumpRole) => role !== 'BUMP';
 
 /** Mantém só os campos conhecidos e válidos do tipo; os opcionais ausentes ficam fora. */
 export function normalizeBump(bump: FormBump): FormBump {
-  const out: FormBump = { offerId: bump.offerId, role: bump.role };
+  const out: FormBump = {
+    key: bump.key,
+    productId: bump.productId,
+    name: bump.name,
+    role: bump.role,
+    amountCents: bump.amountCents,
+  };
   if (typeof bump.headline === 'string' && bump.headline.trim() !== '')
     out.headline = bump.headline;
   if (
@@ -264,40 +309,53 @@ export function normalizeBump(bump: FormBump): FormBump {
   return out;
 }
 
-/**
- * Problemas dos bumps segundo o contrato de offer-fulfillment.ts; null quando válidos.
- * `amountOf` (preço atual de cada oferta) habilita a checagem do preço "de".
- */
-export function bumpsProblem(
+/** Regras de composição do funil (repetição, conflito com o pedido, downsell sem upsell). */
+export function bumpsStructureProblem(
   bumps: FormBump[],
-  amountOf?: (offerId: string) => number | undefined,
+  orderProductIds: (string | null)[] = [],
 ): string | null {
   const count = (role: BumpRole) =>
     bumps.filter((bump) => bump.role === role).length;
-  if (new Set(bumps.map((b) => b.offerId)).size !== bumps.length)
-    return 'Oferta repetida em bumps.';
+  const ids = bumps.flatMap((bump) => bump.productId ?? []);
+  if (new Set(ids).size !== ids.length) return 'Produto repetido no funil.';
+  const ordered = new Set(orderProductIds.flatMap((id) => id ?? []));
+  if (ids.some((id) => ordered.has(id)))
+    return 'Um produto do pedido não pode repetir no funil.';
   if (count('DOWNSELL') > 0 && count('UPSELL') === 0)
     return 'O downsell exige um upsell configurado.';
+  return null;
+}
+
+/** Problemas do funil segundo o contrato do backend; null quando válido. */
+export function bumpsProblem(
+  bumps: FormBump[],
+  orderProductIds: (string | null)[] = [],
+): string | null {
+  const structure = bumpsStructureProblem(bumps, orderProductIds);
+  if (structure) return structure;
   for (const bump of bumps) {
-    const problem = bumpEntryProblem(bump, amountOf?.(bump.offerId));
+    const problem = bumpEntryProblem(bump);
     if (problem) return problem;
   }
   return null;
 }
 
-/** Problema dos campos de uma entrada (chamada, preço "de", cronômetro); null quando válida. */
-export function bumpEntryProblem(
-  bump: FormBump,
-  amountCents?: number,
-): string | null {
+/** Problema dos campos de uma entrada (produto, preço, chamada, "de", cronômetro); null quando válida. */
+export function bumpEntryProblem(bump: FormBump): string | null {
+  if (!bump.productId && !bump.name.trim())
+    return 'Informe o nome do produto novo do funil.';
+  if (bump.name.trim().length > MAX_PRODUCT_NAME)
+    return `O nome do produto deve ter no máximo ${MAX_PRODUCT_NAME} caracteres.`;
+  if (!Number.isSafeInteger(bump.amountCents) || bump.amountCents < 1)
+    return 'Informe o valor do item do funil.';
   if ((bump.headline ?? '').trim().length > MAX_HEADLINE)
     return `A chamada deve ter no máximo ${MAX_HEADLINE} caracteres.`;
   const original = bump.originalAmountCents;
   if (original != null) {
     if (!Number.isSafeInteger(original) || original <= 0)
       return 'O valor "de" deve ser maior que zero.';
-    if (amountCents !== undefined && original <= amountCents)
-      return 'O valor "de" deve ser maior que o preço da oferta.';
+    if (original <= bump.amountCents)
+      return 'O valor "de" deve ser maior que o valor do item.';
   }
   const seconds = bump.countdownSeconds;
   if (seconds != null) {
@@ -316,47 +374,56 @@ export function bumpEntryProblem(
 /** Adiciona respeitando as regras do funil; devolve a mensagem quando a regra não permite. */
 export function addBump(
   bumps: FormBump[],
-  offerId: string,
+  entry: { productId: string | null; name: string; amountCents?: number },
   role: BumpRole,
+  orderProductIds: (string | null)[] = [],
 ): { bumps: FormBump[] } | { error: string } {
-  const next = [...bumps, { offerId, role }];
-  const problem = bumpsProblem(next);
+  const next = [
+    ...bumps,
+    {
+      key: newRowKey(),
+      productId: entry.productId,
+      name: entry.name,
+      role,
+      amountCents: entry.amountCents ?? 0,
+    },
+  ];
+  const problem = bumpsStructureProblem(next, orderProductIds);
   return problem ? { error: problem } : { bumps: next };
 }
 
-export const removeBump = (bumps: FormBump[], offerId: string): FormBump[] =>
-  bumps.filter((bump) => bump.offerId !== offerId);
+export const removeBump = (bumps: FormBump[], key: string): FormBump[] =>
+  bumps.filter((bump) => bump.key !== key);
 
 /** Troca o papel mantendo posição e demais campos (o cronômetro cai ao virar order bump). */
 export function setBumpRole(
   bumps: FormBump[],
-  offerId: string,
+  key: string,
   role: BumpRole,
+  orderProductIds: (string | null)[] = [],
 ): { bumps: FormBump[] } | { error: string } {
   const next = bumps.map((bump) =>
-    bump.offerId === offerId ? normalizeBump({ ...bump, role }) : bump,
+    bump.key === key ? normalizeBump({ ...bump, role }) : bump,
   );
-  const problem = bumpsProblem(next);
+  const problem = bumpsStructureProblem(next, orderProductIds);
   return problem ? { error: problem } : { bumps: next };
 }
 
 /** Altera campos de uma entrada sem mudar a ordem. */
 export const patchBump = (
   bumps: FormBump[],
-  offerId: string,
-  patch: Partial<Omit<FormBump, 'offerId' | 'role'>>,
+  key: string,
+  patch: Partial<Omit<FormBump, 'key' | 'productId' | 'role'>>,
 ): FormBump[] =>
-  bumps.map((bump) =>
-    bump.offerId === offerId ? { ...bump, ...patch } : bump,
-  );
+  bumps.map((bump) => (bump.key === key ? { ...bump, ...patch } : bump));
 
 /** Move a entrada `delta` posições (a ordem do array é a posição); fora dos limites não muda. */
 export function moveBump(
   bumps: FormBump[],
-  offerId: string,
+  key: string,
   delta: number,
 ): FormBump[] {
-  const from = bumps.findIndex((bump) => bump.offerId === offerId);
+  const from = bumps.findIndex((bump) => bump.key === key);
   const to = from + delta;
   if (from < 0 || to < 0 || to >= bumps.length) return bumps;
   const next = [...bumps];
@@ -364,41 +431,100 @@ export function moveBump(
   return next;
 }
 
-/** Corpo de cada entrada no fulfillment: só campos preenchidos; chamada aparada. */
-export function bumpPayload(bump: FormBump): FormBump {
+/** Corpo de cada item do funil: produto existente (`productId`) ou novo (`name`), só campos preenchidos. */
+export function bumpPayload(bump: FormBump) {
   const clean = normalizeBump(bump);
-  if (clean.headline) clean.headline = clean.headline.trim();
-  return clean;
+  return {
+    ...(clean.productId
+      ? { productId: clean.productId }
+      : { name: clean.name.trim() }),
+    role: clean.role,
+    amountCents: clean.amountCents,
+    ...(clean.headline ? { headline: clean.headline.trim() } : {}),
+    ...(clean.originalAmountCents != null
+      ? { originalAmountCents: clean.originalAmountCents }
+      : {}),
+    ...(clean.countdownSeconds != null
+      ? { countdownSeconds: clean.countdownSeconds }
+      : {}),
+    ...(clean.isActive === false ? { isActive: false } : {}),
+  };
 }
 
-/** Ofertas avulsas, ativas, de outro registro e ainda não escolhidas. */
-export function bumpCandidates(
-  offers: Offer[],
-  selfId: string | null,
-  bumps: FormBump[],
-): Offer[] {
-  const taken = new Set(bumps.map((bump) => bump.offerId));
-  return offers.filter(
-    (offer) =>
-      offer.isActive &&
-      offer.renewalMode === 'NONE' &&
-      offer.id !== selfId &&
-      !taken.has(offer.id),
+/** Total do pedido: soma dos preços dos produtos (derivado; o backend ignora `amountCents`). */
+export const productsTotalCents = (products: FormProduct[]): number =>
+  products.reduce((sum, item) => sum + (item.amountCents || 0), 0);
+
+/**
+ * Total "de" riscado: soma dos "de" (ou do preço, quando o item não tem "de"); só existe quando
+ * algum item tem "de" e a soma supera o total.
+ */
+export function productsOriginalTotalCents(
+  products: FormProduct[],
+): number | null {
+  if (!products.some((item) => item.originalAmountCents != null)) return null;
+  const original = products.reduce(
+    (sum, item) =>
+      sum +
+      (item.originalAmountCents != null &&
+      item.originalAmountCents > item.amountCents
+        ? item.originalAmountCents
+        : item.amountCents || 0),
+    0,
   );
+  return original > productsTotalCents(products) ? original : null;
 }
+
+/** Produto novo sem nome herda o nome da oferta (fluxo de produto único). */
+export const productNameOf = (item: FormProduct, offerName: string) =>
+  item.name.trim() || offerName.trim();
+
+/** Problemas dos produtos do pedido segundo o backend; null quando válidos. */
+export function productsProblem(
+  products: FormProduct[],
+  offerName: string,
+): string | null {
+  if (products.length === 0) return 'Adicione ao menos um produto à oferta.';
+  const ids = products.flatMap((item) => item.productId ?? []);
+  if (new Set(ids).size !== ids.length) return 'Produto repetido na oferta.';
+  for (const item of products) {
+    if (!item.productId) {
+      const name = productNameOf(item, offerName);
+      if (!name) return 'Informe o nome do produto.';
+      if (name.length > MAX_PRODUCT_NAME)
+        return `O nome do produto deve ter no máximo ${MAX_PRODUCT_NAME} caracteres.`;
+    }
+    if (!Number.isSafeInteger(item.amountCents) || item.amountCents < 1)
+      return 'Informe o valor de cada produto.';
+    const original = item.originalAmountCents;
+    if (original != null && original <= item.amountCents)
+      return 'O valor "de" deve ser maior que o valor do produto.';
+  }
+  return null;
+}
+
+/** Itens do pedido no corpo de POST/PATCH /ofertas. */
+export const productsPayload = (products: FormProduct[], offerName: string) =>
+  products.map((item) => ({
+    ...(item.productId
+      ? { productId: item.productId }
+      : { name: productNameOf(item, offerName) }),
+    amountCents: item.amountCents,
+    ...(item.originalAmountCents != null
+      ? { originalAmountCents: item.originalAmountCents }
+      : {}),
+  }));
 
 /** Primeira mensagem de erro do formulário, ou null. Espelha offer.validator.ts e offer-fulfillment.ts. */
-export function validateOfferForm(
-  form: OfferForm,
-  amount: number,
-): string | null {
+export function validateOfferForm(form: OfferForm): string | null {
   if (!form.name.trim()) return 'Informe o nome da oferta.';
   if (form.name.trim().length > 120)
     return 'O nome deve ter no máximo 120 caracteres.';
   if (form.description.trim().length > 1000)
     return 'A descrição deve ter no máximo 1000 caracteres.';
-  // O piso depende do custo da adquirente e da margem; o backend valida e devolve a mensagem.
-  if (!(Math.round(amount * 100) >= 1)) return 'Informe o valor da oferta.';
+  // O piso do total depende do custo da adquirente e da margem; o backend valida e devolve a mensagem.
+  const products = productsProblem(form.products, form.name);
+  if (products) return products;
   if (form.methods.length === 0)
     return 'Selecione ao menos uma forma de pagamento.';
   const installments = toInt(form.maxInstallments) ?? 1;
@@ -425,18 +551,10 @@ export function validateOfferForm(
     return 'O limite de usos deve ser no mínimo 1.';
   if (form.expiresAt && Number.isNaN(Date.parse(form.expiresAt)))
     return 'Data de validade inválida.';
-  for (const [label, value] of [
-    ['URL de redirecionamento', form.redirectUrl],
-  ] as const) {
-    const url = value.trim();
-    if (!url) continue;
-    if (url.length > 2048) return `${label} muito longa.`;
-    const reason = unsafeUrlReason(url);
-    if (reason) return `${label}: ${reason}.`;
-  }
-  if (form.emailBody.length > 20_000)
-    return 'A mensagem do e-mail deve ter no máximo 20.000 caracteres.';
-  const bumps = bumpsProblem(form.bumps);
+  const bumps = bumpsProblem(
+    form.bumps,
+    form.products.map((item) => item.productId),
+  );
   if (bumps) return bumps;
   if (hasBoleto(form)) {
     const due = toInt(form.boletoDueDays);
@@ -459,25 +577,13 @@ function metadataOf(form: OfferForm): Record<string, unknown> | undefined {
   return Object.keys(metadata).length ? metadata : undefined;
 }
 
-function fulfillmentOf(form: OfferForm, create: boolean) {
-  const base = {
-    emailBody: form.emailBody.trim(),
-    redirectUrl: form.redirectUrl.trim(),
-    bumps: form.bumps.map(bumpPayload),
-  };
-  const empty = !base.emailBody && !base.redirectUrl && base.bumps.length === 0;
-  if (create && empty) return undefined;
-  // Arquivos e imagem não vão no corpo: o backend os mantém e só as rotas de upload os alteram.
-  return base;
-}
-
 /**
- * Corpo de POST/PATCH /ofertas. A plataforma só vai na criação. Na edição, campos
+ * Corpo de POST/PATCH /ofertas (produtos e funil completos; `amountCents` é derivado no backend).
+ * A plataforma só vai na criação. Na edição, campos
  * vazios vão como `null` para limpar o valor salvo (omitido manteria o anterior).
  */
 export function offerPayload(
   form: OfferForm,
-  amount: number,
   create?: { platformTag?: string },
 ) {
   const edit = !create;
@@ -491,12 +597,11 @@ export function offerPayload(
     return edit ? null : undefined;
   };
   const metadata = metadataOf(form);
-  const fulfillment = fulfillmentOf(form, !edit);
   const payload: Record<string, unknown> = {
     ...(create ? { platformTag: create.platformTag } : {}),
     name: form.name.trim(),
     description: form.description.trim(),
-    amountCents: Math.round(amount * 100),
+    products: productsPayload(form.products, form.name),
     acceptedMethods: form.methods,
     maxInstallments: installments,
     renewalMode: renewalModeOf(form),
@@ -519,7 +624,10 @@ export function offerPayload(
         ? null
         : undefined,
     maxUses: optional(form.maxUses),
-    ...(fulfillment ? { fulfillment } : {}),
+    // Lista completa; na criação sem funil nada é enviado, na edição [] limpa o funil salvo.
+    ...(form.bumps.length > 0 || edit
+      ? { funnel: form.bumps.map(bumpPayload) }
+      : {}),
     // Na edição o metadata é substituído por inteiro; {} remove chaves de boleto antigas.
     ...(metadata || edit ? { metadata: metadata ?? {} } : {}),
   };

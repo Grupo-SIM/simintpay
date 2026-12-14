@@ -4,6 +4,27 @@ export type OfferMethod = 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'BOLETO';
 export type OfferRenewal = 'NONE' | 'AUTO_CHARGE' | 'MANUAL_PAY';
 export type OfferInterval = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
 
+/** Produto vendido pela oferta, com preço e "de" do vínculo (GET /ofertas/:id). */
+export type OfferProductView = {
+  productId: string;
+  name: string;
+  description?: string | null;
+  isActive?: boolean;
+  hasImage?: boolean;
+  fileCount?: number;
+  amountCents: number;
+  originalAmountCents: number | null;
+};
+
+/** Item do funil no detalhe da oferta (GET /ofertas/:id). */
+export type OfferFunnelView = OfferProductView & {
+  role: 'BUMP' | 'UPSELL' | 'DOWNSELL';
+  headline: string | null;
+  countdownSeconds: number | null;
+  isActive: boolean;
+  productIsActive?: boolean;
+};
+
 export type Offer = {
   id: string;
   code: string;
@@ -29,6 +50,9 @@ export type Offer = {
   owner?: { id: string; name: string; email: string };
   fulfillment?: Record<string, unknown> | null;
   metadata?: Record<string, unknown> | null;
+  /** Só no detalhe; oferta legada sem produtos vem com lista vazia. */
+  products?: OfferProductView[];
+  funnel?: OfferFunnelView[];
   createdAt: string;
 };
 

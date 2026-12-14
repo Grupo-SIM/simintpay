@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {
   Check,
+  Package,
   Pencil,
   Plus,
   Power,
@@ -283,6 +284,12 @@ export function OfferListing({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-xl font-semibold">Ofertas</h1>
         <div className="flex flex-wrap gap-2">
+          <Link href="/ofertas/produtos">
+            <ActionButton className="cursor-pointer">
+              <Package className="h-4 w-4" />
+              Produtos
+            </ActionButton>
+          </Link>
           <Link href="/ofertas/cupons">
             <ActionButton className="cursor-pointer">
               <Ticket className="h-4 w-4" />

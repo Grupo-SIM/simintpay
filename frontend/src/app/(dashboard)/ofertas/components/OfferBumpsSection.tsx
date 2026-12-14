@@ -3,13 +3,18 @@
 import { useState } from 'react';
 import { PaymentLinkPreviewModal } from './PaymentLinkPreviewModal';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, ExternalLink, Eye, Trash2 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowDown,
+  ArrowUp,
+  ExternalLink,
+  Eye,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { FormSwitch } from '@/components/ui/FormSwitch';
 import { Button } from '@/components/ui/Button';
 import { PortalTooltip } from '@/components/ui/PortalTooltip';
-import { useCurrentUser } from '@/hooks/use-current-user';
 import { getDefaultApiBaseUrl } from '@/services/api/api.client';
 import { endpoints } from '@/services/api/endpoints';
 import {
@@ -17,10 +22,8 @@ import {
   ProductFormSection,
 } from '../../cliente/components';
 import {
-  fmtBRL,
   formatCurrencyFromNumber,
   parseCurrencyInput,
-  useClienteApi,
 } from '../../cliente/_shared';
 import {
   BUMP_ROLES,
@@ -28,7 +31,6 @@ import {
   MAX_HEADLINE,
   MIN_COUNTDOWN_SECONDS,
   addBump,
-  bumpCandidates,
   bumpEntryProblem,
   bumpRoleLabels,
   digitsOnly,
@@ -39,38 +41,17 @@ import {
   type BumpRole,
   type FormBump,
 } from '../offer-form';
-import {
-  normalizeListResponse,
-  type OfferListResponse,
-} from '../offer-filters';
-import { OFFERS_QUERY_KEY, type Offer } from '../offers';
+import { availableProducts, hasProductImage, type Product } from '../products';
+import { useProductOptions } from '../use-product-options';
 
-/** Rota pública da imagem da oferta, ou null quando ela não tem imagem. */
-function publicImageOf(offer: Offer): string | null {
-  const image = (offer.fulfillment ?? {}).imageUrl;
-  if (typeof image !== 'string' || !image) return null;
-  return `${getDefaultApiBaseUrl()}${endpoints.ofertas.publicImage(offer.code)}`;
-}
-
-/** Resumo dos PDFs da oferta ligada (e-mail e PDFs vivem na própria oferta). */
-function FilesSummary({ offerId }: { offerId: string }) {
-  const api = useClienteApi();
-  const files = useQuery({
-    queryKey: [OFFERS_QUERY_KEY, 'files', offerId],
-    queryFn: () =>
-      api.get<{ files: { id: string }[] }>(endpoints.ofertas.files(offerId)),
-  });
-  if (files.isPending) return <>carregando PDFs...</>;
-  if (files.isError) return <>PDFs indisponíveis</>;
-  const count = files.data.files.length;
-  return (
-    <>{count === 0 ? 'sem PDFs' : `${count} PDF${count > 1 ? 's' : ''}`}</>
-  );
-}
+const toCents = (value: string) => Math.round(parseCurrencyInput(value) * 100);
+const centsInput = (cents: number | null | undefined) =>
+  cents ? formatCurrencyFromNumber(cents / 100) : '';
 
 export function OfferBumpsSection({
   bumps,
-  selfId,
+  orderProductIds,
+  offerCode,
   ownerUserId,
   theme,
   onChange,
@@ -79,8 +60,11 @@ export function OfferBumpsSection({
   bumpPreviewPending = false,
 }: {
   bumps: FormBump[];
-  selfId: string | null;
-  /** Admin editando oferta de outro titular: os candidatos são desse titular. */
+  /** Produtos do pedido: não podem repetir no funil. */
+  orderProductIds: (string | null)[];
+  /** Código da oferta salva; habilita a imagem pública dos produtos na prévia. */
+  offerCode: string | null;
+  /** Admin editando oferta de outro titular: os produtos são desse titular. */
   ownerUserId?: string;
   theme: 'light' | 'dark';
   onChange: (bumps: FormBump[]) => void;
@@ -89,87 +73,65 @@ export function OfferBumpsSection({
   onPreviewBumps: () => void;
   bumpPreviewPending?: boolean;
 }) {
-  const api = useClienteApi();
   const [previewDraft, setPreviewDraft] = useState<Record<
     string,
     unknown
   > | null>(null);
-  const [previewPending, setPreviewPending] = useState(false);
-  async function previewFunnel() {
-    if (previewPending) return;
-    setPreviewPending(true);
-    try {
-      const selected = bumps.filter(
-        (bump) => bump.role !== 'BUMP' && bump.isActive !== false,
-      );
-      const offers = await Promise.all(
-        selected.map((bump) =>
-          api.get<Offer>(endpoints.ofertas.detail(bump.offerId)),
-        ),
-      );
-      if (
-        offers.some((offer) => !offer.isActive || offer.renewalMode !== 'NONE')
-      ) {
-        onError(
-          'O funil contém uma oferta inativa ou recorrente. Atualize as ofertas para pré-visualizar.',
-        );
-        return;
-      }
-      setPreviewDraft({
-        offers: selected.map((bump, index) => ({
-          id: bump.offerId,
+  const [newName, setNewName] = useState('');
+  const query = useProductOptions(ownerUserId);
+  const catalog = query.data ?? [];
+  const byId = new Map<string, Product>(catalog.map((p) => [p.id, p]));
+  const candidates = availableProducts(catalog, [
+    ...orderProductIds,
+    ...bumps.map((bump) => bump.productId),
+  ]);
+
+  function previewFunnel() {
+    const selected = bumps.filter(
+      (bump) => bump.role !== 'BUMP' && bump.isActive !== false,
+    );
+    const problem = selected
+      .map((bump) => bumpEntryProblem(bump))
+      .find((message) => message);
+    if (problem) return onError(problem);
+    setPreviewDraft({
+      offers: selected.map((bump) => {
+        const product = bump.productId ? byId.get(bump.productId) : undefined;
+        return {
+          // Id do produto (ou da linha, quando o produto ainda não existe); era o id da oferta.
+          id: bump.productId ?? bump.key,
           role: bump.role,
-          name: offers[index].name,
-          description: offers[index].description,
-          amountCents: offers[index].amountCents,
-          imageUrl: publicImageOf(offers[index]),
+          name: product?.name ?? bump.name,
+          description: product?.description ?? null,
+          amountCents: bump.amountCents,
+          imageUrl:
+            offerCode && bump.productId && product && hasProductImage(product)
+              ? `${getDefaultApiBaseUrl()}${endpoints.produtos.publicImage(offerCode, bump.productId)}`
+              : null,
           headline: bump.headline?.trim() || null,
           originalAmountCents:
             bump.originalAmountCents != null &&
-            bump.originalAmountCents > offers[index].amountCents
+            bump.originalAmountCents > bump.amountCents
               ? bump.originalAmountCents
               : null,
           countdownSeconds: bump.countdownSeconds ?? null,
-        })),
-      });
-    } catch {
-      onError(
-        'Não foi possível carregar as ofertas do funil. Tente novamente.',
-      );
-    } finally {
-      setPreviewPending(false);
-    }
+        };
+      }),
+    });
   }
-  const { user } = useCurrentUser();
-  const query = useQuery({
-    queryKey: [OFFERS_QUERY_KEY, 'bump-candidates', user?.id, ownerUserId],
-    enabled: Boolean(user?.id),
-    queryFn: async () =>
-      normalizeListResponse(
-        await api.get<OfferListResponse | Offer[]>(endpoints.ofertas.list, {
-          query: {
-            page: 1,
-            pageSize: 100,
-            sort: 'name',
-            status: 'ACTIVE',
-            renewalMode: 'NONE',
-            ...(ownerUserId ? { ownerUserId } : {}),
-          },
-        }),
-        { page: 1 },
-      ),
-  });
-  const offers = query.data?.data ?? [];
-  const byId = new Map(offers.map((offer) => [offer.id, offer]));
-  const candidates = bumpCandidates(offers, selfId, bumps);
 
-  const setRole = (offerId: string, role: BumpRole) => {
-    const result = setBumpRole(bumps, offerId, role);
+  const setRole = (key: string, role: BumpRole) => {
+    const result = setBumpRole(bumps, key, role, orderProductIds);
     if ('error' in result) return onError(result.error);
     onChange(result.bumps);
   };
-  const patch = (offerId: string, fields: Parameters<typeof patchBump>[2]) =>
-    onChange(patchBump(bumps, offerId, fields));
+  const patch = (key: string, fields: Parameters<typeof patchBump>[2]) =>
+    onChange(patchBump(bumps, key, fields));
+  const add = (entry: { productId: string | null; name: string }) => {
+    const result = addBump(bumps, entry, 'BUMP', orderProductIds);
+    if ('error' in result) return onError(result.error);
+    onChange(result.bumps);
+  };
 
   const hasUpsell = bumps.some((bump) => bump.role === 'UPSELL');
   const hasBump = bumps.some((bump) => bump.role === 'BUMP');
@@ -214,11 +176,11 @@ export function OfferBumpsSection({
               variant="outline"
               size="sm"
               className="cursor-pointer"
-              disabled={previewPending || !hasUpsell}
-              onClick={() => void previewFunnel()}
+              disabled={!hasUpsell}
+              onClick={previewFunnel}
             >
               <Eye aria-hidden className="h-4 w-4" />
-              {previewPending ? 'Carregando...' : 'Pré-visualizar funil'}
+              Pré-visualizar funil
             </Button>
           </PortalTooltip>
         </div>
@@ -233,44 +195,45 @@ export function OfferBumpsSection({
       )}
       <div className="flex flex-col gap-4" data-testid="bumps-section">
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Ofereça outras ofertas ativas de compra única no checkout.
+          Ofereça outros produtos no checkout, cada um com preço próprio neste
+          funil (o mesmo produto pode ter preços diferentes em outros funis).
           <br />A ordem da lista é a ordem no checkout e remover uma linha tira
-          a oferta do funil.
+          o produto do funil.
         </p>
         {bumps.length > 0 && (
           <ul className="flex flex-col gap-2">
             {bumps.map((bump, index) => {
-              const offer = byId.get(bump.offerId);
+              const product = bump.productId
+                ? byId.get(bump.productId)
+                : undefined;
               const funnel = bump.role !== 'BUMP';
               const active = bump.isActive !== false;
-              const problem = bumpEntryProblem(bump, offer?.amountCents);
+              const problem = bumpEntryProblem(bump);
               const errorFor = (needle: RegExp) =>
                 problem && needle.test(problem) ? problem : undefined;
               return (
                 <li
-                  key={bump.offerId}
+                  key={bump.key}
                   data-testid="bump-row"
                   className={`flex flex-col gap-3 rounded-xl border border-zinc-200 p-3 dark:border-white/10 ${active ? '' : 'opacity-70'}`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="block truncate font-medium">
-                        {offer?.name ?? `Oferta ${bump.offerId.slice(0, 8)}`}
+                        {product?.name ?? (bump.name || 'Produto novo')}
                       </span>
                       <span className="text-xs text-zinc-500">
-                        {offer ? (
-                          <>
-                            {fmtBRL(offer.amountCents / 100)} ·{' '}
-                            <FilesSummary offerId={offer.id} /> ·{' '}
-                            {(offer.fulfillment ?? {}).emailBody
-                              ? 'e-mail personalizado'
-                              : 'e-mail padrão'}
-                          </>
-                        ) : query.isPending ? (
-                          'Carregando...'
-                        ) : (
-                          'Indisponível (inativa ou recorrente)'
-                        )}
+                        {bump.productId === null
+                          ? 'Produto novo (criado ao salvar)'
+                          : product
+                            ? `${product.fileCount} PDF${product.fileCount === 1 ? '' : 's'} · ${
+                                product.emailBody
+                                  ? 'e-mail personalizado'
+                                  : 'e-mail padrão'
+                              }`
+                            : query.isPending
+                              ? 'Carregando...'
+                              : 'Produto indisponível (inativo)'}
                       </span>
                     </span>
                     <div className="flex items-center gap-2">
@@ -281,9 +244,7 @@ export function OfferBumpsSection({
                         aria-label="Ativo"
                         checked={active}
                         onChange={(on) =>
-                          patch(bump.offerId, {
-                            isActive: on ? undefined : false,
-                          })
+                          patch(bump.key, { isActive: on ? undefined : false })
                         }
                       />
                     </div>
@@ -292,9 +253,7 @@ export function OfferBumpsSection({
                         theme={theme}
                         variant="navbar"
                         value={bump.role}
-                        onChange={(role) =>
-                          setRole(bump.offerId, role as BumpRole)
-                        }
+                        onChange={(role) => setRole(bump.key, role as BumpRole)}
                         options={BUMP_ROLES.map((role) => ({
                           value: role,
                           label: bumpRoleLabels[role],
@@ -308,9 +267,7 @@ export function OfferBumpsSection({
                       aria-label="Subir"
                       className="cursor-pointer"
                       disabled={index === 0}
-                      onClick={() =>
-                        onChange(moveBump(bumps, bump.offerId, -1))
-                      }
+                      onClick={() => onChange(moveBump(bumps, bump.key, -1))}
                     >
                       <ArrowUp aria-hidden className="h-4 w-4" />
                     </Button>
@@ -321,7 +278,7 @@ export function OfferBumpsSection({
                       aria-label="Descer"
                       className="cursor-pointer"
                       disabled={index === bumps.length - 1}
-                      onClick={() => onChange(moveBump(bumps, bump.offerId, 1))}
+                      onClick={() => onChange(moveBump(bumps, bump.key, 1))}
                     >
                       <ArrowDown aria-hidden className="h-4 w-4" />
                     </Button>
@@ -331,13 +288,13 @@ export function OfferBumpsSection({
                       size="icon-sm"
                       aria-label="Remover"
                       className="cursor-pointer"
-                      onClick={() => onChange(removeBump(bumps, bump.offerId))}
+                      onClick={() => onChange(removeBump(bumps, bump.key))}
                     >
                       <Trash2 aria-hidden className="h-4 w-4" />
                     </Button>
                   </div>
                   <div
-                    className={`grid gap-3 ${funnel ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
+                    className={`grid gap-3 ${funnel ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}
                   >
                     <Input
                       label="Chamada em destaque"
@@ -347,7 +304,21 @@ export function OfferBumpsSection({
                       maxLength={MAX_HEADLINE}
                       value={bump.headline ?? ''}
                       error={errorFor(/chamada/)}
-                      onChange={(headline) => patch(bump.offerId, { headline })}
+                      onChange={(headline) => patch(bump.key, { headline })}
+                    />
+                    <Input
+                      label="Valor no funil"
+                      required
+                      theme={theme}
+                      variant="navbar"
+                      prefix="R$"
+                      placeholder="0,00"
+                      inputMode="decimal"
+                      value={centsInput(bump.amountCents)}
+                      error={errorFor(/valor do item/)}
+                      onChange={(value) =>
+                        patch(bump.key, { amountCents: toCents(value) })
+                      }
                     />
                     <Input
                       label='Valor "de" (riscado)'
@@ -356,19 +327,11 @@ export function OfferBumpsSection({
                       prefix="R$"
                       placeholder="Opcional"
                       inputMode="decimal"
-                      value={
-                        bump.originalAmountCents
-                          ? formatCurrencyFromNumber(
-                              bump.originalAmountCents / 100,
-                            )
-                          : ''
-                      }
+                      value={centsInput(bump.originalAmountCents)}
                       error={errorFor(/"de"/)}
                       onChange={(value) => {
-                        const cents = Math.round(
-                          parseCurrencyInput(value) * 100,
-                        );
-                        patch(bump.offerId, {
+                        const cents = toCents(value);
+                        patch(bump.key, {
                           originalAmountCents: cents > 0 ? cents : null,
                         });
                       }}
@@ -388,23 +351,35 @@ export function OfferBumpsSection({
                         error={errorFor(/cronômetro/)}
                         onChange={(value) => {
                           const digits = digitsOnly(value);
-                          patch(bump.offerId, {
+                          patch(bump.key, {
                             countdownSeconds: digits ? Number(digits) : null,
                           });
                         }}
                       />
                     )}
                   </div>
-                  {offer && (
+                  {bump.productId === null && (
+                    <Input
+                      label="Nome do produto novo"
+                      theme={theme}
+                      variant="navbar"
+                      maxLength={120}
+                      value={bump.name}
+                      error={errorFor(/nome do produto/)}
+                      onChange={(name) => patch(bump.key, { name })}
+                    />
+                  )}
+                  {product && (
                     <p className="text-xs text-zinc-500">
-                      Nome, preço, imagem, e-mail e PDFs são da própria oferta e
-                      valem em todos os lugares onde ela é vendida.{' '}
+                      Nome, imagem, e-mail e PDFs são do produto e valem em
+                      todos os lugares onde ele é vendido; o valor acima vale só
+                      neste funil.{' '}
                       <Link
-                        href={`/ofertas/${encodeURIComponent(offer.id)}/editar`}
+                        href={`/ofertas/produtos/${encodeURIComponent(product.id)}/editar`}
                         target="_blank"
                         className="inline-flex items-center gap-1 underline"
                       >
-                        Editar oferta
+                        Editar produto
                         <ExternalLink aria-hidden className="h-3 w-3" />
                       </Link>
                     </p>
@@ -416,7 +391,7 @@ export function OfferBumpsSection({
         )}
         {query.isError ? (
           <p role="alert" className="text-sm text-red-600">
-            Não foi possível carregar as ofertas disponíveis.{' '}
+            Não foi possível carregar os produtos disponíveis.{' '}
             <button
               type="button"
               className="cursor-pointer underline"
@@ -426,31 +401,60 @@ export function OfferBumpsSection({
             </button>
           </p>
         ) : (
-          <Dropdown
-            label="Adicionar oferta"
-            theme={theme}
-            variant="navbar"
-            searchable
-            searchPlaceholder="Buscar oferta"
-            placeholder={
-              query.isPending
-                ? 'Carregando...'
-                : candidates.length
-                  ? 'Selecione uma oferta'
-                  : 'Nenhuma oferta avulsa ativa disponível'
-            }
-            disabled={candidates.length === 0}
-            value=""
-            onChange={(offerId) => {
-              const result = addBump(bumps, offerId, 'BUMP');
-              if ('error' in result) return onError(result.error);
-              onChange(result.bumps);
-            }}
-            options={candidates.map((offer) => ({
-              value: offer.id,
-              label: `${offer.name} · ${fmtBRL(offer.amountCents / 100)}`,
-            }))}
-          />
+          <div className="grid items-end gap-3 md:grid-cols-2">
+            <Dropdown
+              label="Adicionar produto existente"
+              theme={theme}
+              variant="navbar"
+              searchable
+              searchPlaceholder="Buscar produto"
+              placeholder={
+                query.isPending
+                  ? 'Carregando...'
+                  : candidates.length
+                    ? 'Selecione um produto'
+                    : 'Nenhum produto ativo disponível'
+              }
+              disabled={candidates.length === 0}
+              value=""
+              onChange={(productId) =>
+                add({
+                  productId,
+                  name: byId.get(productId)?.name ?? '',
+                })
+              }
+              options={candidates.map((p) => ({
+                value: p.id,
+                label: p.name,
+              }))}
+            />
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  label="Ou crie um produto novo"
+                  theme={theme}
+                  variant="navbar"
+                  placeholder="Nome do produto"
+                  maxLength={120}
+                  value={newName}
+                  onChange={setNewName}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="cursor-pointer"
+                disabled={!newName.trim()}
+                onClick={() => {
+                  add({ productId: null, name: newName.trim() });
+                  setNewName('');
+                }}
+              >
+                <Plus aria-hidden className="h-4 w-4" />
+                Adicionar
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </ProductFormSection>

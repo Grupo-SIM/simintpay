@@ -69,13 +69,20 @@ export const endpoints = {
       `/ofertas/assinantes/${encodeURIComponent(id)}/pause`,
     resumeSubscriber: (id: string) =>
       `/ofertas/assinantes/${encodeURIComponent(id)}/resume`,
-    publicImage: (code: string) =>
-      `/ofertas/public/${encodeURIComponent(code)}/imagem`,
-    files: (id: string) => `/ofertas/${encodeURIComponent(id)}/arquivos`,
-    file: (id: string, fileId: string) =>
-      `/ofertas/${encodeURIComponent(id)}/arquivos/${encodeURIComponent(fileId)}`,
-    image: (id: string) => `/ofertas/${encodeURIComponent(id)}/imagem`,
     costs: (id: string) => `/ofertas/${encodeURIComponent(id)}/custos`,
+  },
+  produtos: {
+    list: '/produtos',
+    create: '/produtos',
+    detail: (id: string) => `/produtos/${encodeURIComponent(id)}`,
+    update: (id: string) => `/produtos/${encodeURIComponent(id)}`,
+    deactivate: (id: string) => `/produtos/${encodeURIComponent(id)}`,
+    files: (id: string) => `/produtos/${encodeURIComponent(id)}/arquivos`,
+    file: (id: string, fileId: string) =>
+      `/produtos/${encodeURIComponent(id)}/arquivos/${encodeURIComponent(fileId)}`,
+    image: (id: string) => `/produtos/${encodeURIComponent(id)}/imagem`,
+    publicImage: (code: string, productId: string) =>
+      `/ofertas/public/${encodeURIComponent(code)}/produtos/${encodeURIComponent(productId)}/imagem`,
   },
   relatorios: {
     dashboard: '/relatorios/dashboard',
