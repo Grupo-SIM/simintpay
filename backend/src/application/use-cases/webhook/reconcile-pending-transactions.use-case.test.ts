@@ -315,3 +315,48 @@ describe('integration DOM status settlement', () => {
     await manual;
   });
 });
+
+describe('orphan DRAFT recovery', () => {
+  test('recovers a draft whose DOM charge carries the attempt reference', async () => {
+    const { useCase, prisma, gateway } = fixture({
+      id: 'dom-payment',
+      cod_external: 'pay_tx-1_1',
+      status: 'approved',
+    });
+    const createdAt = new Date(Date.now() - 10 * 60_000);
+    prisma.transaction.findMany.mockImplementation((async () => [
+      { id: 'tx-1', createdAt },
+    ]) as never);
+    const updateMany = mock(async () => ({ count: 1 }));
+    Object.assign(prisma.transaction, { updateMany });
+    const attemptUpdate = mock(async () => ({ count: 1 }));
+    Object.assign(prisma.paymentAttempt, {
+      findFirst: mock(async () => ({
+        id: 'attempt-1',
+        transactionId: 'tx-1',
+        provider: 'DOM',
+        externalReference: 'pay_tx-1_1',
+        providerPaymentId: null,
+        status: 'UNKNOWN',
+      })),
+      findUniqueOrThrow: mock(async () => ({ id: 'attempt-1' })),
+      updateMany: attemptUpdate,
+    });
+    const result = await useCase.recoverOrphanDrafts();
+    expect(gateway.listDomTransactions).toHaveBeenCalled();
+    expect(result.recovered).toBe(1);
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ domPaymentId: 'dom-payment' }),
+      }),
+    );
+    expect(attemptUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'SUCCEEDED',
+          providerPaymentId: 'dom-payment',
+        }),
+      }),
+    );
+  });
+});

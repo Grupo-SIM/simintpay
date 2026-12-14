@@ -534,8 +534,12 @@ export class ReconcilePendingTransactionsUseCase {
           );
           break;
         }
-        for (const t of txs)
-          if (t.cod_external) domMap.set(String(t.cod_external), t);
+        for (const t of txs) {
+          if (!t.cod_external) continue;
+          // Attempt-based charges are sent as `pay_<transactionId>_<sequence>`; older ones as the bare id.
+          const attemptRef = /^pay_(.+)_\d+$/.exec(String(t.cod_external));
+          domMap.set(attemptRef ? attemptRef[1] : String(t.cod_external), t);
+        }
         if (txs.length < 100) {
           listedAll = true;
           break;
@@ -573,6 +577,27 @@ export class ReconcilePendingTransactionsUseCase {
         });
         if (attached.count !== 1) continue;
         recovered++;
+        if (
+          PAID_STATUSES.has(
+            String(dom.status ?? '')
+              .trim()
+              .toLowerCase(),
+          ) &&
+          dom.cod_external?.startsWith('pay_')
+        )
+          // Bind the quarantined (UNKNOWN) attempt to the payment the provider confirmed it created.
+          await new PaymentAttemptsService(this.prisma).resolveCorrelated({
+            transactionId: draft.id,
+            provider: 'DOM',
+            providerPaymentId: String(dom.id),
+            externalReference: String(dom.cod_external),
+            outcome: 'SUCCEEDED',
+            evidence: {
+              source: 'dom_orphan_recovery',
+              providerStatus: String(dom.status),
+              paymentId: String(dom.id),
+            },
+          });
         this.logger.warn(
           `${prefix} recovered: tx=${draft.id} domPaymentId=${dom.id} domStatus=${dom.status}`,
         );
