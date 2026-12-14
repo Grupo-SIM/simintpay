@@ -266,7 +266,7 @@ function isPlatformCashbackTag(tag: string): boolean {
 
 /**
  * Cashback DOM: chave global manual, com override por plataforma ou usuário (`tag`).
- * Desligado, não é cobrado nem gerado. Usuários sem override herdam do GLOBAL; plataformas só
+ * Desligado, não é cobrado nem gerado. O padrão é desativado. Usuários sem override herdam do GLOBAL (desativado até o admin ativar); plataformas só
  * têm cashback quando o override próprio o ativa (padrão desativado, optam manualmente).
  */
 export function isDomCashbackActive(tag = 'GLOBAL'): boolean {
