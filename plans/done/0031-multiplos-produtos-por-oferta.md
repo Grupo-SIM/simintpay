@@ -43,3 +43,6 @@ Regra de entrega nova: **um pedido com N produtos entregáveis recebe 1 único e
 - Teste de migração em banco descartável: oferta com bumps antiga vira produtos + itens de funil e entrega idêntica.
 - Runner `scripts/test-runner.ts` (Postgres descartável). Validação de tipos/lint apenas pelo hook de pré-commit.
 - Interface: screenshots do painel e do checkout com 1 e com vários produtos.
+
+## Status
+Código completo (backend, painel, checkout, migração, docs). Pendente de validação pelos desenvolvedores: capturas de tela do painel e do checkout (skill `ui-screenshot-validation`), teste manual do fluxo ponta a ponta e aplicação da migração `20261214120000_products_per_offer` nos bancos remotos (não executada). Fora de escopo: reatribuir titular de oferta não move os produtos; seletor de produtos do painel carrega até 100 itens.
