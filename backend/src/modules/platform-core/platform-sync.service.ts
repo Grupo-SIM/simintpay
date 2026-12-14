@@ -134,11 +134,10 @@ export class PlatformSyncService {
       if (!remote) continue;
       const status = syncStatus(remote.status);
       if (!status || status === 'PENDING') continue;
-      const reversal = status === 'REFUNDED' || status === 'CHARGEBACK';
       if (!canSyncTransition(transaction.status, status)) continue;
-      // Reversals need the FINAL_NET settlement path; a bare "paid" never undoes a mediation.
+      // Rows already settled (reversals, mediation outcome) need the FINAL_NET settlement path.
+      const reversal = transaction.status !== 'PENDING';
       if (reversal && transaction.settlementBasis !== 'FINAL_NET') continue;
-      if (transaction.status !== 'PENDING' && !reversal) continue;
       const changed = await this.prisma.$transaction(async (tx) => {
         const currentPlatform = await tx.platform.findUnique({
           where: { id: context.id },
