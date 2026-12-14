@@ -64,7 +64,9 @@ export default function AdminTaxasPlataformasPage() {
   );
   const sections = (
     <>
-      <CashbackDomSection key={`cashback-${tag}`} tag={tag} />
+      {(tag === 'GLOBAL' || isUser) && (
+        <CashbackDomSection key={`cashback-${tag}`} tag={tag} />
+      )}
       <WithdrawalSection key={`withdrawal-${tag}`} tag={tag} />
       <FinancialPolicyEditor key={tag} tag={tag} admin />
     </>

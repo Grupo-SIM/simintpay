@@ -404,7 +404,7 @@ export function FinancialPolicyDraft({
           />
         </div>
       </div>
-      {configuration.cashbackActive !== undefined && (
+      {!admin && configuration.cashbackActive !== undefined && (
         <div className="flex max-w-xl items-center justify-between gap-3 rounded-xl border border-zinc-200/80 p-4 dark:border-white/10">
           <div>
             <p className="font-medium">Cashback DOM</p>

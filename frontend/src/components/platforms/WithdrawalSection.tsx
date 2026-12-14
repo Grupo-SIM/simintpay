@@ -29,7 +29,10 @@ export function WithdrawalSection({ tag }: { tag: string }) {
     queryFn: () =>
       api.get<{ data: Record<string, Record<string, number>> }>(path),
   });
+  // The per-acquirer withdrawal fee table is global only; platforms just set the minimum and extra.
+  const global = tag === 'GLOBAL';
   const fees = useQuery({
+    enabled: global,
     queryKey: ['acquirer-withdrawal-fees'],
     queryFn: () => api.get<{ data: WithdrawalFee[] }>(acquirerFeesPath),
   });
@@ -55,7 +58,7 @@ export function WithdrawalSection({ tag }: { tag: string }) {
         description: error.message,
       }),
   });
-  if (settings.isPending || fees.isPending)
+  if (settings.isPending || (global && fees.isPending))
     return (
       <div
         role="status"
@@ -63,7 +66,7 @@ export function WithdrawalSection({ tag }: { tag: string }) {
         className="h-24 animate-pulse rounded-xl bg-zinc-200 dark:bg-white/10"
       />
     );
-  if (settings.isError || fees.isError)
+  if (settings.isError || (global && fees.isError))
     return (
       <div role="alert">
         Falha ao carregar condições de saque.{' '}
@@ -72,7 +75,7 @@ export function WithdrawalSection({ tag }: { tag: string }) {
           className="cursor-pointer rounded border p-2"
           onClick={() => {
             void settings.refetch();
-            void fees.refetch();
+            if (global) void fees.refetch();
           }}
         >
           Tentar novamente
@@ -80,33 +83,35 @@ export function WithdrawalSection({ tag }: { tag: string }) {
       </div>
     );
   const values = settings.data.data[tag] ?? {};
-  const active = fees.data.data.filter((fee) => fee.active);
+  const active = (fees.data?.data ?? []).filter((fee) => fee.active);
   const missing = active.filter((fee) => fee.feeCents === null).length;
   const highest = Math.max(0, ...active.map((fee) => fee.feeCents ?? 0));
   return (
     <CollapsibleSection title="Saque">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border p-3">
-        <div className="text-sm">
-          <p className="font-medium">Taxa por adquirente</p>
-          <p className="opacity-70">
-            Maior taxa entre as ativas: {brl(highest)}
-          </p>
-          {missing > 0 && (
-            <p role="status" className="mt-1 text-amber-500">
-              {missing === 1
-                ? '1 taxa não configurada'
-                : `${missing} taxas não configuradas`}
+      {global && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border p-3">
+          <div className="text-sm">
+            <p className="font-medium">Taxa por adquirente</p>
+            <p className="opacity-70">
+              Maior taxa entre as ativas: {brl(highest)}
             </p>
-          )}
+            {missing > 0 && (
+              <p role="status" className="mt-1 text-amber-500">
+                {missing === 1
+                  ? '1 taxa não configurada'
+                  : `${missing} taxas não configuradas`}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className="cursor-pointer rounded border px-4 py-2"
+            onClick={() => setModalOpen(true)}
+          >
+            Configurar taxas
+          </button>
         </div>
-        <button
-          type="button"
-          className="cursor-pointer rounded border px-4 py-2"
-          onClick={() => setModalOpen(true)}
-        >
-          Configurar taxas
-        </button>
-      </div>
+      )}
       <div className="grid max-w-xl gap-3 sm:grid-cols-2">
         {[
           ['SAQUE_MIN', 'Saque mínimo'],
@@ -138,11 +143,13 @@ export function WithdrawalSection({ tag }: { tag: string }) {
       >
         Salvar saque
       </button>
-      <AcquirerWithdrawalFeesModal
-        open={modalOpen}
-        fees={fees.data.data}
-        onClose={() => setModalOpen(false)}
-      />
+      {global && fees.data && (
+        <AcquirerWithdrawalFeesModal
+          open={modalOpen}
+          fees={fees.data.data}
+          onClose={() => setModalOpen(false)}
+        />
+      )}
     </CollapsibleSection>
   );
 }

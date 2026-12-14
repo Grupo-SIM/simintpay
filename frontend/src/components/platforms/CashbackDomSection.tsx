@@ -23,8 +23,6 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
     client = useQueryClient(),
     { toast } = useToast();
   const global = tag === 'GLOBAL';
-  // Plataformas cadastradas não herdam: o padrão é desativado e cada uma opta manualmente.
-  const platform = !global && !/^USER:/i.test(tag);
   const path = `/admin/plataformas/taxas/${encodeURIComponent(tag)}`;
   const [choice, setChoice] = useState<Choice | null>(null);
   const [cost, setCost] = useState<number | null>(null);
@@ -84,9 +82,8 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
   const globalValues = settings.data.data.GLOBAL ?? values;
   const source = settings.data.meta?.sources?.[canonical]?.CASHBACK_DOM_ATIVO;
   const saved: Choice =
-    global || platform || source === 'override'
-      ? (values.CASHBACK_DOM_ATIVO ?? 0) !== 0 &&
-        (!platform || source === 'override')
+    global || source === 'override'
+      ? (values.CASHBACK_DOM_ATIVO ?? 0) !== 0
         ? 'on'
         : 'off'
       : 'inherit';
@@ -116,7 +113,7 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
           Cashback DOM
         </span>
         <div className="flex items-center gap-3">
-          {!global && !platform && selected !== 'inherit' && (
+          {!global && selected !== 'inherit' && (
             <button
               type="button"
               className="cursor-pointer text-xs underline opacity-70"
@@ -125,18 +122,20 @@ export function CashbackDomSection({ tag = 'GLOBAL' }: { tag?: string }) {
               Herdar do global
             </button>
           )}
-          {!global && !platform && selected === 'inherit' && (
+          {!global && selected === 'inherit' && (
             <span className="text-xs opacity-70">Herdado do global</span>
           )}
-          <FormSwitch
-            aria-label="Cashback DOM"
-            checked={enabled}
-            onChange={(on) => setChoice(on ? 'on' : 'off')}
-          />
+          {!global && (
+            <FormSwitch
+              aria-label="Cashback DOM"
+              checked={enabled}
+              onChange={(on) => setChoice(on ? 'on' : 'off')}
+            />
+          )}
           {!global && saveButton}
         </div>
       </div>
-      {global && enabled && (
+      {global && (
         <div className="mt-4 grid max-w-xl gap-3 sm:grid-cols-2">
           <FinancialNumberField
             name="CASHBACK_DOM_CUSTO"
