@@ -1,6 +1,6 @@
 # Migração financeira do back-ebook para as rotas canônicas por vendedor
 
-Plano proposto em 2026-11-14 (base `0c3ad4b3`), **código concluído e arquivado em 2026-11-19**. **Nada aqui autoriza migration, comando contra banco remoto, deploy, push ou configuração em produção.** Itens marcados `[ ]` abaixo permanecem como validações/operações pendentes do dono/ops. Complementa [0025](../0025-retirada-legado-ofertas-webhooks.md) (item 12 dos webhooks: back-ebook fica fora daquele plano e é tratado aqui).
+Plano proposto em 2026-11-14 (base `0c3ad4b3`), **código concluído e arquivado em 2026-11-19**. **Nada aqui autoriza migration, comando contra banco remoto, deploy, push ou configuração em produção.** Itens marcados `[ ]` abaixo permanecem como validações/operações pendentes do dono/ops. Complementa [0025](0025-retirada-legado-ofertas-webhooks.md) (item 12 dos webhooks: back-ebook fica fora daquele plano e é tratado aqui).
 
 ## 1. Objetivo
 

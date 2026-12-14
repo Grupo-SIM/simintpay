@@ -33,7 +33,7 @@ fontes:
   - docs/client-push.md
   - docs/webhook-queues.md
   - docs/business-rules.md (Painel do cliente e notificações de vendas)
-  - plans/0025-retirada-legado-ofertas-webhooks.md
+  - plans/done/0025-retirada-legado-ofertas-webhooks.md
 ---
 
 # Webhooks e notificações de venda

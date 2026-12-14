@@ -24,7 +24,7 @@ palavras_chave:
   ]
 fontes:
   - plans/done/0023-migracao-completa-para-ofertas.md
-  - plans/0025-retirada-legado-ofertas-webhooks.md
+  - plans/done/0025-retirada-legado-ofertas-webhooks.md
   - docs/guides/pix-plan-pagatg.md
   - docs/business-rules.md
   - backend/src/modules/offer/legacy-links.compat.controller.ts

@@ -1,6 +1,6 @@
 # Plano PIX do PAGATG sobre ofertas: estado e runbook
 
-Atualizado em 2026-12-04. Complementa os planos [0023](../../plans/done/0023-migracao-completa-para-ofertas.md) e [0025](../../plans/0025-retirada-legado-ofertas-webhooks.md).
+Atualizado em 2026-12-04. Complementa os planos [0023](../../plans/done/0023-migracao-completa-para-ofertas.md) e [0025](../../plans/done/0025-retirada-legado-ofertas-webhooks.md).
 
 ## Estado verificado
 
