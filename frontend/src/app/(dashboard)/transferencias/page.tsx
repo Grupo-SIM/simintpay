@@ -43,6 +43,14 @@ export default function TransferenciasPage() {
 
   const available = summary?.availableBalance ?? 0;
   const parsed = parseValor(valor);
+  // Derivado a cada digitação: o erro aparece na hora e bloqueia o envio.
+  const insufficient =
+    !summaryLoading &&
+    parsed > 0 &&
+    Math.round(parsed * 100) > Math.round(available * 100);
+  const liveError = insufficient
+    ? `Saldo insuficiente. Seu saldo disponível é ${formatBRL(available)}.`
+    : null;
   const recipientConfirmed =
     verified !== null && verified.destinatario === destinatario.trim();
   const busy = resolveRecipient.isPending || transfer.isPending;
@@ -212,17 +220,19 @@ export default function TransferenciasPage() {
             />
           </div>
 
-          {formError ? (
+          {(liveError ?? formError) ? (
             <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5">
               <AlertCircle size={15} className="mt-0.5 shrink-0 text-red-400" />
-              <p className="text-sm text-red-400">{formError}</p>
+              <p className="text-sm text-red-400">{liveError ?? formError}</p>
             </div>
           ) : null}
 
           <ActionButton
             type="submit"
             variant="primary"
-            disabled={busy || !recipientConfirmed || !(parsed > 0)}
+            disabled={
+              busy || !recipientConfirmed || !(parsed > 0) || insufficient
+            }
             className="self-end sm:min-w-48"
           >
             <Send className="h-4 w-4" />
