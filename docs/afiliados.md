@@ -232,9 +232,10 @@ affiliates: [{ email, percentageBps }], coproducers: [{ email, percentageBps }] 
   financeiro do dono) e o valor entra em `afiliacao` do painel e dos relatórios (`affiliateTotals`
   soma `AffiliateAllocation` e `MarginAffiliateAllocation`). O líquido do dono não muda: a margem não
   sai dele.
-- Relatórios de lucro Simpay do admin (`/admin/relatorios/consolidado`, `/mensal`, `/total-repasse`) abatem,
-  por venda, as `MarginAffiliateAllocation` `AVAILABLE`/`LOCKED` (valor menos `reversedAmount`) do lucro; o
-  consolidado expõe o total em `participacoesSimIntPay` e o card "Participações" mostra o valor.
+- Relatórios do admin (`/admin/relatorios/consolidado`) abatem as `MarginAffiliateAllocation`
+  `AVAILABLE`/`LOCKED` (valor menos `reversedAmount`) só da taxa SimIntPay (`margemSimIntPay.taxaPercentual`);
+  lucro líquido, recorrente, mensal e total-repasse não as descontam. O total aparece em
+  `participacoesSimIntPay` (card "Participações" na Visão Geral).
 - Pendente: a pessoa ainda não vê essas comissões em `/comissoes/recebimentos` (aparecem na
   carteira/extrato).
 

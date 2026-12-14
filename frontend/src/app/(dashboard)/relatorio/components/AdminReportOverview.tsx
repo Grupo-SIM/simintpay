@@ -64,7 +64,7 @@ const METRIC_TT = {
   totalTransacoes: 'Transações aprovadas no período.',
   receitaTotal: 'Valor bruto das vendas aprovadas.',
   participacoesSimIntPay:
-    'Coprodutores e afiliados SimIntPay: parte da margem paga a eles, já descontada do lucro desta seção.',
+    'Coprodutores e afiliados SimIntPay: parte da margem paga a eles, já descontada da taxa SimIntPay.',
   margemTaxa:
     'Lucro líquido da taxa percentual e por transação da Sim Int Pay, já descontado o custo da adquirente (sem juros de parcelamento).',
   margemParcelamento:
@@ -102,7 +102,7 @@ const METRIC_TT = {
 type ConsolidadoResponse = {
   valorBruto?: number;
   lucroTotalMaster?: number;
-  /** Margem paga a coprodutores/afiliados SimIntPay (já abatida do lucro). */
+  /** Margem paga a coprodutores/afiliados SimIntPay (já abatida da taxa SimIntPay). */
   participacoesSimIntPay?: number;
   lucroRecorrente?: {
     valor?: number;
@@ -457,6 +457,18 @@ export default function AdminReportOverview({
             iconClassName="text-rose-600 bg-rose-50 dark:bg-rose-950/30 dark:text-rose-400"
           />
           <MetricCard
+            label="Participações"
+            tooltip={METRIC_TT.participacoesSimIntPay}
+            value={
+              isLoadingConsolidado
+                ? 'Carregando...'
+                : formatBRL(consolidado?.participacoesSimIntPay ?? 0)
+            }
+            valueClassName="text-violet-600 dark:text-violet-400"
+            icon={Users}
+            iconClassName="text-violet-600 bg-violet-50 dark:bg-violet-950/30 dark:text-violet-400"
+          />
+          <MetricCard
             label="Lucro líquido"
             tooltip={
               platformScoped
@@ -537,12 +549,6 @@ export default function AdminReportOverview({
                 margem.parcelamento,
                 CreditCard,
                 METRIC_TT.margemParcelamento,
-              ],
-              [
-                'Participações',
-                consolidado?.participacoesSimIntPay ?? 0,
-                Users,
-                METRIC_TT.participacoesSimIntPay,
               ],
               ...(platformScoped
                 ? []

@@ -609,7 +609,6 @@ function buildLucroSimpayDetalhePorPlataforma(
     installments: number | null;
     paymentMethod?: string | null;
     financialSnapshot?: unknown;
-    marginParticipation?: number;
   }[],
   platforms: ReadonlyArray<ConsolidadoPlatformEntry>,
 ): { totalLucroSimpay: number; plataformas: LucroSimpayPorPlataforma[] } {
@@ -661,10 +660,7 @@ function buildLucroSimpayDetalhePorPlataforma(
       realized === undefined
         ? 0
         : snapshotBuyerTotal(tx) - Number(tx.netAmount ?? 0);
-    const lucroTx =
-      realized === undefined
-        ? 0
-        : parteAdmin - realized - (tx.marginParticipation ?? 0);
+    const lucroTx = realized === undefined ? 0 : parteAdmin - realized;
     totalLucroSimpay += lucroTx;
 
     if (!byTag.has(tag)) {
@@ -694,7 +690,7 @@ function buildLucroSimpayDetalhePorPlataforma(
     const formulaLucro =
       realized === undefined
         ? 'Sem snapshot financeiro: 0'
-        : `${parteAdmin.toFixed(2)} − ${realized.toFixed(4)}(custo adquirente)${tx.marginParticipation ? ` − ${tx.marginParticipation.toFixed(2)}(participações SimIntPay)` : ''} = ${lucroTx.toFixed(2)}`;
+        : `${parteAdmin.toFixed(2)} − ${realized.toFixed(4)}(custo adquirente) = ${lucroTx.toFixed(2)}`;
 
     agg.transacoes.push({
       id: tx.id,
@@ -882,16 +878,10 @@ function lucroSimpayUmaTransacaoConsolidado(tx: {
   amount: unknown;
   netAmount?: unknown | null;
   financialSnapshot?: unknown;
-  marginParticipation?: number;
 }): number {
   const realized = realizedAcquirerCost(tx);
   if (realized === undefined) return 0;
-  return (
-    snapshotBuyerTotal(tx) -
-    Number(tx.netAmount ?? 0) -
-    realized -
-    (tx.marginParticipation ?? 0)
-  );
+  return snapshotBuyerTotal(tx) - Number(tx.netAmount ?? 0) - realized;
 }
 
 function listYmdInclusiveSp(dataInicio: string, dataFim: string): string[] {
@@ -3525,7 +3515,7 @@ export class AdminController {
     const txRowsLucroBase = txRowsTodas.filter((t) =>
       transacaoEntraNoLucroSimpayConsolidado(t.amount, t.description),
     );
-    // Participações SimIntPay (coprodutor + afiliado) saem do lucro SimIntPay.
+    // Participações SimIntPay (coprodutor + afiliado) saem só da taxa SimIntPay, não do lucro líquido.
     const participacoesPorTx = await marginParticipationByTransaction(
       this.prisma,
       txRowsLucroBase.map((t) => t.id),
