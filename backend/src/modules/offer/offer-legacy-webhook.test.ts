@@ -34,7 +34,11 @@ describe('legacy link webhook bodies', () => {
     const items = [
       { tipo: 'PRINCIPAL' as const, titulo: 'Curso', valor: 39.9 },
     ];
-    for (const event of ['purchase_approved', 'purchase_refunded'] as const) {
+    for (const event of [
+      'purchase_approved',
+      'purchase_refunded',
+      'chargeback',
+    ] as const) {
       expect(
         purchaseWebhookBody({
           event,

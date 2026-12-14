@@ -12,6 +12,7 @@ import type { refundReaisFields } from '../platform-core/refund-events';
 export type LegacyWebhookEvent =
   | 'purchase_approved'
   | 'purchase_refunded'
+  | 'chargeback'
   | 'purchase_partially_refunded'
   | 'subscription_activated'
   | 'subscription_renewed'
@@ -21,6 +22,7 @@ export type LegacyWebhookEvent =
 export const SIGNED_OUTBOX_EVENTS: ReadonlySet<LegacyWebhookEvent> = new Set([
   'purchase_approved',
   'purchase_refunded',
+  'chargeback',
   'purchase_partially_refunded',
   'subscription_activated',
   'subscription_renewed',
@@ -65,7 +67,10 @@ function buyer(charge: ChargeView, tx: TxView) {
 /** `purchase_approved` / `purchase_refunded` of a payment link (`notifyPaymentLinkExternalWebhook`). */
 export function purchaseWebhookBody(input: {
   event:
-    'purchase_approved' | 'purchase_refunded' | 'purchase_partially_refunded';
+    | 'purchase_approved'
+    | 'purchase_refunded'
+    | 'chargeback'
+    | 'purchase_partially_refunded';
   offer: OfferView;
   charge: ChargeView;
   tx: TxView;

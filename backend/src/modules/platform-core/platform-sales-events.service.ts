@@ -247,10 +247,14 @@ export class PlatformSalesEventsService {
               customerEmail: tx.customerEmail,
               customerName: tx.customerName,
               tracking: tx.tracking ?? {},
-              ...(event === 'purchase_refunded'
+              ...(['purchase_refunded', 'chargeback'].includes(event)
                 ? refundCentsFields(closingRefundAmounts(tx, tx.refunds))
                 : {}),
-              ...(['purchase_approved', 'purchase_refunded'].includes(event)
+              ...([
+                'purchase_approved',
+                'purchase_refunded',
+                'chargeback',
+              ].includes(event)
                 ? legacyCompatFields({
                     planName: offerSales.get(tx.id)?.planName,
                     frequencyType: offerSales.get(tx.id)?.frequencyType,

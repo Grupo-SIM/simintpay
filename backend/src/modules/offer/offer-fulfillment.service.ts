@@ -52,6 +52,7 @@ export type DeliveryStep =
   | 'subscriptionExpired'
   | 'webhookApproved'
   | 'webhookRefunded'
+  | 'webhookChargeback'
   | `webhookPartiallyRefunded:${number}`
   | 'webhookActivated'
   | 'webhookRenewed'
@@ -64,6 +65,7 @@ export const WEBHOOK_STEPS: Record<
 > = {
   purchase_approved: 'webhookApproved',
   purchase_refunded: 'webhookRefunded',
+  chargeback: 'webhookChargeback',
   subscription_activated: 'webhookActivated',
   subscription_renewed: 'webhookRenewed',
   subscription_expired: 'webhookExpired',
@@ -298,7 +300,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     let event: Exclude<LegacyWebhookEvent, 'purchase_partially_refunded'>;
     if (refunded) {
       if (!oneOff) return true;
-      event = 'purchase_refunded';
+      event = tx.status === 'CHARGEBACK' ? 'chargeback' : 'purchase_refunded';
     } else if (oneOff) event = 'purchase_approved';
     else if (input.recurring)
       event = input.activated
@@ -307,7 +309,9 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     else return true;
 
     const body =
-      event === 'purchase_approved' || event === 'purchase_refunded'
+      event === 'purchase_approved' ||
+      event === 'purchase_refunded' ||
+      event === 'chargeback'
         ? purchaseWebhookBody({
             event,
             offer,
@@ -316,7 +320,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
             // O pedido principal mantém o nome da oferta; só upsell/downsell traz o título dele.
             planName: delivery.kind === 'OFFER' ? delivery.title : offer.name,
             items: delivery.items,
-            ...(event === 'purchase_refunded'
+            ...(event === 'purchase_refunded' || event === 'chargeback'
               ? {
                   refund: refundReaisFields(
                     closingRefundAmounts(tx, await this.refundRows(tx.id)),
@@ -326,7 +330,11 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
           })
         : subscriptionWebhookBody({ event, offer, charge, tx });
     // Ciclo sem líquido liquidado ainda: espera (o líquido aparece logo depois da liquidação).
-    if (event !== 'purchase_approved' && event !== 'purchase_refunded')
+    if (
+      event !== 'purchase_approved' &&
+      event !== 'purchase_refunded' &&
+      event !== 'chargeback'
+    )
       if (tx.netAmount === null) return false;
 
     let failed = false;

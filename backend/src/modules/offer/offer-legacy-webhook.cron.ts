@@ -109,7 +109,10 @@ export class OfferLegacyWebhookCron {
         WHERE o."renewalMode" = 'NONE' AND t."status" IN ('REFUNDED', 'CHARGEBACK')
           AND t."updatedAt" >= ${since} AND t."updatedAt" <= ${settledBefore}
           AND ch."snapshot" #> ARRAY['fulfillment', 'webhookApproved']::text[] IS NOT NULL
-          AND ch."snapshot" #> ARRAY['fulfillment', 'webhookRefunded']::text[] IS NULL
+          AND ch."snapshot" #> ARRAY[
+            'fulfillment',
+            CASE WHEN t."status" = 'CHARGEBACK' THEN 'webhookChargeback' ELSE 'webhookRefunded' END
+          ]::text[] IS NULL
         ORDER BY t."updatedAt" LIMIT ${LIMIT}`;
       const todo = [
         ...paid.map((r) => ({
