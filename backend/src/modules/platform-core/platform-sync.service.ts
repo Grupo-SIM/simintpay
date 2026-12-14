@@ -2,7 +2,8 @@ import {
   canonicalTransactionPlatformTag,
   whereTransactionPlatform,
 } from './transaction-platform';
-import { syncStatus } from './platform-sync.adapter';
+import { canSyncTransition, syncStatus } from './platform-sync.adapter';
+import { settleFinalNet } from './link-settlement';
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -91,15 +92,29 @@ export class PlatformSyncService {
         .handleSync();
     const token = process.env.DOM_TOKEN;
     if (!token) unsupportedCapability('sync.configuration');
-    const pending = await this.prisma.transaction.findMany({
-      where: {
-        status: 'PENDING',
-        acquirer: 'DOM',
-        ...whereTransactionPlatform(context.tag),
-        domPaymentId: { not: null },
-      },
-      take: 100,
-    });
+    const base = {
+      acquirer: 'DOM' as const,
+      ...whereTransactionPlatform(context.tag),
+      domPaymentId: { not: null },
+    };
+    // Separate queries so settled rows never crowd pending ones out of the batch.
+    const [awaiting, settled] = await Promise.all([
+      this.prisma.transaction.findMany({
+        where: { ...base, status: 'PENDING' },
+        take: 100,
+      }),
+      // Settled FINAL_NET rows are also polled so refunds/chargebacks reach the wallet.
+      this.prisma.transaction.findMany({
+        where: {
+          ...base,
+          status: { in: ['COMPLETED', 'IN_MEDIATION'] },
+          settlementBasis: 'FINAL_NET',
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+    const pending = [...awaiting, ...settled];
     if (!pending.length) return { updated: 0 };
     const response = await this.gateway.listDomTransactions(token, {
       page: 1,
@@ -118,13 +133,12 @@ export class PlatformSyncService {
       );
       if (!remote) continue;
       const status = syncStatus(remote.status);
-      if (
-        !status ||
-        status === 'PENDING' ||
-        status === 'REFUNDED' ||
-        status === 'CHARGEBACK'
-      )
-        continue;
+      if (!status || status === 'PENDING') continue;
+      const reversal = status === 'REFUNDED' || status === 'CHARGEBACK';
+      if (!canSyncTransition(transaction.status, status)) continue;
+      // Reversals need the FINAL_NET settlement path; a bare "paid" never undoes a mediation.
+      if (reversal && transaction.settlementBasis !== 'FINAL_NET') continue;
+      if (transaction.status !== 'PENDING' && !reversal) continue;
       const changed = await this.prisma.$transaction(async (tx) => {
         const currentPlatform = await tx.platform.findUnique({
           where: { id: context.id },
@@ -137,6 +151,13 @@ export class PlatformSyncService {
           currentPlatform.ownerUserId !== context.ownerUserId
         )
           return false;
+        if (reversal) {
+          const row = await tx.transaction.findUnique({
+            where: { id: transaction.id },
+          });
+          if (!row) return false;
+          return settleFinalNet(tx, row, status, 'PLATFORM_SYNC');
+        }
         const result = await tx.transaction.updateMany({
           where: { id: transaction.id, status: 'PENDING' },
           data: { status, previousStatus: 'PENDING' },

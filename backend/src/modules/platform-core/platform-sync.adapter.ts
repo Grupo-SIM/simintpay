@@ -67,6 +67,8 @@ export function canSyncTransition(
     return ['PENDING', 'COMPLETED', 'FAILED', 'EXPIRED'].includes(to);
   if (from === 'COMPLETED')
     return ['REFUNDED', 'CHARGEBACK', 'IN_MEDIATION'].includes(to);
+  if (from === 'IN_MEDIATION')
+    return ['COMPLETED', 'REFUNDED', 'CHARGEBACK'].includes(to);
   return false;
 }
 
