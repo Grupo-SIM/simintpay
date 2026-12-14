@@ -37,6 +37,12 @@ import {
   markPreDispatchNoCharge,
 } from '../unified-platform/payments/dom-rejection';
 import {
+  loadFunnelSales,
+  loadSaleItems,
+  mainChargeItems,
+  type FunnelSale,
+} from './offer-sale-items';
+import {
   readOfferFulfillment,
   type ChargeItem,
   type FulfillmentRole,
@@ -167,26 +173,24 @@ export class OfferCheckoutService {
     const funnel = isFunnel ? await this.resolveFunnel(offer, input) : null;
     if (funnel && input.bumpCodes?.length)
       throw new BadRequestException('Upsell/downsell não aceita order bumps');
-    const bumps = funnel ? [] : await this.resolveBumps(offer, input, now);
+    const bumps = funnel ? [] : await this.resolveBumps(offer, input);
+    // Um pedido pode levar vários produtos: um item `MAIN` por produto da oferta, mais os bumps.
     const items: ChargeItem[] = funnel
       ? [
           {
             role: funnel.role,
             offerId: offer.id,
-            title: offer.name,
-            amountCents: offer.amountCents,
+            productId: funnel.productId,
+            title: funnel.name,
+            amountCents: funnel.amountCents,
           },
         ]
       : [
-          {
-            role: 'MAIN',
-            offerId: offer.id,
-            title: offer.name,
-            amountCents: offer.amountCents,
-          },
+          ...mainChargeItems(offer.id, await loadSaleItems(this.prisma, offer)),
           ...bumps.map((b): ChargeItem => ({
             role: 'BUMP',
-            offerId: b.id,
+            offerId: offer.id,
+            productId: b.productId,
             title: b.name,
             amountCents: b.amountCents,
           })),
@@ -241,7 +245,7 @@ export class OfferCheckoutService {
       ? `${offer.name} | ${offer.description}`
       : offer.name;
     const baseDescription = funnel
-      ? `${mainDescription} | ${funnel.role === 'UPSELL' ? 'Upsell' : 'Downsell'}`
+      ? `${mainDescription} | ${funnel.name} | ${funnel.role === 'UPSELL' ? 'Upsell' : 'Downsell'}`
       : `${mainDescription}${bumps.map((b) => ` + ${b.name}`).join('')}`;
     const txId = randomUUID();
     const snapshot = {
@@ -337,6 +341,7 @@ export class OfferCheckoutService {
               ? {
                   parentChargeId: funnel.parentChargeId,
                   funnelRole: funnel.role,
+                  funnelProductId: funnel.productId,
                 }
               : {}),
             installments,
@@ -511,11 +516,9 @@ export class OfferCheckoutService {
     now = new Date(),
   ) {
     const offer = await this.findCheckoutOffer(code, now);
-    const bumps = await this.resolveBumps(
-      offer,
-      { bumpCodes: input.bumpCodes } as OfferChargeDto,
-      now,
-    );
+    const bumps = await this.resolveBumps(offer, {
+      bumpCodes: input.bumpCodes,
+    } as OfferChargeDto);
     const itemsCents =
       offer.amountCents + bumps.reduce((n, b) => n + b.amountCents, 0);
     const quote = await this.quoteVoucher(
@@ -562,46 +565,39 @@ export class OfferCheckoutService {
     return quote;
   }
 
-  /** Order bumps escolhidos: só os que a oferta principal lista como BUMP (mesmo titular, avulsos e ativos). */
+  /** Order bumps escolhidos: só os que o funil da oferta lista como BUMP ativos (`code` = id do produto). */
   private async resolveBumps(
     offer: Offer,
     input: OfferChargeDto,
-    now: Date,
-  ): Promise<Offer[]> {
+  ): Promise<FunnelSale[]> {
     const codes = [...new Set(input.bumpCodes ?? [])];
     if (codes.length === 0) return [];
-    const allowed = new Set(
-      readOfferFulfillment(offer.fulfillment)
-        .bumps.filter((b) => b.role === 'BUMP' && b.isActive !== false)
-        .map((b) => b.offerId),
-    );
-    const found = await this.prisma.offer.findMany({
-      where: { code: { in: codes } },
-    });
-    const usable = found.filter(
-      (o) =>
-        allowed.has(o.id) &&
-        o.ownerUserId === offer.ownerUserId &&
-        o.isActive &&
-        o.renewalMode === 'NONE' &&
-        o.currency === offer.currency &&
-        !(o.expiresAt && o.expiresAt <= now),
-    );
-    if (usable.length !== codes.length)
+    const available = await loadFunnelSales(this.prisma, offer, 'BUMP');
+    const chosen = codes.map((c) => available.find((f) => f.productId === c));
+    if (chosen.some((f) => !f))
       throw new BadRequestException('Order bump indisponível');
-    return codes.map((c) => usable.find((o) => o.code === c)!);
+    return chosen as FunnelSale[];
   }
 
-  /** Valida upsell/downsell: pedido principal pago, do mesmo comprador, que ainda não comprou esta oferta. */
+  /**
+   * Valida upsell/downsell: o `:code` é o da oferta principal, `funnelProductId` o item do funil.
+   * Exige o pedido principal pago, da mesma oferta e do mesmo comprador, e que o item ainda
+   * não tenha sido comprado neste pedido.
+   */
   private async resolveFunnel(
     offer: Offer,
     input: OfferChargeDto,
-  ): Promise<{ role: 'UPSELL' | 'DOWNSELL'; parentChargeId: string }> {
+  ): Promise<{
+    role: 'UPSELL' | 'DOWNSELL';
+    parentChargeId: string;
+    productId: string;
+    name: string;
+    amountCents: number;
+  }> {
     const parent = await this.prisma.charge.findUnique({
       where: { id: input.parentChargeId! },
-      include: { offer: true },
     });
-    if (!parent || parent.status !== 'PAID' || !parent.offer)
+    if (!parent || parent.status !== 'PAID' || parent.offerId !== offer.id)
       throw new BadRequestException('Pedido principal não aprovado');
     if (
       (parent.customerEmail ?? '').trim().toLowerCase() !==
@@ -610,21 +606,18 @@ export class OfferCheckoutService {
       throw new BadRequestException(
         'Pedido principal pertence a outro comprador',
       );
-    const link = readOfferFulfillment(parent.offer.fulfillment).bumps.find(
-      (b) => b.offerId === offer.id,
+    const link = (await loadFunnelSales(this.prisma, offer)).find(
+      (f) => f.productId === input.funnelProductId && f.role !== 'BUMP',
     );
-    if (
-      !link ||
-      link.role === 'BUMP' ||
-      link.isActive === false ||
-      parent.offer.ownerUserId !== offer.ownerUserId
-    )
-      throw new NotFoundException('Oferta não encontrada ou inativa');
+    if (!link) throw new NotFoundException('Oferta não encontrada ou inativa');
     const already = await this.prisma.charge.count({
       where: {
         status: 'PAID',
         offerId: offer.id,
-        AND: [{ snapshot: { path: ['parentChargeId'], equals: parent.id } }],
+        AND: [
+          { snapshot: { path: ['parentChargeId'], equals: parent.id } },
+          { snapshot: { path: ['funnelProductId'], equals: link.productId } },
+        ],
       },
     });
     if (already > 0)
@@ -634,6 +627,9 @@ export class OfferCheckoutService {
     return {
       role: link.role as Extract<FulfillmentRole, 'UPSELL' | 'DOWNSELL'>,
       parentChargeId: parent.id,
+      productId: link.productId,
+      name: link.name,
+      amountCents: link.amountCents,
     };
   }
 

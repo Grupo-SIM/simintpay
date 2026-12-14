@@ -27,6 +27,11 @@ import {
 } from './legacy-links.compat.controller';
 import { LegacyLinksCompatService } from './legacy-links.compat.service';
 import { OfferService } from './offer.service';
+import {
+  ProductController,
+  ProductPublicController,
+} from './product.controller';
+import { ProductService } from './product.service';
 import { OfferSubscribersController } from './offer-subscribers.controller';
 import { PagatgNotifier } from '../offer-access/pagatg-notifier';
 import { OfferSubscribersService } from './offer-subscribers.service';
@@ -37,6 +42,8 @@ import { OfferSubscribersService } from './offer-subscribers.service';
     OfferSubscribersController,
     OfferController,
     OfferAssetsController,
+    ProductController,
+    ProductPublicController,
     OfferCostsController,
     PaymentLinksCompatController,
     SubscriptionLinksCompatController,
@@ -46,6 +53,7 @@ import { OfferSubscribersService } from './offer-subscribers.service';
     OfferSubscribersService,
     PagatgNotifier,
     OfferAssetsService,
+    ProductService,
     LegacyLinksCompatService,
     OfferCheckoutService,
     EmailService,

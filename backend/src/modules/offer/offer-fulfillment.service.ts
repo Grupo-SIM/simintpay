@@ -14,6 +14,7 @@ import {
 import { recordVoucherUsageOnce } from '../../application/use-cases/voucher/voucher-offer';
 import type { Charge, Offer, Transaction } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
+import { readProductFiles } from './offer-products';
 import { EmailService } from '../../infrastructure/email/email.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import {
@@ -562,7 +563,11 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Compõe a entrega (principal + bumps, ou só o upsell/downsell) a partir das ofertas. */
+  /**
+   * Compõe a entrega de um pedido. Um pedido, um e-mail: todos os produtos principais e order
+   * bumps do pedido entram juntos (arquivos, textos e título). Upsell/downsell são pedidos
+   * próprios e levam só o material do item comprado.
+   */
   private async buildDelivery(
     main: {
       id: string;
@@ -572,15 +577,36 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     },
     items: ChargeItem[],
   ): Promise<LinkDelivery> {
-    // Ofertas desativadas depois da venda continuam sendo entregues (o comprador pagou por elas).
-    const rows = await this.prisma.offer.findMany({
-      where: { id: { in: items.map((i) => i.offerId) } },
-    });
-    const byId = new Map(rows.map((o) => [o.id, o]));
-    const fulfillmentOf = (id: string) =>
-      readOfferFulfillment(
-        id === main.id ? main.fulfillment : byId.get(id)?.fulfillment,
+    // Produtos/ofertas desativados depois da venda continuam sendo entregues (o comprador pagou).
+    const productIds = items.flatMap((i) => (i.productId ? [i.productId] : []));
+    const legacyOfferIds = items
+      .filter((i) => !i.productId && i.offerId !== main.id)
+      .map((i) => i.offerId);
+    const [products, legacyOffers] = await Promise.all([
+      productIds.length
+        ? this.prisma.product.findMany({ where: { id: { in: productIds } } })
+        : [],
+      legacyOfferIds.length
+        ? this.prisma.offer.findMany({ where: { id: { in: legacyOfferIds } } })
+        : [],
+    ]);
+    const productById = new Map(products.map((p) => [p.id, p]));
+    const offerById = new Map(legacyOffers.map((o) => [o.id, o]));
+    const materialOf = (i: ChargeItem) => {
+      const product = i.productId ? productById.get(i.productId) : undefined;
+      if (product)
+        return {
+          body: product.emailBody,
+          redirectUrl: product.redirectUrl,
+          files: readProductFiles(product.files),
+        };
+      const f = readOfferFulfillment(
+        i.offerId === main.id
+          ? main.fulfillment
+          : offerById.get(i.offerId)?.fulfillment,
       );
+      return { body: f.emailBody, redirectUrl: f.redirectUrl, files: f.files };
+    };
     const purchased = (i: ChargeItem): PurchasedItem => ({
       tipo:
         i.role === 'MAIN'
@@ -588,7 +614,11 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
           : i.role === 'BUMP'
             ? 'ORDER_BUMP'
             : i.role,
-      offerId: i.role === 'MAIN' ? undefined : i.offerId,
+      ...(i.productId
+        ? { produtoId: i.productId }
+        : i.role === 'MAIN'
+          ? {}
+          : { offerId: i.offerId }),
       titulo: i.title,
       valor: i.amountCents / 100,
     });
@@ -597,48 +627,50 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
       (i) => i.role === 'UPSELL' || i.role === 'DOWNSELL',
     );
     if (funnel) {
-      const f = fulfillmentOf(funnel.offerId);
+      const m = materialOf(funnel);
       return {
         kind: 'OFFER',
         title: funnel.title,
-        body: f.emailBody,
+        body: m.body,
         redirectUrl: null,
-        files: f.files,
+        files: m.files,
         items: [purchased(funnel)],
       };
     }
 
-    const mainItem = items.find((i) => i.role === 'MAIN');
+    const mains = items.filter((i) => i.role === 'MAIN');
     const bumps = items.filter((i) => i.role === 'BUMP');
-    const mainF = fulfillmentOf(main.id);
-    const sections: string[] = [];
-    if (mainF.emailBody) sections.push(mainF.emailBody);
-    for (const b of bumps) {
-      const body = fulfillmentOf(b.offerId).emailBody;
-      if (body) sections.push(`— ${b.title} —\n${body}`);
-    }
-    return {
-      kind: 'MAIN',
-      title: bumps.length
-        ? `${main.name} + ${bumps.map((b) => b.title).join(' + ')}`
-        : main.name,
-      body: sections.join('\n\n') || null,
-      redirectUrl: mainF.redirectUrl,
-      files: [
-        ...mainF.files,
-        ...bumps.flatMap((b) => fulfillmentOf(b.offerId).files),
-      ],
-      items: [
-        purchased(
-          mainItem ?? {
+    const sold: ChargeItem[] = mains.length
+      ? mains
+      : [
+          {
             role: 'MAIN',
             offerId: main.id,
             title: main.name,
             amountCents: main.amountCents,
           },
-        ),
-        ...bumps.map(purchased),
-      ],
+        ];
+    const sections: string[] = [];
+    for (const [index, item] of [...sold, ...bumps].entries()) {
+      const body = materialOf(item).body;
+      if (!body) continue;
+      // Um único produto principal mantém o texto puro; os demais itens levam o título.
+      sections.push(
+        index === 0 && sold.length === 1 ? body : `— ${item.title} —\n${body}`,
+      );
+    }
+    const redirectUrl =
+      sold.map((i) => materialOf(i).redirectUrl).find(Boolean) ?? null;
+    const extras = [...sold.slice(1), ...bumps];
+    return {
+      kind: 'MAIN',
+      title: extras.length
+        ? `${main.name} + ${extras.map((b) => b.title).join(' + ')}`
+        : main.name,
+      body: sections.join('\n\n') || null,
+      redirectUrl,
+      files: [...sold, ...bumps].flatMap((i) => materialOf(i).files),
+      items: [...sold, ...bumps].map(purchased),
     };
   }
 }

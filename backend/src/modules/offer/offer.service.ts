@@ -19,6 +19,24 @@ import { PrismaService } from '../../infrastructure/database/prisma/prisma.servi
 import { createWithCoproduction } from '../coproduction/coproduction.service';
 import { getModuleAcquirer } from '../module.registry';
 import { generateOfferCode } from './offer-code';
+import {
+  assertOfferItems,
+  writeOfferItems,
+  type OfferItems,
+  type ProductSeed,
+} from './offer-product-writer';
+import {
+  loadFunnelSales,
+  loadSaleItems,
+  type FunnelSale,
+} from './offer-sale-items';
+import {
+  mirrorOfferFulfillment,
+  offerOriginalAmountCents,
+  sumAmountCents,
+  type FunnelItemInput,
+  type OfferProductInput,
+} from './offer-products';
 import { offerMinimumCents } from './offer-minimum';
 import {
   buildOfferListOrder,
@@ -28,7 +46,6 @@ import {
 import {
   fulfillmentFunnelIssues,
   OfferFulfillmentError,
-  type FulfillmentBump,
   parseOfferFulfillment,
   readOfferFulfillment,
   type OfferFulfillment,
@@ -61,13 +78,14 @@ const CODE_ATTEMPTS = 5;
 
 /** Campos seguros para o checkout público; nunca expõe titular, uso interno ou metadados administrativos. */
 export type PublicBump = {
+  /** Identificador do item do funil: o id do produto (vai em `bumpCodes` / `funnelProductId`). */
   code: string;
   role: 'BUMP' | 'UPSELL' | 'DOWNSELL';
   name: string;
   description: string | null;
   amountCents: number;
   currency: string;
-  /** Rota pública da imagem; null quando a oferta não tem imagem. */
+  /** Rota pública da imagem; null quando o produto não tem imagem. */
   imageUrl: string | null;
   headline: string | null;
   /** Preço "de" riscado; null a menos que seja maior que `amountCents`. */
@@ -76,49 +94,44 @@ export type PublicBump = {
   countdownSeconds: number | null;
 };
 
-type BumpExtras = Pick<
-  FulfillmentBump,
-  'headline' | 'originalAmountCents' | 'countdownSeconds'
->;
+/** Produto principal exibido no checkout, com o preço do item. */
+export type PublicProduct = {
+  code: string | null;
+  name: string;
+  description: string | null;
+  amountCents: number;
+  originalAmountCents: number | null;
+};
 
-function bumpExtras(
-  o: Pick<Offer, 'amountCents'>,
-  role: PublicBump['role'],
-  link?: BumpExtras,
-): Pick<PublicBump, 'headline' | 'originalAmountCents' | 'countdownSeconds'> {
-  const original = link?.originalAmountCents ?? null;
-  return {
-    headline: link?.headline || null,
-    originalAmountCents:
-      original !== null && original > o.amountCents ? original : null,
-    countdownSeconds: role !== 'BUMP' ? (link?.countdownSeconds ?? null) : null,
-  };
-}
-
-function publicImageUrl(o: Offer): string | null {
-  if (!readOfferFulfillment(o.fulfillment).imageUrl) return null;
-  const base = (
+function publicBase() {
+  return (
     process.env.PUBLIC_API_URL || 'https://simpay-back.simintermediacoes.com'
   )
     .trim()
     .replace(/\/+$/, '');
-  return `${base}/ofertas/public/${encodeURIComponent(o.code)}/imagem?v=${o.updatedAt.getTime()}`;
 }
 
-function toPublicBump(
-  o: Offer,
-  role: PublicBump['role'] = 'BUMP',
-  link?: BumpExtras,
-): PublicBump {
+function publicImageUrl(o: Offer): string | null {
+  if (!readOfferFulfillment(o.fulfillment).imageUrl) return null;
+  return `${publicBase()}/ofertas/public/${encodeURIComponent(o.code)}/imagem?v=${o.updatedAt.getTime()}`;
+}
+
+function productImageUrl(offerCode: string, productId: string): string {
+  return `${publicBase()}/ofertas/public/${encodeURIComponent(offerCode)}/produtos/${encodeURIComponent(productId)}/imagem`;
+}
+
+function toPublicBump(offer: Offer, f: FunnelSale): PublicBump {
   return {
-    ...bumpExtras(o, role, link),
-    imageUrl: publicImageUrl(o),
-    code: o.code,
-    role,
-    name: o.name,
-    description: o.description,
-    amountCents: o.amountCents,
-    currency: o.currency,
+    code: f.productId,
+    role: f.role,
+    name: f.name,
+    description: f.description,
+    amountCents: f.amountCents,
+    currency: offer.currency,
+    imageUrl: f.hasImage ? productImageUrl(offer.code, f.productId) : null,
+    headline: f.headline || null,
+    originalAmountCents: f.originalAmountCents,
+    countdownSeconds: f.countdownSeconds,
   };
 }
 
@@ -126,6 +139,7 @@ export function toPublicOffer(
   offer: Offer,
   bumps: PublicBump[] = [],
   pixPlanCode: string | null = null,
+  products: PublicProduct[] = [],
 ) {
   const metadata = (offer.metadata ?? {}) as Record<string, unknown>;
   return {
@@ -146,6 +160,10 @@ export function toPublicOffer(
     imageUrl: publicImageUrl(offer),
     /** Código `PX-` do plano PIX de origem: a chave do convite do Telegram no api-pagatg. */
     pixPlanCode,
+    /** Produtos da oferta, cada um com o preço do item; o total é `amountCents`. */
+    products,
+    /** Soma dos valores "de" dos itens (só quando supera `amountCents`). */
+    originalAmountCents: offerOriginalAmountCents(products),
     bumps,
   };
 }
@@ -222,12 +240,17 @@ export class OfferService {
     );
     assertClientCanCreate(owner);
 
+    // Itens da oferta: o preço é a soma dos produtos. Sem `products`, o `amountCents` + `name`
+    // viram um único produto, criado automaticamente com a entrega informada em `fulfillment`.
+    const items = this.itemsFor(dto);
+    const amountCents = sumAmountCents(items.products);
+
     // Sem campos de recorrência a oferta é uma compra única.
     const renewalMode = dto.renewalMode ?? 'NONE';
     const recurring = renewalMode !== 'NONE';
     const normalized = await this.normalize(
       {
-        amountCents: dto.amountCents,
+        amountCents,
         acceptedMethods: dto.acceptedMethods ?? DEFAULT_METHODS,
         maxInstallments: dto.maxInstallments ?? 12,
         renewalMode,
@@ -245,30 +268,39 @@ export class OfferService {
     );
 
     const fulfillment = await this.checkFulfillment(dto.fulfillment, owner.id);
+    assertOfferItems(items);
+    const funnel = items.funnel ?? (await this.legacyFunnel(dto, owner.id));
     for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
       try {
-        return await createWithCoproduction(
-          this.prisma,
-          'ofertas',
-          owner.id,
-          options.coproduction,
-          (db) =>
-            db.offer.create({
-              data: {
-                ...this.persistable(normalized),
-                ...(options.id ? { id: options.id } : {}),
-                ownerUserId: owner.id,
-                createdByUserId,
-                platformTag,
-                code: generateOfferCode(),
-                name: dto.name,
-                description: dto.description ?? null,
-                expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-                maxUses: dto.maxUses ?? null,
-                fulfillment,
-              },
-            }),
-        );
+        const build = async (db: Prisma.TransactionClient) => {
+          const created = await db.offer.create({
+            data: {
+              ...this.persistable(normalized),
+              ...(options.id ? { id: options.id } : {}),
+              ownerUserId: owner.id,
+              createdByUserId,
+              platformTag,
+              code: generateOfferCode(),
+              name: dto.name,
+              description: dto.description ?? null,
+              expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+              maxUses: dto.maxUses ?? null,
+              fulfillment,
+            },
+          });
+          await writeOfferItems(db, created, { ...items, funnel });
+          return db.offer.findUniqueOrThrow({ where: { id: created.id } });
+        };
+        // Oferta, produtos e funil entram juntos: sem acordo inicial, numa transação própria.
+        return await (options.coproduction === undefined
+          ? this.prisma.$transaction(build)
+          : createWithCoproduction(
+              this.prisma,
+              'ofertas',
+              owner.id,
+              options.coproduction,
+              build,
+            ));
       } catch (error) {
         const collision =
           error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -292,8 +324,15 @@ export class OfferService {
       ? destination.platformTag
       : existing.platformTag;
     const renewalMode = dto.renewalMode ?? existing.renewalMode;
+    let items = await this.updatedItems(existing, dto, ownerUserId);
+    // Texto/redirect da entrega moram no produto principal; oferta legada sem produto ganha um aqui.
+    if (!items && dto.fulfillment !== undefined)
+      items = {
+        total: existing.amountCents,
+        write: { products: await this.currentProducts(existing) },
+      };
     const input: OfferInput = {
-      amountCents: dto.amountCents ?? existing.amountCents,
+      amountCents: items?.total ?? existing.amountCents,
       acceptedMethods: dto.acceptedMethods ?? existing.acceptedMethods,
       maxInstallments: dto.maxInstallments ?? existing.maxInstallments,
       renewalMode,
@@ -331,44 +370,199 @@ export class OfferService {
         : (existing.metadata as Record<string, unknown> | null),
       acquirer: getModuleAcquirer(platformTag),
     };
-    if (dto.amountCents !== undefined && !destination) {
+    if (items && !destination) {
       const owner = await this.users.findById(existing.ownerUserId);
       assertClientCanCreate(owner);
     }
     const normalized = await this.normalize(input, platformTag);
-    return this.prisma.offer.update({
-      where: { id },
-      data: {
-        ...this.persistable(normalized),
-        ...(destination ? { ownerUserId, platformTag } : {}),
-        name: dto.name,
-        description: dto.description,
-        isActive: dto.isActive,
-        expiresAt:
-          dto.expiresAt === null
-            ? null
-            : dto.expiresAt
-              ? new Date(dto.expiresAt)
-              : undefined,
-        maxUses: dto.maxUses,
-        fulfillment: await this.checkFulfillment(
-          // Arquivos e imagem são geridos pelas rotas de upload: omitidos na edição, são mantidos.
-          dto.fulfillment && {
-            ...(readOfferFulfillment(existing.fulfillment).files.length
-              ? { files: readOfferFulfillment(existing.fulfillment).files }
-              : {}),
-            ...(readOfferFulfillment(existing.fulfillment).imageUrl
-              ? {
-                  imageUrl: readOfferFulfillment(existing.fulfillment).imageUrl,
-                }
-              : {}),
-            ...dto.fulfillment,
-          },
-          ownerUserId,
-          existing.id,
-        ),
+    const fulfillment = await this.checkFulfillment(
+      // Arquivos e imagem são geridos pelas rotas de upload: omitidos na edição, são mantidos.
+      dto.fulfillment && {
+        ...(readOfferFulfillment(existing.fulfillment).files.length
+          ? { files: readOfferFulfillment(existing.fulfillment).files }
+          : {}),
+        ...(readOfferFulfillment(existing.fulfillment).imageUrl
+          ? {
+              imageUrl: readOfferFulfillment(existing.fulfillment).imageUrl,
+            }
+          : {}),
+        ...dto.fulfillment,
       },
+      ownerUserId,
+      existing.id,
+    );
+    if (items) assertOfferItems(items.write);
+    return this.prisma.$transaction(async (tx) => {
+      const saved = await tx.offer.update({
+        where: { id },
+        data: {
+          ...this.persistable(normalized),
+          ...(destination ? { ownerUserId, platformTag } : {}),
+          name: dto.name,
+          description: dto.description,
+          isActive: dto.isActive,
+          expiresAt:
+            dto.expiresAt === null
+              ? null
+              : dto.expiresAt
+                ? new Date(dto.expiresAt)
+                : undefined,
+          maxUses: dto.maxUses,
+          fulfillment,
+        },
+      });
+      if (items) await writeOfferItems(tx, saved, items.write);
+      if (dto.fulfillment !== undefined) await this.applyDelivery(tx, id, dto);
+      return items ? tx.offer.findUniqueOrThrow({ where: { id } }) : saved;
     });
+  }
+
+  /** Itens da criação: `products` explícito, ou um único produto novo a partir de `name` + `amountCents`. */
+  private itemsFor(dto: CreateOfferDto): OfferItems {
+    if (dto.products?.length)
+      return {
+        products: dto.products,
+        funnel: dto.funnel,
+      };
+    if (dto.amountCents === undefined)
+      throw new BadRequestException(
+        'Informe `products` ou `amountCents` para definir o preço da oferta',
+      );
+    const f = dto.fulfillment ?? {};
+    const text = (v: unknown) =>
+      typeof v === 'string' && v.trim() ? v.trim() : null;
+    const seed: ProductSeed = {
+      description: dto.description ?? null,
+      emailBody: text(f.emailBody),
+      redirectUrl: text(f.redirectUrl),
+      imageUrl: text(f.imageUrl),
+      files: Array.isArray(f.files) ? f.files : [],
+    };
+    return {
+      products: [{ name: dto.name, amountCents: dto.amountCents }],
+      funnel: dto.funnel,
+      seeds: new Map([[0, seed]]),
+    };
+  }
+
+  /**
+   * Compatibilidade: `fulfillment.bumps` (lista de ofertas) vira funil de produtos. Cada bump usa
+   * o produto principal da oferta referenciada, ao preço atual dela.
+   */
+  private async legacyFunnel(
+    dto: Pick<UpdateOfferDto, 'fulfillment'>,
+    ownerUserId: string,
+  ): Promise<FunnelItemInput[] | undefined> {
+    if (!dto.fulfillment || !('bumps' in dto.fulfillment)) return undefined;
+    const bumps = parseOfferFulfillment(dto.fulfillment).bumps;
+    if (!bumps.length) return [];
+    const refs = await this.prisma.offerProduct.findMany({
+      where: {
+        offerId: { in: bumps.map((b) => b.offerId) },
+        offer: { ownerUserId, renewalMode: 'NONE' },
+      },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    });
+    return bumps.map((b) => {
+      const ref = refs.filter((r) => r.offerId === b.offerId);
+      if (ref.length === 0)
+        throw new BadRequestException(
+          'Bump deve referenciar ofertas avulsas existentes do mesmo titular',
+        );
+      return {
+        productId: ref[0].productId,
+        role: b.role,
+        amountCents: sumAmountCents(ref),
+        originalAmountCents: b.originalAmountCents ?? null,
+        headline: b.headline ?? null,
+        countdownSeconds: b.countdownSeconds ?? null,
+        isActive: b.isActive !== false,
+      };
+    });
+  }
+
+  /**
+   * Itens a gravar numa edição, ou null quando ela não toca preço, produtos nem funil. `amountCents`
+   * sozinho só vale para oferta de um produto (reprecifica o item); com vários, use `products`.
+   */
+  private async updatedItems(
+    existing: Offer,
+    dto: UpdateOfferDto,
+    ownerUserId: string,
+  ): Promise<{ total: number; write: OfferItems } | null> {
+    const funnel = dto.funnel ?? (await this.legacyFunnel(dto, ownerUserId));
+    const edited = dto.products?.length
+      ? dto.products
+      : dto.amountCents !== undefined
+        ? await this.repriced(existing, dto.amountCents)
+        : null;
+    if (!edited && funnel === undefined) return null;
+    const products: OfferProductInput[] =
+      edited ?? (await this.currentProducts(existing));
+    return {
+      total: sumAmountCents(products),
+      write: { products, funnel },
+    };
+  }
+
+  /** `fulfillment.emailBody`/`redirectUrl` da edição vão para o produto principal da oferta. */
+  private async applyDelivery(
+    tx: Prisma.TransactionClient,
+    offerId: string,
+    dto: Pick<UpdateOfferDto, 'fulfillment'>,
+  ) {
+    const f = dto.fulfillment ?? {};
+    const data: Prisma.ProductUpdateInput = {};
+    const text = (v: unknown) =>
+      typeof v === 'string' && v.trim() ? v.trim() : null;
+    if ('emailBody' in f) data.emailBody = text(f.emailBody);
+    if ('redirectUrl' in f) data.redirectUrl = text(f.redirectUrl);
+    if (Object.keys(data).length === 0) return;
+    const primary = await tx.offerProduct.findFirst({
+      where: { offerId },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    });
+    if (!primary) return;
+    await tx.product.update({ where: { id: primary.productId }, data });
+    await mirrorOfferFulfillment(tx, offerId);
+  }
+
+  private async currentProducts(existing: Offer): Promise<OfferProductInput[]> {
+    const rows = await this.prisma.offerProduct.findMany({
+      where: { offerId: existing.id },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    });
+    if (rows.length)
+      return rows.map((r) => ({
+        productId: r.productId,
+        amountCents: r.amountCents,
+        originalAmountCents: r.originalAmountCents,
+      }));
+    // Oferta criada por um caminho legado, sem produto: vira um produto na primeira edição.
+    return [{ name: existing.name, amountCents: existing.amountCents }];
+  }
+
+  private async repriced(
+    existing: Offer,
+    amountCents: number,
+  ): Promise<OfferProductInput[]> {
+    const current = await this.currentProducts(existing);
+    if (current.length > 1)
+      throw new BadRequestException(
+        'Oferta com vários produtos: envie `products` com o preço de cada item',
+      );
+    const [only] = current;
+    return [
+      {
+        ...only,
+        amountCents,
+        originalAmountCents:
+          only.originalAmountCents != null &&
+          only.originalAmountCents > amountCents
+            ? only.originalAmountCents
+            : null,
+      },
+    ];
   }
 
   /**
@@ -486,35 +680,53 @@ export class OfferService {
       maxInstallments: dto.maxInstallments,
       acceptedMethods: dto.acceptedMethods,
     };
-    const rows = dto.bumpOfferIds?.length
-      ? await this.prisma.offer.findMany({
+    const offered = new Set(dto.bumpProductIds ?? []);
+    const valid = offered.size
+      ? await this.prisma.product.findMany({
           where: {
-            id: { in: dto.bumpOfferIds },
+            id: { in: [...offered] },
             ownerUserId: destination.ownerUserId,
             isActive: true,
-            renewalMode: 'NONE',
           },
+          select: { id: true, name: true, description: true, imageUrl: true },
         })
       : [];
-    const byId = new Map(rows.map((o) => [o.id, o]));
-    const extras = new Map((dto.bumps ?? []).map((b) => [b.offerId, b]));
-    const bumps = (dto.bumpOfferIds ?? []).flatMap((id) => {
-      const o = byId.get(id);
-      return o && extras.get(id)?.isActive !== false ? [o] : [];
+    const byId = new Map(valid.map((p) => [p.id, p]));
+    const extras = new Map((dto.bumps ?? []).map((b) => [b.productId, b]));
+    const bumps = [...offered].flatMap((id) => {
+      const product = byId.get(id);
+      const extra = extras.get(id);
+      return product && extra && extra.isActive !== false
+        ? [{ product, extra }]
+        : [];
     });
     // Só os bumps marcados entram no preço; a prévia pede de novo a cada marcação.
-    const chosen = bumps.filter((o) =>
-      dto.selectedBumpOfferIds?.includes(o.id),
+    const chosen = bumps.filter(({ product }) =>
+      dto.selectedBumpProductIds?.includes(product.id),
     );
     return {
       pricing: pricingFor(await loadCyclePolicyContext(this.prisma, draft), {
         ...draft,
         amountCents:
-          draft.amountCents + chosen.reduce((n, o) => n + o.amountCents, 0),
+          draft.amountCents +
+          chosen.reduce((n, { extra }) => n + extra.amountCents, 0),
       }),
-      bumps: bumps.map((o) => ({
-        offerId: o.id,
-        ...toPublicBump(o, 'BUMP', extras.get(o.id)),
+      bumps: bumps.map(({ product, extra }) => ({
+        productId: product.id,
+        code: product.id,
+        role: 'BUMP' as const,
+        name: product.name,
+        description: product.description,
+        amountCents: extra.amountCents,
+        currency: 'BRL',
+        imageUrl: null,
+        headline: extra.headline?.trim() || null,
+        originalAmountCents:
+          extra.originalAmountCents != null &&
+          extra.originalAmountCents > extra.amountCents
+            ? extra.originalAmountCents
+            : null,
+        countdownSeconds: null,
       })),
     };
   }
@@ -524,7 +736,7 @@ export class OfferService {
     const offer = await this.prisma.offer.findUniqueOrThrow({
       where: { code },
     });
-    const available = (await this.publicBumps(offer, new Date())).filter(
+    const available = (await this.publicBumps(offer)).filter(
       (b) => b.role === 'BUMP',
     );
     const chosen = [...new Set(bumpCodes)].map((c) => {
@@ -564,43 +776,25 @@ export class OfferService {
       orderBy: { createdAt: 'desc' },
       select: { code: true },
     });
+    const sale = await loadSaleItems(this.prisma, offer);
     return toPublicOffer(
       offer,
-      await this.publicBumps(offer, now),
+      await this.publicBumps(offer),
       pixAlias?.code ?? null,
+      sale.map((i) => ({
+        code: i.productId,
+        name: i.name,
+        description: i.description,
+        amountCents: i.amountCents,
+        originalAmountCents: i.originalAmountCents,
+      })),
     );
   }
 
   /** Bumps/upsell/downsell vendáveis, só com dados seguros (sem entrega, titular ou id interno). */
-  private async publicBumps(offer: Offer, now: Date): Promise<PublicBump[]> {
-    const { bumps } = readOfferFulfillment(offer.fulfillment);
-    if (bumps.length === 0) return [];
-    const rows = await this.prisma.offer.findMany({
-      where: {
-        id: { in: bumps.map((b) => b.offerId) },
-        ownerUserId: offer.ownerUserId,
-        isActive: true,
-        renewalMode: 'NONE',
-      },
-    });
-    const byId = new Map(rows.map((o) => [o.id, o]));
-    return bumps.flatMap((b) => {
-      const o = byId.get(b.offerId);
-      if (b.isActive === false || !o || (o.expiresAt && o.expiresAt <= now))
-        return [];
-      return [
-        {
-          ...bumpExtras(o, b.role, b),
-          code: o.code,
-          role: b.role,
-          name: o.name,
-          description: o.description,
-          amountCents: o.amountCents,
-          currency: o.currency,
-          imageUrl: publicImageUrl(o),
-        },
-      ];
-    });
+  private async publicBumps(offer: Offer): Promise<PublicBump[]> {
+    const funnel = await loadFunnelSales(this.prisma, offer);
+    return funnel.map((f) => toPublicBump(offer, f));
   }
 
   /**

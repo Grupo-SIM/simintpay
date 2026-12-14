@@ -7,6 +7,8 @@ import type { StorageService } from '../../infrastructure/storage/storage.servic
 export type PurchasedItem = {
   tipo: 'PRINCIPAL' | 'ORDER_BUMP' | 'UPSELL' | 'DOWNSELL';
   offerId?: string;
+  /** Produto vendido (ausente em vendas anteriores aos produtos). */
+  produtoId?: string;
   titulo: string;
   valor: number;
 };

@@ -25,9 +25,13 @@ const INTERVALS = ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
 
 /** Extras de um bump enviados à prévia de preço, ecoados em `bumps[]`. */
 export class OfferPreviewBumpDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Produto do item do funil' })
   @IsString()
-  offerId!: string;
+  productId!: string;
+  @ApiProperty({ description: 'Preço do item no funil, em centavos' })
+  @IsInt()
+  @Min(1)
+  amountCents!: number;
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
@@ -39,6 +43,60 @@ export class OfferPreviewBumpDto {
   @Min(1)
   originalAmountCents?: number | null;
   @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(30)
+  @Max(3600)
+  countdownSeconds?: number | null;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+/** Produto vendido por uma oferta (principal), com preço e "de" próprios. */
+export class OfferProductItemDto {
+  @ApiPropertyOptional({
+    description:
+      'Produto existente do titular. Sem ele, um produto novo é criado com `name`',
+  })
+  @IsOptional()
+  @IsString()
+  productId?: string;
+  @ApiPropertyOptional({
+    description: 'Nome do produto novo (criado automaticamente)',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  name?: string;
+  @ApiProperty({ description: 'Preço do item em centavos' })
+  @IsInt()
+  @Min(1)
+  amountCents!: number;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'Valor "de" riscado; precisa ser maior que o preço do item',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  originalAmountCents?: number | null;
+}
+
+/** Item do funil (order bump, upsell ou downsell) com produto e preço próprios. */
+export class OfferFunnelItemDto extends OfferProductItemDto {
+  @ApiProperty({ enum: ['BUMP', 'UPSELL', 'DOWNSELL'] })
+  @IsIn(['BUMP', 'UPSELL', 'DOWNSELL'])
+  role!: 'BUMP' | 'UPSELL' | 'DOWNSELL';
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  headline?: string | null;
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
   @IsInt()
   @Min(30)
@@ -129,8 +187,32 @@ export class UpdateOfferDto {
   maxUses?: number | null;
 
   @ApiPropertyOptional({
+    type: () => [OfferProductItemDto],
     description:
-      'Entrega pós-pagamento. `bumps` é a lista completa (envie sempre inteira): cada item tem offerId, role (BUMP|UPSELL|DOWNSELL) e opcionais headline (<=120), originalAmountCents (> preço da oferta), countdownSeconds (30..3600, só UPSELL/DOWNSELL) e isActive. Limites: 5 BUMP, 1 UPSELL, 1 DOWNSELL; downsell exige upsell.',
+      'Produtos vendidos (lista completa). O preço da oferta é a soma dos preços dos itens; substitui `amountCents`. Item sem `productId` cria o produto automaticamente',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => OfferProductItemDto)
+  products?: OfferProductItemDto[];
+
+  @ApiPropertyOptional({
+    type: () => [OfferFunnelItemDto],
+    description:
+      'Funil completo (envie sempre inteiro): até 5 BUMP, 1 UPSELL e 1 DOWNSELL; downsell exige upsell',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(7)
+  @ValidateNested({ each: true })
+  @Type(() => OfferFunnelItemDto)
+  funnel?: OfferFunnelItemDto[];
+
+  @ApiPropertyOptional({
+    description:
+      'Entrega pós-pagamento (texto e redirect vão para o produto principal). Legado: `bumps` converte ofertas em itens do funil; prefira `funnel`. `bumps` é a lista completa (envie sempre inteira): cada item tem offerId, role (BUMP|UPSELL|DOWNSELL) e opcionais headline (<=120), originalAmountCents (> preço da oferta), countdownSeconds (30..3600, só UPSELL/DOWNSELL) e isActive. Limites: 5 BUMP, 1 UPSELL, 1 DOWNSELL; downsell exige upsell.',
   })
   @IsOptional()
   @IsObject()
@@ -177,9 +259,13 @@ export class CreateOfferDto extends OmitType(UpdateOfferDto, [
   @MaxLength(120)
   name!: string;
 
-  @ApiProperty({ description: 'Valor em centavos' })
+  @ApiPropertyOptional({
+    description:
+      'Valor em centavos; obrigatório quando `products` não é enviado',
+  })
+  @IsOptional()
   @IsInt()
-  amountCents!: number;
+  amountCents?: number;
 
   /** Titular explícito; deve coincidir com o dono da plataforma quando houver. */
   @ApiPropertyOptional()
@@ -362,11 +448,19 @@ export class OfferChargeDto {
 
   @ApiPropertyOptional({
     description:
-      'Upsell/downsell: id da Charge PAGA do pedido principal, do mesmo comprador',
+      'Upsell/downsell: id da Charge PAGA do pedido principal, do mesmo comprador. O `:code` da rota é o da oferta principal e `funnelProductId` identifica o item do funil',
   })
   @IsOptional()
   @IsString()
   parentChargeId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Upsell/downsell: `code` do item do funil (id do produto) comprado junto com `parentChargeId`',
+  })
+  @IsOptional()
+  @IsString()
+  funnelProductId?: string;
 }
 
 /** Read-only quote of an unsaved offer; ownership is resolved exactly as on creation. */
@@ -398,20 +492,28 @@ export class OfferPreviewPricingDto {
   @IsOptional()
   @IsString()
   offerId?: string;
-  @ApiPropertyOptional({ type: String, isArray: true })
+  @ApiPropertyOptional({
+    type: String,
+    isArray: true,
+    description: 'Produtos dos order bumps oferecidos',
+  })
   @IsOptional()
   @IsArray()
   @ArrayUnique()
   @ArrayMaxSize(20)
   @IsString({ each: true })
-  bumpOfferIds?: string[];
-  @ApiPropertyOptional({ type: String, isArray: true })
+  bumpProductIds?: string[];
+  @ApiPropertyOptional({
+    type: String,
+    isArray: true,
+    description: 'Produtos dos order bumps marcados pelo comprador',
+  })
   @IsOptional()
   @IsArray()
   @ArrayUnique()
   @ArrayMaxSize(20)
   @IsString({ each: true })
-  selectedBumpOfferIds?: string[];
+  selectedBumpProductIds?: string[];
   @ApiPropertyOptional({
     type: () => [OfferPreviewBumpDto],
     description:

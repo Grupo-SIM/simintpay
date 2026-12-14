@@ -13,7 +13,10 @@ export const MAX_FULFILLMENT_FILES = 10;
 /** Itens vendidos numa Charge, gravados em `Charge.snapshot.items` no checkout. */
 export type ChargeItem = {
   role: 'MAIN' | FulfillmentRole;
+  /** Oferta que vendeu o item (no funil novo, sempre a oferta principal). */
   offerId: string;
+  /** Produto vendido; ausente em vendas anteriores aos produtos (entrega lê a oferta). */
+  productId?: string;
   title: string;
   amountCents: number;
 };

@@ -1,0 +1,146 @@
+import { BadRequestException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import {
+  funnelItemIssues,
+  mirrorOfferFulfillment,
+  offerProductIssues,
+  sumAmountCents,
+  type FunnelItemInput,
+  type OfferProductInput,
+} from './offer-products';
+
+type Db = Prisma.TransactionClient;
+
+/** Dados de entrega usados quando o produto é criado automaticamente (caminho de produto único). */
+export type ProductSeed = {
+  description?: string | null;
+  files?: unknown[];
+  emailBody?: string | null;
+  redirectUrl?: string | null;
+  imageUrl?: string | null;
+};
+
+/**
+ * Resolve o produto de cada item: o existente do titular (ativo) ou, sem `productId`, um novo
+ * criado com o `name` informado. Devolve os ids na ordem recebida.
+ */
+export async function resolveProductIds(
+  db: Db,
+  ownerUserId: string,
+  items: readonly { productId?: string | null; name?: string | null }[],
+  seeds: ReadonlyMap<number, ProductSeed> = new Map(),
+): Promise<string[]> {
+  const wanted = items.flatMap((i) => (i.productId ? [i.productId] : []));
+  if (wanted.length) {
+    const found = await db.product.findMany({
+      where: { id: { in: wanted }, ownerUserId, isActive: true },
+      select: { id: true },
+    });
+    if (found.length !== new Set(wanted).size)
+      throw new BadRequestException(
+        'Produto não encontrado, inativo ou de outro titular',
+      );
+  }
+  const ids: string[] = [];
+  for (const [index, item] of items.entries()) {
+    if (item.productId) {
+      ids.push(item.productId);
+      continue;
+    }
+    const seed = seeds.get(index);
+    const created = await db.product.create({
+      data: {
+        ownerUserId,
+        name: item.name!.trim(),
+        description: seed?.description ?? null,
+        files: (seed?.files ?? []) as Prisma.InputJsonValue,
+        emailBody: seed?.emailBody ?? null,
+        redirectUrl: seed?.redirectUrl ?? null,
+        imageUrl: seed?.imageUrl ?? null,
+      },
+      select: { id: true },
+    });
+    ids.push(created.id);
+  }
+  return ids;
+}
+
+export type OfferItems = {
+  products: OfferProductInput[];
+  /** `undefined` mantém o funil atual; lista (mesmo vazia) substitui. */
+  funnel?: FunnelItemInput[];
+  seeds?: ReadonlyMap<number, ProductSeed>;
+};
+
+/** Valida sem tocar no banco; lança 400 com todos os problemas. */
+export function assertOfferItems(items: OfferItems) {
+  const issues = [
+    ...offerProductIssues(items.products),
+    ...funnelItemIssues(
+      items.funnel ?? [],
+      items.products.flatMap((p) => (p.productId ? [p.productId] : [])),
+    ),
+  ];
+  if (issues.length) throw new BadRequestException(issues.join('. '));
+}
+
+/**
+ * Substitui os produtos (e, quando informado, o funil) da oferta e devolve o novo preço (soma).
+ * A oferta é recalculada pelo chamador; o espelho `Offer.fulfillment` é atualizado aqui.
+ */
+export async function writeOfferItems(
+  db: Db,
+  offer: { id: string; ownerUserId: string },
+  items: OfferItems,
+): Promise<number> {
+  assertOfferItems(items);
+  const mainIds = await resolveProductIds(
+    db,
+    offer.ownerUserId,
+    items.products,
+    items.seeds,
+  );
+  await db.offerProduct.deleteMany({ where: { offerId: offer.id } });
+  await db.offerProduct.createMany({
+    data: items.products.map((p, position) => ({
+      offerId: offer.id,
+      productId: mainIds[position],
+      amountCents: p.amountCents,
+      originalAmountCents: p.originalAmountCents ?? null,
+      position,
+    })),
+  });
+  if (items.funnel) {
+    const funnelIds = await resolveProductIds(
+      db,
+      offer.ownerUserId,
+      items.funnel,
+    );
+    if (funnelIds.some((id) => mainIds.includes(id)))
+      throw new BadRequestException(
+        'Um produto da oferta não pode ser vendido também no funil',
+      );
+    await db.offerFunnelItem.deleteMany({ where: { offerId: offer.id } });
+    await db.offerFunnelItem.createMany({
+      data: items.funnel.map((f, position) => ({
+        offerId: offer.id,
+        productId: funnelIds[position],
+        role: f.role,
+        amountCents: f.amountCents,
+        originalAmountCents: f.originalAmountCents ?? null,
+        headline: f.headline?.trim() || null,
+        countdownSeconds:
+          f.role === 'BUMP' ? null : (f.countdownSeconds ?? null),
+        isActive: f.isActive !== false,
+        position,
+      })),
+    });
+  }
+  const total = sumAmountCents(items.products);
+  await db.offer.update({
+    where: { id: offer.id },
+    data: { amountCents: total },
+  });
+  await mirrorOfferFulfillment(db, offer.id);
+  return total;
+}
