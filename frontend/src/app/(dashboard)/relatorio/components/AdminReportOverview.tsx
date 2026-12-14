@@ -63,6 +63,8 @@ function formatQueryDate(d: Date | null): string | null {
 const METRIC_TT = {
   totalTransacoes: 'Transações aprovadas no período.',
   receitaTotal: 'Valor bruto das vendas aprovadas.',
+  participacoesSimIntPay:
+    'Coprodutores e afiliados SimIntPay: parte da margem paga a eles, já descontada do lucro desta seção.',
   margemTaxa:
     'Lucro líquido da taxa percentual e por transação da Sim Int Pay, já descontado o custo da adquirente (sem juros de parcelamento).',
   margemParcelamento:
@@ -100,6 +102,8 @@ const METRIC_TT = {
 type ConsolidadoResponse = {
   valorBruto?: number;
   lucroTotalMaster?: number;
+  /** Margem paga a coprodutores/afiliados SimIntPay (já abatida do lucro). */
+  participacoesSimIntPay?: number;
   lucroRecorrente?: {
     valor?: number;
     quantidade?: number;
@@ -533,6 +537,12 @@ export default function AdminReportOverview({
                 margem.parcelamento,
                 CreditCard,
                 METRIC_TT.margemParcelamento,
+              ],
+              [
+                'Participações',
+                consolidado?.participacoesSimIntPay ?? 0,
+                Users,
+                METRIC_TT.participacoesSimIntPay,
               ],
               ...(platformScoped
                 ? []

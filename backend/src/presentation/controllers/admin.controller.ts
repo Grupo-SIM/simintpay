@@ -609,6 +609,7 @@ function buildLucroSimpayDetalhePorPlataforma(
     installments: number | null;
     paymentMethod?: string | null;
     financialSnapshot?: unknown;
+    marginParticipation?: number;
   }[],
   platforms: ReadonlyArray<ConsolidadoPlatformEntry>,
 ): { totalLucroSimpay: number; plataformas: LucroSimpayPorPlataforma[] } {
@@ -660,7 +661,10 @@ function buildLucroSimpayDetalhePorPlataforma(
       realized === undefined
         ? 0
         : snapshotBuyerTotal(tx) - Number(tx.netAmount ?? 0);
-    const lucroTx = realized === undefined ? 0 : parteAdmin - realized;
+    const lucroTx =
+      realized === undefined
+        ? 0
+        : parteAdmin - realized - (tx.marginParticipation ?? 0);
     totalLucroSimpay += lucroTx;
 
     if (!byTag.has(tag)) {
@@ -690,7 +694,7 @@ function buildLucroSimpayDetalhePorPlataforma(
     const formulaLucro =
       realized === undefined
         ? 'Sem snapshot financeiro: 0'
-        : `${parteAdmin.toFixed(2)} − ${realized.toFixed(4)}(custo adquirente) = ${lucroTx.toFixed(2)}`;
+        : `${parteAdmin.toFixed(2)} − ${realized.toFixed(4)}(custo adquirente)${tx.marginParticipation ? ` − ${tx.marginParticipation.toFixed(2)}(participações SimIntPay)` : ''} = ${lucroTx.toFixed(2)}`;
 
     agg.transacoes.push({
       id: tx.id,
@@ -848,14 +852,46 @@ function snapshotBuyerTotal(tx: {
   return Number(tx.amount);
 }
 
+/**
+ * Partes da margem SimIntPay pagas a coprodutor/afiliado SimIntPay por transação
+ * (MarginAffiliateAllocation ainda válidas: descontado o já revertido). Saem do
+ * lucro SimIntPay, nunca do líquido do dono.
+ */
+async function marginParticipationByTransaction(
+  prisma: PrismaService,
+  transactionIds: string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!transactionIds.length) return out;
+  const rows = await prisma.marginAffiliateAllocation.findMany({
+    where: {
+      transactionId: { in: transactionIds },
+      state: { in: ['AVAILABLE', 'LOCKED'] },
+    },
+    select: { transactionId: true, amount: true, reversedAmount: true },
+  });
+  for (const r of rows) {
+    const value = Number(r.amount) - Number(r.reversedAmount);
+    if (value > 0)
+      out.set(r.transactionId, (out.get(r.transactionId) ?? 0) + value);
+  }
+  return out;
+}
+
 function lucroSimpayUmaTransacaoConsolidado(tx: {
   amount: unknown;
   netAmount?: unknown | null;
   financialSnapshot?: unknown;
+  marginParticipation?: number;
 }): number {
   const realized = realizedAcquirerCost(tx);
   if (realized === undefined) return 0;
-  return snapshotBuyerTotal(tx) - Number(tx.netAmount ?? 0) - realized;
+  return (
+    snapshotBuyerTotal(tx) -
+    Number(tx.netAmount ?? 0) -
+    realized -
+    (tx.marginParticipation ?? 0)
+  );
 }
 
 function listYmdInclusiveSp(dataInicio: string, dataFim: string): string[] {
@@ -3486,8 +3522,28 @@ export class AdminController {
         )
       : txRowsTodasBase;
 
-    const txRowsLucro = txRowsTodas.filter((t) =>
+    const txRowsLucroBase = txRowsTodas.filter((t) =>
       transacaoEntraNoLucroSimpayConsolidado(t.amount, t.description),
+    );
+    // Participações SimIntPay (coprodutor + afiliado) saem do lucro SimIntPay.
+    const participacoesPorTx = await marginParticipationByTransaction(
+      this.prisma,
+      txRowsLucroBase.map((t) => t.id),
+    );
+    const txRowsLucro = txRowsLucroBase.map((t) => ({
+      ...t,
+      marginParticipation: participacoesPorTx.get(t.id) ?? 0,
+    }));
+    const totalParticipacoesSimIntPay = Number(
+      txRowsLucro
+        .reduce(
+          (s, t) =>
+            realizedAcquirerCost(t) === undefined
+              ? s
+              : s + t.marginParticipation,
+          0,
+        )
+        .toFixed(2),
     );
 
     const brutoTotal = Number(
@@ -3925,6 +3981,7 @@ export class AdminController {
           (
             parteSimSnapshot -
             custoAdquirenteRealizado -
+            totalParticipacoesSimIntPay -
             totalParcelamentoSimIntPay
           ).toFixed(2),
         ),
@@ -3942,6 +3999,7 @@ export class AdminController {
       valorLiquido: valorLiquidoPlataformas,
       valorLiquidoCriterio,
       lucroSimpay: lucroSimpayNum,
+      participacoesSimIntPay: totalParticipacoesSimIntPay,
       lucroRecorrente: {
         valor: lucroRecorrenteValor,
         quantidade: recorrentes.size,
@@ -4169,6 +4227,7 @@ export class AdminController {
     const txRowsBase = await this.prisma.transaction.findMany({
       where,
       select: {
+        id: true,
         userId: true,
         amount: true,
         netAmount: true,
@@ -4184,7 +4243,14 @@ export class AdminController {
       orderBy: { createdAt: 'asc' },
     });
 
-    const txRows = txRowsBase;
+    const participacoesMes = await marginParticipationByTransaction(
+      this.prisma,
+      txRowsBase.map((t) => t.id),
+    );
+    const txRows = txRowsBase.map((t) => ({
+      ...t,
+      marginParticipation: participacoesMes.get(t.id) ?? 0,
+    }));
 
     if (agrupar) {
       const grupos = new Map<
@@ -4324,9 +4390,17 @@ export class AdminController {
     });
 
     const txRowsAll = txRowsTodas;
-    const txRowsLucro = txRowsAll.filter((t) =>
+    const txRowsLucroBase = txRowsAll.filter((t) =>
       transacaoEntraNoLucroSimpayConsolidado(t.amount, t.description),
     );
+    const participacoes = await marginParticipationByTransaction(
+      this.prisma,
+      txRowsLucroBase.map((t) => t.id),
+    );
+    const txRowsLucro = txRowsLucroBase.map((t) => ({
+      ...t,
+      marginParticipation: participacoes.get(t.id) ?? 0,
+    }));
 
     const { totalLucroSimpay } = buildLucroSimpayDetalhePorPlataforma(
       txRowsLucro,
