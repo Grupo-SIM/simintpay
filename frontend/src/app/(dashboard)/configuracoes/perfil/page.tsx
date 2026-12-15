@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, FormEvent } from 'react';
+import { useEffect, useState, FormEvent } from 'react';
 import {
   createApiClient,
   getDefaultApiBaseUrl,
 } from '@/services/api/api.client';
 import { endpoints } from '@/services/api/endpoints';
-import { Settings, UserCircle, Save, Key, Lock } from 'lucide-react';
+import { Settings, UserCircle, Save, Key, Lock, Gift } from 'lucide-react';
+import { FormSwitch } from '@/components/ui/FormSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { useCurrentUser } from '@/hooks/use-current-user';
 
@@ -55,6 +56,46 @@ export default function MeuPerfilPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordLoading, setPasswordLoading] = useState(false);
+
+  const [cashback, setCashback] = useState<boolean | null>(null);
+  const [cashbackSaving, setCashbackSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    makeApi()
+      .get<{ data: { active: boolean } }>(endpoints.configuracoes.cashback)
+      .then((res) => {
+        if (!cancelled) setCashback(res.data.active);
+      })
+      .catch(() => {
+        if (!cancelled) setCashback(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleCashbackChange(active: boolean) {
+    if (cashbackSaving) return;
+    setCashbackSaving(true);
+    try {
+      const res = await makeApi().put<{ data: { active: boolean } }>(
+        endpoints.configuracoes.cashback,
+        { active },
+      );
+      setCashback(res.data.active);
+      toast({
+        type: 'success',
+        title: active ? 'Cashback DOM ativado' : 'Cashback DOM desativado',
+      });
+    } catch (err: unknown) {
+      const msg =
+        (err as { message?: string })?.message ?? 'Erro ao salvar cashback.';
+      toast({ type: 'error', title: 'Erro', description: msg });
+    } finally {
+      setCashbackSaving(false);
+    }
+  }
 
   const hasDocument = Boolean(
     ((user?.cpf ?? '') + (user?.cnpj ?? '')).replace(/\D/g, ''),
@@ -241,6 +282,35 @@ export default function MeuPerfilPage() {
                 </div>
               </div>
             )}
+          </section>
+
+          {/* Cashback DOM (vendas sem plataforma) */}
+          <section className="rounded-[2rem] border border-white/40 bg-white/70 p-8 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.15)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600/10 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400">
+                  <Gift size={20} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                    Cashback DOM
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Vale para vendas sem plataforma (links e cobranças avulsas).
+                    Quando ativo, o custo do cashback é descontado de cada
+                    venda.
+                  </p>
+                </div>
+              </div>
+              <FormSwitch
+                aria-label="Cashback DOM"
+                aria-busy={cashback === null || cashbackSaving}
+                checked={cashback ?? false}
+                onChange={(on) => {
+                  if (cashback !== null) void handleCashbackChange(on);
+                }}
+              />
+            </div>
           </section>
 
           {/* Alterar senha */}

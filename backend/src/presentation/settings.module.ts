@@ -9,6 +9,7 @@ import { UpdateEmailSettingsUseCase } from '../application/use-cases/settings/up
 import { GetTaxesUseCase } from '../application/use-cases/settings/get-taxes.use-case';
 import { ChangePasswordUseCase } from '../application/use-cases/settings/change-password.use-case';
 import { UpdateDocumentUseCase } from '../application/use-cases/settings/update-document.use-case';
+import { UserCashbackUseCase } from '../application/use-cases/settings/user-cashback.use-case';
 import { USER_REPOSITORY } from '../core/repositories/user.repository.interface';
 import { PrismaUserRepository } from '../infrastructure/database/repositories/prisma-user.repository';
 import { HASH_SERVICE } from '../core/services/hash.interface';
@@ -25,6 +26,7 @@ import { BcryptService } from '../infrastructure/security/bcrypt.service';
     GetTaxesUseCase,
     ChangePasswordUseCase,
     UpdateDocumentUseCase,
+    UserCashbackUseCase,
     { provide: USER_REPOSITORY, useClass: PrismaUserRepository },
     { provide: HASH_SERVICE, useClass: BcryptService },
   ],

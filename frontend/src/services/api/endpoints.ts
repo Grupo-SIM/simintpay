@@ -113,6 +113,7 @@ export const endpoints = {
     senha: '/configuracoes/senha',
     taxas: '/configuracoes/taxas',
     email: '/configuracoes/email',
+    cashback: '/configuracoes/cashback',
   },
   maquinetas: {
     list: '/maquinetas',

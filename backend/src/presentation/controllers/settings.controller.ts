@@ -11,6 +11,8 @@ import { UpdateEmailSettingsUseCase } from '../../application/use-cases/settings
 import { GetTaxesUseCase } from '../../application/use-cases/settings/get-taxes.use-case';
 import { ChangePasswordUseCase } from '../../application/use-cases/settings/change-password.use-case';
 import { ChangePasswordDto } from '../../application/dtos/settings/change-password.dto';
+import { UserCashbackUseCase } from '../../application/use-cases/settings/user-cashback.use-case';
+import { UpdateCashbackDto } from '../../application/dtos/settings/update-cashback.dto';
 import { UpdateDocumentUseCase } from '../../application/use-cases/settings/update-document.use-case';
 import {
   ApiBearerAuth,
@@ -33,12 +35,19 @@ export class SettingsController {
     private readonly taxes: GetTaxesUseCase,
     private readonly changePassword: ChangePasswordUseCase,
     private readonly updateDocument: UpdateDocumentUseCase,
+    private readonly userCashback: UserCashbackUseCase,
   ) {}
 
   @Get('perfil')
   @ApiOperation({ summary: 'Obter perfil' })
-  @ApiResponse({ status: 200, schema: { example: { data: { nome: 'João', email: 'joao@empresa.com' } } } })
-  @ApiResponse({ status: 401, schema: { example: { statusCode: 401, message: 'Unauthorized' } } })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { data: { nome: 'João', email: 'joao@empresa.com' } } },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
   async profileRoute(
     @CurrentUser() user: JwtPayload | undefined,
   ): Promise<{ data: unknown }> {
@@ -53,9 +62,20 @@ export class SettingsController {
       default: { value: { nome: 'João Silva', email: 'joao@empresa.com' } },
     },
   })
-  @ApiResponse({ status: 200, schema: { example: { data: { updated: true } } } })
-  @ApiResponse({ status: 400, schema: { example: { statusCode: 400, message: ['email must be an email'] } } })
-  @ApiResponse({ status: 401, schema: { example: { statusCode: 401, message: 'Unauthorized' } } })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { data: { updated: true } } },
+  })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: { statusCode: 400, message: ['email must be an email'] },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
   async updateProfileRoute(
     @CurrentUser() user: JwtPayload | undefined,
     @Body() dto: UpdateProfileDto,
@@ -64,13 +84,36 @@ export class SettingsController {
   }
 
   @Put('documento')
-  @ApiOperation({ summary: 'Cadastrar CPF/CNPJ da conta (apenas quando ainda não definido)' })
+  @ApiOperation({
+    summary: 'Cadastrar CPF/CNPJ da conta (apenas quando ainda não definido)',
+  })
   @ApiBody({
     schema: { example: { documento: '000.000.000-00' } },
   })
-  @ApiResponse({ status: 200, schema: { example: { data: { cpf: '00000000000' }, message: 'CPF cadastrado com sucesso' } } })
-  @ApiResponse({ status: 400, schema: { example: { statusCode: 400, message: 'Sua conta já possui um documento cadastrado' } } })
-  @ApiResponse({ status: 409, schema: { example: { statusCode: 409, message: 'Já existe uma conta com este CPF' } } })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      example: {
+        data: { cpf: '00000000000' },
+        message: 'CPF cadastrado com sucesso',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: {
+        statusCode: 400,
+        message: 'Sua conta já possui um documento cadastrado',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 409,
+    schema: {
+      example: { statusCode: 409, message: 'Já existe uma conta com este CPF' },
+    },
+  })
   async updateDocumentRoute(
     @CurrentUser() user: JwtPayload | undefined,
     @Body() body: { documento: string },
@@ -87,7 +130,10 @@ export class SettingsController {
     status: 200,
     schema: { example: { data: { pix: { percentual: 1.99, fixo: 0.5 } } } },
   })
-  @ApiResponse({ status: 401, schema: { example: { statusCode: 401, message: 'Unauthorized' } } })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
   async taxesRoute(
     @CurrentUser() user: JwtPayload | undefined,
   ): Promise<{ data: unknown }> {
@@ -96,8 +142,14 @@ export class SettingsController {
 
   @Get('email')
   @ApiOperation({ summary: 'Obter configurações de e-mail' })
-  @ApiResponse({ status: 200, schema: { example: { data: { emailNotifications: true } } } })
-  @ApiResponse({ status: 401, schema: { example: { statusCode: 401, message: 'Unauthorized' } } })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { data: { emailNotifications: true } } },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
   async emailRoute(
     @CurrentUser() user: JwtPayload | undefined,
   ): Promise<{ data: unknown }> {
@@ -109,12 +161,23 @@ export class SettingsController {
   @ApiBody({
     type: ChangePasswordDto,
     examples: {
-      default: { value: { currentPassword: 'senha-atual', newPassword: 'nova-senha' } },
+      default: {
+        value: { currentPassword: 'senha-atual', newPassword: 'nova-senha' },
+      },
     },
   })
-  @ApiResponse({ status: 200, schema: { example: { data: { updated: true } } } })
-  @ApiResponse({ status: 400, schema: { example: { statusCode: 400, message: 'Senha atual incorreta' } } })
-  @ApiResponse({ status: 401, schema: { example: { statusCode: 401, message: 'Unauthorized' } } })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { data: { updated: true } } },
+  })
+  @ApiResponse({
+    status: 400,
+    schema: { example: { statusCode: 400, message: 'Senha atual incorreta' } },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
   async changePasswordRoute(
     @CurrentUser() user: JwtPayload | undefined,
     @Body() dto: ChangePasswordDto,
@@ -130,13 +193,70 @@ export class SettingsController {
       default: { value: { emailNotifications: true } },
     },
   })
-  @ApiResponse({ status: 200, schema: { example: { data: { updated: true } } } })
-  @ApiResponse({ status: 400, schema: { example: { statusCode: 400, message: ['emailNotifications must be a boolean value'] } } })
-  @ApiResponse({ status: 401, schema: { example: { statusCode: 401, message: 'Unauthorized' } } })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { data: { updated: true } } },
+  })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: {
+        statusCode: 400,
+        message: ['emailNotifications must be a boolean value'],
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
   async updateEmailRoute(
     @CurrentUser() user: JwtPayload | undefined,
     @Body() dto: UpdateEmailSettingsDto,
   ): Promise<{ data: unknown }> {
     return this.updateEmail.execute({ userId: user?.sub ?? '', dto });
+  }
+
+  @Get('cashback')
+  @ApiOperation({ summary: 'Cashback DOM da conta (vendas sem plataforma)' })
+  @ApiResponse({
+    status: 200,
+    schema: { example: { data: { active: false } } },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
+  async cashbackRoute(
+    @CurrentUser() user: JwtPayload | undefined,
+  ): Promise<{ data: unknown }> {
+    return this.userCashback.get({ userId: user?.sub ?? '' });
+  }
+
+  @Put('cashback')
+  @ApiOperation({ summary: 'Ativar ou desativar o cashback DOM da conta' })
+  @ApiBody({
+    type: UpdateCashbackDto,
+    examples: { default: { value: { active: true } } },
+  })
+  @ApiResponse({ status: 200, schema: { example: { data: { active: true } } } })
+  @ApiResponse({
+    status: 400,
+    schema: {
+      example: { statusCode: 400, message: ['active must be a boolean value'] },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    schema: { example: { statusCode: 401, message: 'Unauthorized' } },
+  })
+  async updateCashbackRoute(
+    @CurrentUser() user: JwtPayload | undefined,
+    @Body() dto: UpdateCashbackDto,
+  ): Promise<{ data: unknown }> {
+    return this.userCashback.set({
+      userId: user?.sub ?? '',
+      active: dto.active,
+    });
   }
 }
