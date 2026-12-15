@@ -1274,6 +1274,15 @@ function formatConsolidadoDoc(doc: string | null | undefined): string | null {
 /** Validade do token de "Acessar como" (sessão de suporte, bem menor que a normal). */
 const IMPERSONATION_TTL_SECONDS = 2 * 60 * 60;
 
+type AjusteSaldoBody = {
+  itens?: { userId: string; amount: number }[];
+  descricao?: string;
+  /** Plataforma do lançamento no BalanceLog (opcional). */
+  platformTag?: string;
+  /** Data do lançamento, AAAA-MM-DD (opcional; padrão: agora). */
+  data?: string;
+};
+
 @ApiTags('Admin')
 @Controller('admin')
 //@UseGuards(JwtAuthGuard, RolesGuard)
@@ -6568,7 +6577,7 @@ export class AdminController {
   })
   async debitarCobrancas(
     @Body()
-    body: { itens?: { userId: string; amount: number }[]; descricao?: string },
+    body: AjusteSaldoBody,
     @CurrentUser() master?: JwtPayload,
   ) {
     return this.aplicarAjusteSaldo(body, master, 'DEBIT');
@@ -6585,14 +6594,14 @@ export class AdminController {
   })
   async creditarCobrancas(
     @Body()
-    body: { itens?: { userId: string; amount: number }[]; descricao?: string },
+    body: AjusteSaldoBody,
     @CurrentUser() master?: JwtPayload,
   ) {
     return this.aplicarAjusteSaldo(body, master, 'CREDIT');
   }
 
   private async aplicarAjusteSaldo(
-    body: { itens?: { userId: string; amount: number }[]; descricao?: string },
+    body: AjusteSaldoBody,
     master: JwtPayload | undefined,
     mode: 'DEBIT' | 'CREDIT',
   ) {
@@ -6606,6 +6615,32 @@ export class AdminController {
       throw new BadRequestException('Nenhum item de cobrança válido.');
 
     await this.assertClientesCobraveis(itens.map((i) => i.userId));
+
+    // Optional ledger attribution and backdating (e.g. reversing a reconciliation of an earlier day).
+    const dataRaw = body?.data?.trim();
+    let createdAt: Date | undefined;
+    if (dataRaw) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataRaw))
+        throw new BadRequestException('Data inválida');
+      createdAt = new Date(`${dataRaw}T12:00:00-03:00`);
+      if (
+        Number.isNaN(createdAt.getTime()) ||
+        createdAt.toISOString().slice(0, 10) !==
+          new Date(`${dataRaw}T12:00:00Z`).toISOString().slice(0, 10) ||
+        createdAt.getTime() > Date.now()
+      )
+        throw new BadRequestException('Data inválida ou futura');
+    }
+    const tagRaw = body?.platformTag?.trim();
+    let platformTag: string | undefined;
+    if (tagRaw) {
+      const platform = await this.prisma.platform.findFirst({
+        where: { tag: { equals: tagRaw, mode: 'insensitive' } },
+        select: { tag: true },
+      });
+      if (!platform) throw new BadRequestException('Plataforma inexistente');
+      platformTag = platform.tag.toUpperCase();
+    }
 
     const descricao =
       body?.descricao?.trim() ||
@@ -6642,6 +6677,8 @@ export class AdminController {
               lockedDelta: 0,
 
               source: 'MASTER_COBRANCA',
+              ...(platformTag ? { platformTag } : {}),
+              ...(createdAt ? { createdAt } : {}),
               description: descricao,
               metadata: {
                 via: credit

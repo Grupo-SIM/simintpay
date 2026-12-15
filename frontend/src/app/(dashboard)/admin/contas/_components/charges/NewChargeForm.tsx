@@ -28,6 +28,8 @@ export function NewChargeForm({
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [review, setReview] = useState(false);
+  const [entryDate, setEntryDate] = useState('');
+  const [platformTag, setPlatformTag] = useState('');
   const { toast } = useToast();
   const cache = useQueryClient();
   const [scope, setScope] = useState<'all' | 'one'>('all');
@@ -54,6 +56,13 @@ export function NewChargeForm({
       return [own];
     },
   });
+  const platforms = useQuery({
+    queryKey: ['cobrancas', 'plataformas'],
+    queryFn: () =>
+      chargesApi().get<{ data: { tag: string; name: string }[] }>(
+        endpoints.admin.plataformas.list,
+      ),
+  });
   const targets: ChargeClient[] = !clients.data
     ? []
     : client || scope === 'all'
@@ -70,6 +79,8 @@ export function NewChargeForm({
         itens: targets.map((target) => ({ userId: target.id, amount })),
         descricao: description.trim() || undefined,
         ...(mode === 'pagar' ? { dueDate } : {}),
+        ...(adjust && entryDate ? { data: entryDate } : {}),
+        ...(adjust && platformTag ? { platformTag } : {}),
       };
       if (adjust) {
         const result = await chargesApi().post<{
@@ -256,6 +267,36 @@ export function NewChargeForm({
             value={dueDate}
             onChange={setDueDate}
           />
+        )}
+        {adjust && (
+          <>
+            <Dropdown
+              theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
+              variant="navbar"
+              label="Plataforma (opcional)"
+              value={platformTag}
+              onChange={(value) => {
+                setPlatformTag(value);
+                setReview(false);
+              }}
+              options={[
+                { value: '', label: 'Sem plataforma' },
+                ...(platforms.data?.data ?? []).map((item) => ({
+                  value: item.tag,
+                  label: item.name,
+                })),
+              ]}
+              portal
+            />
+            <ChargeDateField
+              label="Data do lançamento (opcional)"
+              value={entryDate}
+              onChange={(value) => {
+                setEntryDate(value);
+                setReview(false);
+              }}
+            />
+          </>
         )}
         {adjust && valid && single && (
           <p
