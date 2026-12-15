@@ -6608,9 +6608,8 @@ export class AdminController {
     await this.assertClientesCobraveis(itens.map((i) => i.userId));
 
     const descricao =
-      body?.descricao?.trim() || credit
-        ? 'Crédito no saldo'
-        : 'Cobrança (débito do saldo)';
+      body?.descricao?.trim() ||
+      (credit ? 'Crédito no saldo' : 'Cobrança (débito do saldo)');
     const resultados: Array<{
       userId: string;
       ok: boolean;
