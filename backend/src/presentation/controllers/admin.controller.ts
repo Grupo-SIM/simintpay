@@ -1,3 +1,4 @@
+import { walletUserBuckets } from '../../application/services/wallet-balance-report';
 import { saleCostBreakdown } from '../../modules/sale-costs/sale-costs';
 import { generateOfferCode } from '../../modules/offer/offer-code';
 import {
@@ -6663,6 +6664,19 @@ export class AdminController {
             where: { userId: item.userId },
           });
           if (!wallet) throw new Error('Carteira não encontrada');
+          // O saldo é por plataforma (buckets do relatório de saldos) e geral: débito atribuído a uma
+          // plataforma não pode passar do disponível dela, senão consumiria o saldo de outra.
+          if (!credit && platformTag) {
+            const key = platformTag.replaceAll('_', '-');
+            const bucket = (await walletUserBuckets(tx, item.userId)).find(
+              (b) => b.key === (key === 'EBOOKSIM' ? 'EBOOK' : key),
+            );
+            const available = (bucket?.availableCents ?? 0) / 100;
+            if (amount > available)
+              throw new Error(
+                `Saldo insuficiente na plataforma ${platformTag}: disponível R$ ${available.toFixed(2).replace('.', ',')}.`,
+              );
+          }
           const locked = Number(wallet.lockedBalance);
           const signed = credit ? amount : -amount;
           const after = Number((Number(wallet.balance) + signed).toFixed(2));
