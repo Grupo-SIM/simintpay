@@ -121,6 +121,9 @@ export function OfferProductsSection({
                         patchRow(row.key, {
                           productId: value,
                           name: byId.get(value)?.name ?? '',
+                          ...(byId.get(value)?.amountCents
+                            ? { amountCents: byId.get(value)!.amountCents }
+                            : {}),
                         });
                       }}
                     />
@@ -168,7 +171,7 @@ export function OfferProductsSection({
                     }
                   />
                   <Input
-                    label='Valor "de" (riscado)'
+                    label="Preço original (aparece riscado)"
                     theme={theme}
                     variant="navbar"
                     prefix="R$"

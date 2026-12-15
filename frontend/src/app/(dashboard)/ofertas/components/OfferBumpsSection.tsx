@@ -127,7 +127,11 @@ export function OfferBumpsSection({
   };
   const patch = (key: string, fields: Parameters<typeof patchBump>[2]) =>
     onChange(patchBump(bumps, key, fields));
-  const add = (entry: { productId: string | null; name: string }) => {
+  const add = (entry: {
+    productId: string | null;
+    name: string;
+    amountCents?: number;
+  }) => {
     const result = addBump(bumps, entry, 'BUMP', orderProductIds);
     if ('error' in result) return onError(result.error);
     onChange(result.bumps);
@@ -300,14 +304,14 @@ export function OfferBumpsSection({
                       label="Chamada em destaque"
                       theme={theme}
                       variant="navbar"
-                      placeholder="Opcional"
+                      placeholder="Ex: Só hoje, leve junto!"
                       maxLength={MAX_HEADLINE}
                       value={bump.headline ?? ''}
                       error={errorFor(/chamada/)}
                       onChange={(headline) => patch(bump.key, { headline })}
                     />
                     <Input
-                      label="Valor no funil"
+                      label="Preço no funil"
                       required
                       theme={theme}
                       variant="navbar"
@@ -321,7 +325,7 @@ export function OfferBumpsSection({
                       }
                     />
                     <Input
-                      label='Valor "de" (riscado)'
+                      label="Preço original (aparece riscado)"
                       theme={theme}
                       variant="navbar"
                       prefix="R$"
@@ -421,6 +425,7 @@ export function OfferBumpsSection({
                 add({
                   productId,
                   name: byId.get(productId)?.name ?? '',
+                  amountCents: byId.get(productId)?.amountCents || undefined,
                 })
               }
               options={candidates.map((p) => ({

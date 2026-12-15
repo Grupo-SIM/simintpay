@@ -1615,6 +1615,8 @@ model Product {
   files       Json     @default("[]")
   emailBody   String?
   redirectUrl String?
+  /// Default price in cents; offers and funnel items start from it and may override it. 0 = unset.
+  amountCents Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

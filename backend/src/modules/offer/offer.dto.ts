@@ -71,10 +71,14 @@ export class OfferProductItemDto {
   @MinLength(1)
   @MaxLength(120)
   name?: string;
-  @ApiProperty({ description: 'Preço do item em centavos' })
+  @ApiPropertyOptional({
+    description:
+      'Preço do item em centavos. Omitido, vale o preço padrão do produto (`productId`)',
+  })
+  @IsOptional()
   @IsInt()
   @Min(1)
-  amountCents!: number;
+  amountCents?: number;
   @ApiPropertyOptional({
     type: Number,
     nullable: true,

@@ -21,7 +21,9 @@ import { getModuleAcquirer } from '../module.registry';
 import { generateOfferCode } from './offer-code';
 import {
   assertOfferItems,
+  withDefaultPrices,
   writeOfferItems,
+  type OfferItemsDraft,
   type OfferItems,
   type ProductSeed,
 } from './offer-product-writer';
@@ -243,7 +245,11 @@ export class OfferService {
 
     // Itens da oferta: o preço é a soma dos produtos. Sem `products`, o `amountCents` + `name`
     // viram um único produto, criado automaticamente com a entrega informada em `fulfillment`.
-    const items = this.itemsFor(dto);
+    const items = await withDefaultPrices(
+      this.prisma,
+      owner.id,
+      this.itemsFor(dto),
+    );
     const amountCents = sumAmountCents(items.products);
 
     // Sem campos de recorrência a oferta é uma compra única.
@@ -424,7 +430,7 @@ export class OfferService {
   }
 
   /** Itens da criação: `products` explícito, ou um único produto novo a partir de `name` + `amountCents`. */
-  private itemsFor(dto: CreateOfferDto): OfferItems {
+  private itemsFor(dto: CreateOfferDto): OfferItemsDraft {
     if (dto.products?.length)
       return {
         products: dto.products,
@@ -503,12 +509,12 @@ export class OfferService {
         ? await this.repriced(existing, dto.amountCents)
         : null;
     if (!edited && funnel === undefined) return null;
-    const products: OfferProductInput[] =
-      edited ?? (await this.currentProducts(existing));
-    return {
-      total: sumAmountCents(products),
-      write: { products, funnel },
-    };
+    const products = edited ?? (await this.currentProducts(existing));
+    const write = await withDefaultPrices(this.prisma, ownerUserId, {
+      products,
+      funnel,
+    });
+    return { total: sumAmountCents(write.products), write };
   }
 
   /** `fulfillment.emailBody`/`redirectUrl` da edição vão para o produto principal da oferta. */

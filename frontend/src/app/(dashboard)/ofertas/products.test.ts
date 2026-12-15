@@ -20,12 +20,16 @@ const product = (extra: Partial<Product> = {}): Product => ({
   funnelCount: 0,
   emailBody: null,
   redirectUrl: null,
+  amountCents: 0,
   ...extra,
 });
 
 describe('produto', () => {
   test('validação: nome, descrição, redirect seguro e e-mail', () => {
-    const ok = { ...emptyProductForm(), name: 'Curso' };
+    const ok = { ...emptyProductForm(), name: 'Curso', amountCents: 9700 };
+    expect(
+      validateProductForm({ ...ok, amountCents: 0 }, unsafeUrlReason),
+    ).toMatch(/preço/);
     expect(validateProductForm({ ...ok, name: ' ' }, unsafeUrlReason)).toMatch(
       /nome/,
     );
@@ -51,10 +55,14 @@ describe('produto', () => {
   });
 
   test('payload: criação omite vazios, edição limpa com null', () => {
-    const form = { ...emptyProductForm(), name: ' Curso ' };
-    expect(productPayload(form, false)).toEqual({ name: 'Curso' });
+    const form = { ...emptyProductForm(), name: ' Curso ', amountCents: 9700 };
+    expect(productPayload(form, false)).toEqual({
+      name: 'Curso',
+      amountCents: 9700,
+    });
     expect(productPayload(form, true)).toEqual({
       name: 'Curso',
+      amountCents: 9700,
       description: null,
       emailBody: null,
       redirectUrl: null,
@@ -64,14 +72,22 @@ describe('produto', () => {
         { ...form, redirectUrl: ' https://a.com ', emailBody: ' oi ' },
         false,
       ),
-    ).toEqual({ name: 'Curso', emailBody: 'oi', redirectUrl: 'https://a.com' });
+    ).toEqual({
+      name: 'Curso',
+      amountCents: 9700,
+      emailBody: 'oi',
+      redirectUrl: 'https://a.com',
+    });
   });
 
   test('hidratação, imagem e candidatos', () => {
     expect(
-      formFromProduct(product({ emailBody: 'oi', description: 'd' })),
+      formFromProduct(
+        product({ emailBody: 'oi', description: 'd', amountCents: 500 }),
+      ),
     ).toEqual({
       name: 'P',
+      amountCents: 500,
       description: 'd',
       emailBody: 'oi',
       redirectUrl: '',

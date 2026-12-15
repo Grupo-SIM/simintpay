@@ -27,7 +27,11 @@ export type ProductSeed = {
 export async function resolveProductIds(
   db: Db,
   ownerUserId: string,
-  items: readonly { productId?: string | null; name?: string | null }[],
+  items: readonly {
+    productId?: string | null;
+    name?: string | null;
+    amountCents?: number | null;
+  }[],
   seeds: ReadonlyMap<number, ProductSeed> = new Map(),
 ): Promise<string[]> {
   const wanted = items.flatMap((i) => (i.productId ? [i.productId] : []));
@@ -52,6 +56,7 @@ export async function resolveProductIds(
       data: {
         ownerUserId,
         name: item.name!.trim(),
+        amountCents: item.amountCents ?? 0,
         description: seed?.description ?? null,
         files: (seed?.files ?? []) as Prisma.InputJsonValue,
         emailBody: seed?.emailBody ?? null,
@@ -63,6 +68,53 @@ export async function resolveProductIds(
     ids.push(created.id);
   }
   return ids;
+}
+
+type PriceOptional<T extends { amountCents: number }> = Omit<
+  T,
+  'amountCents'
+> & { amountCents?: number | null };
+
+/** Itens como chegam da API: o preço pode faltar e então vale o padrão do produto. */
+export type OfferItemsDraft = {
+  products: PriceOptional<OfferProductInput>[];
+  funnel?: PriceOptional<FunnelItemInput>[];
+  seeds?: ReadonlyMap<number, ProductSeed>;
+};
+
+/**
+ * Completa o preço dos itens sem `amountCents` com o preço padrão do produto do titular (uma
+ * consulta para todos). Sem padrão (0) o preço fica 0 e a validação recusa o item.
+ */
+export async function withDefaultPrices(
+  db: Pick<Db, 'product'>,
+  ownerUserId: string,
+  draft: OfferItemsDraft,
+): Promise<OfferItems> {
+  const ids = [...draft.products, ...(draft.funnel ?? [])].flatMap((i) =>
+    i.amountCents == null && i.productId ? [i.productId] : [],
+  );
+  const prices = new Map<string, number>();
+  if (ids.length) {
+    const rows = await db.product.findMany({
+      where: { id: { in: ids }, ownerUserId },
+      select: { id: true, amountCents: true },
+    });
+    for (const row of rows) prices.set(row.id, row.amountCents);
+  }
+  const priced = <T extends { productId?: string | null }>(
+    item: T & { amountCents?: number | null },
+  ) => ({
+    ...item,
+    amountCents:
+      item.amountCents ??
+      (item.productId ? (prices.get(item.productId) ?? 0) : 0),
+  });
+  return {
+    ...draft,
+    products: draft.products.map(priced),
+    funnel: draft.funnel?.map(priced),
+  };
 }
 
 export type OfferItems = {

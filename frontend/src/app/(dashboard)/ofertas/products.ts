@@ -15,6 +15,8 @@ export type Product = {
   funnelCount: number;
   emailBody: string | null;
   redirectUrl: string | null;
+  /** Preço padrão em centavos (0 = sem padrão); ofertas e funis partem dele. */
+  amountCents: number;
   createdAt?: string;
   files?: ProductFile[];
 };
@@ -35,6 +37,8 @@ export const MAX_PRODUCT_NAME = 120;
 /** Formulário do produto; texto do e-mail e redirect também são do produto. */
 export type ProductForm = {
   name: string;
+  /** Preço padrão em centavos. */
+  amountCents: number;
   description: string;
   emailBody: string;
   redirectUrl: string;
@@ -42,6 +46,7 @@ export type ProductForm = {
 
 export const emptyProductForm = (): ProductForm => ({
   name: '',
+  amountCents: 0,
   description: '',
   emailBody: '',
   redirectUrl: '',
@@ -49,6 +54,7 @@ export const emptyProductForm = (): ProductForm => ({
 
 export const formFromProduct = (product: Product): ProductForm => ({
   name: product.name,
+  amountCents: product.amountCents ?? 0,
   description: product.description ?? '',
   emailBody: product.emailBody ?? '',
   redirectUrl: product.redirectUrl ?? '',
@@ -63,6 +69,8 @@ export function validateProductForm(
   if (!name) return 'Informe o nome do produto.';
   if (name.length > MAX_PRODUCT_NAME)
     return `O nome deve ter no máximo ${MAX_PRODUCT_NAME} caracteres.`;
+  if (!Number.isSafeInteger(form.amountCents) || form.amountCents < 1)
+    return 'Informe o preço do produto.';
   if (form.description.trim().length > 1000)
     return 'A descrição deve ter no máximo 1000 caracteres.';
   const url = form.redirectUrl.trim();
@@ -84,6 +92,7 @@ export function productPayload(form: ProductForm, edit: boolean) {
   };
   const payload: Record<string, unknown> = {
     name: form.name.trim(),
+    amountCents: form.amountCents,
     description: optional(form.description),
     emailBody: form.emailBody.trim()
       ? form.emailBody.trim()

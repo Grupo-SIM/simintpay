@@ -13,7 +13,11 @@ import {
   ProductFormLayout,
   ProductFormSection,
 } from '../../cliente/components';
-import { useClienteApi } from '../../cliente/_shared';
+import {
+  formatCurrencyFromNumber,
+  parseCurrencyInput,
+  useClienteApi,
+} from '../../cliente/_shared';
 import { unsafeUrlReason } from '../offer-form';
 import {
   PRODUCTS_QUERY_KEY,
@@ -106,6 +110,30 @@ function FormBody({
             value={form.name}
             onChange={(name) => patch({ name })}
           />
+          <Input
+            label="Preço padrão"
+            required
+            theme={theme}
+            variant="navbar"
+            prefix="R$"
+            placeholder="0,00"
+            inputMode="decimal"
+            value={
+              form.amountCents
+                ? formatCurrencyFromNumber(form.amountCents / 100)
+                : ''
+            }
+            onChange={(value) =>
+              patch({
+                amountCents: Math.round(parseCurrencyInput(value) * 100),
+              })
+            }
+          />
+          <p className="-mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+            Quando o produto entra numa oferta ou funil, este é o preço inicial
+            e o total da oferta é a soma dos preços. Dá para alterar o preço em
+            cada oferta ou funil sem mudar o produto.
+          </p>
           <Input
             label="Descrição"
             theme={theme}

@@ -46,6 +46,15 @@ export class UpdateProductDto {
   @MaxLength(2048)
   redirectUrl?: string | null;
 
+  @ApiPropertyOptional({
+    description:
+      'Preço padrão em centavos; ofertas e funis partem dele e podem alterá-lo',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  amountCents?: number;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
@@ -76,6 +85,14 @@ export class CreateProductDto {
   @IsString()
   @MaxLength(2048)
   redirectUrl?: string | null;
+
+  @ApiProperty({
+    description:
+      'Preço padrão em centavos; ofertas e funis partem dele e podem alterá-lo',
+  })
+  @IsInt()
+  @Min(1)
+  amountCents!: number;
 
   @ApiPropertyOptional({ description: 'Admin: titular do produto' })
   @IsOptional()

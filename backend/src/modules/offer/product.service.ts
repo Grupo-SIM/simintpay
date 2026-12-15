@@ -85,6 +85,7 @@ export class ProductService {
         ownerUserId: ownerId,
         name: dto.name.trim(),
         description: dto.description?.trim() || null,
+        amountCents: dto.amountCents,
         ...cleanDelivery(dto),
       },
     });
@@ -105,6 +106,7 @@ export class ProductService {
             dto.description === undefined
               ? undefined
               : dto.description?.trim() || null,
+          amountCents: dto.amountCents,
           isActive: dto.isActive,
           ...cleanDelivery(dto),
         },

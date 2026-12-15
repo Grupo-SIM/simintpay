@@ -47,7 +47,7 @@ fontes:
 4. Em cada linha, no seletor de papel, escolha **Order bump**, **Upsell** ou **Downsell**.
 5. Campos opcionais por linha:
    - **Chamada em destaque** (até 120 caracteres).
-   - **Valor "de" (riscado)**: preço antigo mostrado riscado; precisa ser **maior** que o preço atual da oferta. É só vitrine, não muda o valor cobrado.
+   - **Preço original (aparece riscado)**: preço antigo mostrado riscado; precisa ser **maior** que o preço atual da oferta. É só vitrine, não muda o valor cobrado.
    - **Cronômetro (segundos)**: só para upsell/downsell, de 30 a 3600. Contagem regressiva visual.
    - Interruptor **Ativo**: desliga a linha sem removê-la.
 6. Setas **Subir**/**Descer** mudam a ordem; **Remover** tira do funil.
