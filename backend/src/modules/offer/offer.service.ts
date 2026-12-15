@@ -250,7 +250,9 @@ export class OfferService {
       owner.id,
       this.itemsFor(dto),
     );
-    const amountCents = sumAmountCents(items.products);
+    const amountCents = items.products.length
+      ? sumAmountCents(items.products)
+      : (items.standaloneAmountCents ?? 0);
 
     // Sem campos de recorrência a oferta é uma compra única.
     const renewalMode = dto.renewalMode ?? 'NONE';
@@ -336,7 +338,10 @@ export class OfferService {
     if (!items && dto.fulfillment !== undefined)
       items = {
         total: existing.amountCents,
-        write: { products: await this.currentProducts(existing) },
+        write: {
+          products: await this.currentProducts(existing),
+          standaloneAmountCents: existing.amountCents,
+        },
       };
     const input: OfferInput = {
       amountCents: items?.total ?? existing.amountCents,
@@ -431,6 +436,13 @@ export class OfferService {
 
   /** Itens da criação: `products` explícito, ou um único produto novo a partir de `name` + `amountCents`. */
   private itemsFor(dto: CreateOfferDto): OfferItemsDraft {
+    // `products: []` com `amountCents`: oferta sem produtos (cobrança avulsa), sem entrega.
+    if (dto.products && dto.products.length === 0)
+      return {
+        products: [],
+        standaloneAmountCents: dto.amountCents,
+        funnel: dto.funnel,
+      };
     if (dto.products?.length)
       return {
         products: dto.products,
@@ -503,6 +515,20 @@ export class OfferService {
     ownerUserId: string,
   ): Promise<{ total: number; write: OfferItems } | null> {
     const funnel = dto.funnel ?? (await this.legacyFunnel(dto, ownerUserId));
+    const standalone =
+      dto.products?.length === 0 ||
+      (!dto.products && (await this.isStandalone(existing)));
+    if (standalone && (dto.products || dto.amountCents !== undefined)) {
+      const price = dto.amountCents ?? existing.amountCents;
+      return {
+        total: price,
+        write: await withDefaultPrices(this.prisma, ownerUserId, {
+          products: [],
+          standaloneAmountCents: price,
+          funnel,
+        }),
+      };
+    }
     const edited = dto.products?.length
       ? dto.products
       : dto.amountCents !== undefined
@@ -513,8 +539,14 @@ export class OfferService {
     const write = await withDefaultPrices(this.prisma, ownerUserId, {
       products,
       funnel,
+      standaloneAmountCents: existing.amountCents,
     });
-    return { total: sumAmountCents(write.products), write };
+    return {
+      total: write.products.length
+        ? sumAmountCents(write.products)
+        : existing.amountCents,
+      write,
+    };
   }
 
   /** `fulfillment.emailBody`/`redirectUrl` da edição vão para o produto principal da oferta. */
@@ -550,8 +582,16 @@ export class OfferService {
         amountCents: r.amountCents,
         originalAmountCents: r.originalAmountCents,
       }));
-    // Oferta criada por um caminho legado, sem produto: vira um produto na primeira edição.
-    return [{ name: existing.name, amountCents: existing.amountCents }];
+    // Sem itens: oferta sem produtos (cobrança avulsa), que vale pelo próprio preço.
+    return [];
+  }
+
+  private async isStandalone(existing: Offer): Promise<boolean> {
+    return (
+      (await this.prisma.offerProduct.count({
+        where: { offerId: existing.id },
+      })) === 0
+    );
   }
 
   private async repriced(

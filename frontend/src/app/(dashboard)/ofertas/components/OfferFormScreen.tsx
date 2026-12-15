@@ -428,6 +428,11 @@ function FormBody({
         ownerUserId={user?.isAdmin ? offer?.ownerUserId : undefined}
         theme={theme}
         totalError={totalError}
+        amountCents={form.amountCents}
+        onAmountChange={(amountCents) => {
+          patch({ amountCents });
+          if (totalError) setTotalError(null);
+        }}
         onChange={(products) => {
           patch({ products });
           if (totalError) setTotalError(null);

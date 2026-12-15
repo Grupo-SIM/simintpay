@@ -74,6 +74,8 @@ export type OfferForm = {
   name: string;
   description: string;
   products: FormProduct[];
+  /** Valor da oferta sem produtos (cobrança avulsa), em centavos; só vale com `products` vazio. */
+  amountCents: number;
   methods: OfferMethod[];
   maxInstallments: string;
   renewalMode: OfferRenewal;
@@ -104,6 +106,7 @@ export function formFromPreset(template: OfferTemplateId): OfferForm {
     name: '',
     description: '',
     products: [newProductRow()],
+    amountCents: 0,
     methods: [...preset.acceptedMethods],
     maxInstallments: String(preset.maxInstallments),
     renewalMode: preset.renewalMode,
@@ -149,7 +152,7 @@ export function toDateInput(iso: string | null | undefined): string {
 const num = (value: number | null | undefined) =>
   value == null ? '' : String(value);
 
-/** Itens do pedido; oferta legada sem produtos vira uma linha (o backend cria o produto ao salvar). */
+/** Itens do pedido; oferta sem produtos (cobrança avulsa) fica com a lista vazia. */
 function productsFromOffer(offer: Offer): FormProduct[] {
   if (offer.products?.length)
     return offer.products.map((item) =>
@@ -160,7 +163,7 @@ function productsFromOffer(offer: Offer): FormProduct[] {
         originalAmountCents: item.originalAmountCents ?? null,
       }),
     );
-  return [newProductRow({ name: offer.name, amountCents: offer.amountCents })];
+  return [];
 }
 
 export function formFromOffer(offer: Offer): OfferForm {
@@ -187,6 +190,7 @@ export function formFromOffer(offer: Offer): OfferForm {
     name: offer.name,
     description: offer.description ?? '',
     products: productsFromOffer(offer),
+    amountCents: offer.amountCents,
     methods: [...offer.acceptedMethods],
     maxInstallments: String(offer.maxInstallments),
     renewalMode: offer.renewalMode,
@@ -483,8 +487,15 @@ export const productNameOf = (item: FormProduct, offerName: string) =>
 export function productsProblem(
   products: FormProduct[],
   offerName: string,
+  standaloneCents?: number,
 ): string | null {
-  if (products.length === 0) return 'Adicione ao menos um produto à oferta.';
+  if (products.length === 0) {
+    if (standaloneCents === undefined)
+      return 'Adicione ao menos um produto à oferta.';
+    return Number.isSafeInteger(standaloneCents) && standaloneCents >= 1
+      ? null
+      : 'Informe o valor da oferta.';
+  }
   const ids = products.flatMap((item) => item.productId ?? []);
   if (new Set(ids).size !== ids.length) return 'Produto repetido na oferta.';
   for (const item of products) {
@@ -523,7 +534,7 @@ export function validateOfferForm(form: OfferForm): string | null {
   if (form.description.trim().length > 1000)
     return 'A descrição deve ter no máximo 1000 caracteres.';
   // O piso do total depende do custo da adquirente e da margem; o backend valida e devolve a mensagem.
-  const products = productsProblem(form.products, form.name);
+  const products = productsProblem(form.products, form.name, form.amountCents);
   if (products) return products;
   if (form.methods.length === 0)
     return 'Selecione ao menos uma forma de pagamento.';
@@ -602,6 +613,8 @@ export function offerPayload(
     name: form.name.trim(),
     description: form.description.trim(),
     products: productsPayload(form.products, form.name),
+    // Sem produtos o valor vem da própria oferta; com produtos é a soma deles (derivada no backend).
+    ...(form.products.length === 0 ? { amountCents: form.amountCents } : {}),
     acceptedMethods: form.methods,
     maxInstallments: installments,
     renewalMode: renewalModeOf(form),

@@ -80,6 +80,8 @@ export type OfferItemsDraft = {
   products: PriceOptional<OfferProductInput>[];
   funnel?: PriceOptional<FunnelItemInput>[];
   seeds?: ReadonlyMap<number, ProductSeed>;
+  /** Oferta sem produtos (cobrança avulsa): o preço da oferta, em centavos. */
+  standaloneAmountCents?: number;
 };
 
 /**
@@ -119,6 +121,8 @@ export async function withDefaultPrices(
 
 export type OfferItems = {
   products: OfferProductInput[];
+  /** Só com `products` vazio: o preço da oferta sem produtos. */
+  standaloneAmountCents?: number;
   /** `undefined` mantém o funil atual; lista (mesmo vazia) substitui. */
   funnel?: FunnelItemInput[];
   seeds?: ReadonlyMap<number, ProductSeed>;
@@ -127,7 +131,7 @@ export type OfferItems = {
 /** Valida sem tocar no banco; lança 400 com todos os problemas. */
 export function assertOfferItems(items: OfferItems) {
   const issues = [
-    ...offerProductIssues(items.products),
+    ...offerProductIssues(items.products, items.standaloneAmountCents),
     ...funnelItemIssues(
       items.funnel ?? [],
       items.products.flatMap((p) => (p.productId ? [p.productId] : [])),
@@ -188,7 +192,9 @@ export async function writeOfferItems(
       })),
     });
   }
-  const total = sumAmountCents(items.products);
+  const total = items.products.length
+    ? sumAmountCents(items.products)
+    : (items.standaloneAmountCents ?? 0);
   await db.offer.update({
     where: { id: offer.id },
     data: { amountCents: total },

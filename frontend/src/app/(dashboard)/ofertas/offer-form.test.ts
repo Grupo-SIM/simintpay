@@ -116,7 +116,9 @@ describe('produtos da oferta', () => {
 describe('validateOfferForm (espelha offer.validator.ts)', () => {
   test('nome, produtos, meios e parcelas', () => {
     expect(validateOfferForm({ ...base, name: ' ' })).toMatch(/nome/);
-    expect(validateOfferForm({ ...base, products: [] })).toMatch(/produto/);
+    expect(
+      validateOfferForm({ ...base, products: [], amountCents: 0 }),
+    ).toMatch(/valor da oferta/);
     expect(validateOfferForm(priced(base, 0))).toMatch(/valor/);
     expect(validateOfferForm(priced(base, 1))).toBeNull();
     expect(validateOfferForm({ ...base, methods: [] })).toMatch(/forma/);
@@ -476,12 +478,12 @@ describe('formFromOffer', () => {
     });
   });
 
-  test('oferta legada sem produtos vira uma linha nova com nome e preço da oferta', () => {
+  test('oferta sem produtos fica avulsa, com o valor da própria oferta', () => {
     const form = formFromOffer({ ...offer, products: [], funnel: [] } as Offer);
-    expect(form.products).toHaveLength(1);
-    expect(form.products[0]).toMatchObject({
-      productId: null,
-      name: 'N',
+    expect(form.products).toEqual([]);
+    expect(form.amountCents).toBe(4990);
+    expect(offerPayload(form)).toMatchObject({
+      products: [],
       amountCents: 4990,
     });
   });

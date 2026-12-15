@@ -10,6 +10,8 @@ import {
 describe('offerProductIssues', () => {
   test('exige ao menos um produto, com preço e produto/nome', () => {
     expect(offerProductIssues([])).toContain('Informe ao menos um produto');
+    expect(offerProductIssues([], 4990)).toEqual([]);
+    expect(offerProductIssues([], 0)).toHaveLength(1);
     expect(offerProductIssues([{ amountCents: 1000 }]).join('|')).toContain(
       'informe productId ou name',
     );

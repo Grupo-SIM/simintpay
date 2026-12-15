@@ -301,7 +301,7 @@ export function OfferBumpsSection({
                     className={`grid gap-3 ${funnel ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}
                   >
                     <Input
-                      label="Chamada em destaque"
+                      label="Texto de venda"
                       theme={theme}
                       variant="navbar"
                       placeholder="Ex: Só hoje, leve junto!"

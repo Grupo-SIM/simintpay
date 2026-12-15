@@ -32,6 +32,8 @@ export function OfferProductsSection({
   ownerUserId,
   theme,
   totalError,
+  amountCents,
+  onAmountChange,
   onChange,
 }: {
   products: FormProduct[];
@@ -41,6 +43,9 @@ export function OfferProductsSection({
   theme: 'light' | 'dark';
   /** Erro do backend sobre o valor mínimo do total. */
   totalError?: string | null;
+  /** Valor da oferta sem produtos (cobrança avulsa). */
+  amountCents: number;
+  onAmountChange: (amountCents: number) => void;
   onChange: (products: FormProduct[]) => void;
 }) {
   const query = useProductOptions(ownerUserId);
@@ -50,7 +55,8 @@ export function OfferProductsSection({
     onChange(
       products.map((row) => (row.key === key ? { ...row, ...changes } : row)),
     );
-  const total = productsTotalCents(products);
+  const standalone = products.length === 0;
+  const total = standalone ? amountCents : productsTotalCents(products);
   const originalTotal = productsOriginalTotalCents(products);
 
   return (
@@ -72,9 +78,24 @@ export function OfferProductsSection({
       <div className="flex flex-col gap-4" data-testid="offer-products">
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           O que o comprador recebe. Cada produto tem preço próprio e o valor da
-          oferta é a soma deles. O valor &quot;de&quot; (riscado) é opcional e
-          mostra o desconto.
+          oferta é a soma deles. O preço original (riscado) é opcional e mostra
+          o desconto. Sem produtos, a oferta é uma cobrança avulsa (por exemplo,
+          um link de pagamento) com valor próprio e sem entrega.
         </p>
+        {standalone && (
+          <Input
+            label="Valor da oferta"
+            required
+            theme={theme}
+            variant="navbar"
+            prefix="R$"
+            placeholder="0,00"
+            inputMode="decimal"
+            value={centsInput(amountCents)}
+            error={totalError ?? undefined}
+            onChange={(value) => onAmountChange(toCents(value))}
+          />
+        )}
         <ul className="flex flex-col gap-3">
           {products.map((row, index) => {
             const isNew = row.productId === null;
@@ -134,7 +155,6 @@ export function OfferProductsSection({
                     size="icon-sm"
                     aria-label="Remover produto"
                     className="cursor-pointer"
-                    disabled={products.length <= 1}
                     onClick={() =>
                       onChange(products.filter((p) => p.key !== row.key))
                     }

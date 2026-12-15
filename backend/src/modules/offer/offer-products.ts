@@ -68,9 +68,20 @@ const hasTarget = (i: { productId?: string | null; name?: string | null }) =>
   Boolean(i.productId?.trim()) || Boolean(i.name?.trim());
 
 /** Valida os produtos principais da oferta; devolve as mensagens de problema. */
-export function offerProductIssues(items: OfferProductInput[]): string[] {
+export function offerProductIssues(
+  items: OfferProductInput[],
+  standaloneAmountCents?: number,
+): string[] {
   const issues: string[] = [];
-  if (items.length === 0) issues.push('Informe ao menos um produto');
+  if (items.length === 0) {
+    // Oferta sem produtos (cobrança avulsa): vale pelo preço da própria oferta.
+    if (standaloneAmountCents === undefined)
+      issues.push('Informe ao menos um produto');
+    else if (!isInt(standaloneAmountCents, 1))
+      issues.push(
+        'Oferta sem produtos: o preço deve ser um inteiro maior que zero',
+      );
+  }
   if (items.length > MAX_OFFER_PRODUCTS)
     issues.push(`Máximo de ${MAX_OFFER_PRODUCTS} produtos por oferta`);
   items.forEach((item, index) => {
