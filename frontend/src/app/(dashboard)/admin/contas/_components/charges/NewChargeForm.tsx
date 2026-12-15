@@ -262,7 +262,7 @@ export function NewChargeForm({
             className={`rounded-lg border p-3 text-sm ${mode === 'debitar' && balance.data - amount < 0 ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300'}`}
           >
             Saldo após {mode === 'creditar' ? 'crédito' : 'débito'}:{' '}
-            {money(balance.data - sign * amount)}.{' '}
+            {money(balance.data + sign * amount)}.{' '}
             {mode === 'debitar' &&
               balance.data - amount < 0 &&
               'Conta ficará com saldo negativo.'}{' '}
