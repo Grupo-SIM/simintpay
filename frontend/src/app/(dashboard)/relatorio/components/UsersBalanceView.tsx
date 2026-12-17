@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useReportApi } from '@/hooks/use-report-api';
 import { useInfiniteSentinel } from '@/hooks/use-infinite-sentinel';
 import { Modal } from '@/components/ui/Modal';
-import { BalanceTotalCards, type BalanceTotals } from './BalanceTotalCards';
+import { BalanceTotalCards } from './BalanceTotalCards';
 import { ReportError } from './ReportError';
 import { ReportSkeleton } from './ReportSkeleton';
 import {
@@ -19,8 +19,6 @@ type Person = {
   name: string;
   email: string;
   availableCents: number;
-  periodWithdrawnCents: number;
-  totals: BalanceTotals & { pendingWithdrawalsCents: number };
   platforms: WalletBucket[];
 };
 type BalancePage = {
@@ -39,11 +37,6 @@ export type BalanceViewProps = {
 
 export const PAGE_SIZE = 12;
 export const CACHE_MS = 60_000;
-export const sum = (
-  rows: WalletBucket[],
-  pick: (row: WalletBucket) => number,
-) => rows.reduce((total, row) => total + pick(row), 0);
-
 export const byName = <T extends { name: string }>(rows: T[]) =>
   [...rows].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
@@ -101,11 +94,6 @@ export function UsersBalanceView({
               title={person.name}
               subtitle={person.email}
               availableCents={person.availableCents}
-              billedCents={sum(person.platforms, (p) => p.periodReceivedCents)}
-              withdrawalCents={
-                person.periodWithdrawnCents +
-                person.totals.pendingWithdrawalsCents
-              }
               onClick={() => setSelectedId(person.id)}
             />
           ))}
@@ -124,16 +112,7 @@ export function UsersBalanceView({
         {selected && (
           <div className="space-y-4">
             <BalanceTotalCards
-              totals={{
-                availableCents: selected.availableCents,
-                receivedCents: sum(
-                  selected.platforms,
-                  (p) => p.periodReceivedCents,
-                ),
-                withdrawnCents: selected.periodWithdrawnCents,
-                pendingWithdrawalsCents:
-                  selected.totals.pendingWithdrawalsCents,
-              }}
+              totals={{ availableCents: selected.availableCents }}
             />
             <PlatformGrid platforms={selected.platforms} />
           </div>

@@ -9,55 +9,20 @@ export type WalletBucket = {
   balanceCents: number;
   lockedCents: number;
   availableCents: number;
-  periodReceivedCents: number;
-  /** Withdrawn in the period through this platform. */
-  periodWithdrawnCents: number;
-  pendingWithdrawalsCents: number;
 };
 
 export const money = (cents: number) => formatBRL(cents / 100);
 
-export function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
-      <dd className="text-sm font-medium">{value}</dd>
-    </div>
-  );
-}
-
-/** Faturado (period) beside Saque (withdrawn + pending), the same pair in every balance card. */
-export function FiguresRow({
-  billedCents,
-  withdrawalCents,
-}: {
-  billedCents: number;
-  withdrawalCents?: number;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <Stat label="Faturado (período)" value={money(billedCents)} />
-      {withdrawalCents !== undefined && (
-        <Stat label="Saque (período)" value={money(withdrawalCents)} />
-      )}
-    </div>
-  );
-}
-
-/** Saldo disponível, then Faturado beside Saque; one layout for users, platforms and buckets. */
+/** Saldo disponível; one layout for users, platforms and buckets. */
 export function BalanceCard({
   title,
   subtitle,
   availableCents,
-  billedCents,
-  withdrawalCents,
   onClick,
 }: {
   title: string;
   subtitle?: string | null;
   availableCents: number;
-  billedCents: number;
-  withdrawalCents?: number;
   onClick?: () => void;
 }) {
   const className =
@@ -82,10 +47,6 @@ export function BalanceCard({
             {money(availableCents)}
           </dd>
         </div>
-        <FiguresRow
-          billedCents={billedCents}
-          withdrawalCents={withdrawalCents}
-        />
       </dl>
     </>
   );
@@ -104,10 +65,6 @@ export function PlatformBalanceCard({ bucket }: { bucket: WalletBucket }) {
       title={bucket.name}
       subtitle={bucket.isActive === false ? 'Inativa' : null}
       availableCents={bucket.availableCents}
-      billedCents={bucket.periodReceivedCents}
-      withdrawalCents={
-        bucket.periodWithdrawnCents + bucket.pendingWithdrawalsCents
-      }
     />
   );
 }

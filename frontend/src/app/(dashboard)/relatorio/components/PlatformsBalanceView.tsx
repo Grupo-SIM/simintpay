@@ -106,10 +106,6 @@ export function PlatformsBalanceView({
             title={platform.name}
             subtitle={usersLabel(platform.usersCount)}
             availableCents={platform.availableCents}
-            billedCents={platform.periodReceivedCents}
-            withdrawalCents={
-              platform.periodWithdrawnCents + platform.pendingWithdrawalsCents
-            }
             onClick={() => {
               setUsersPage(1);
               setSelectedKey(platform.key);
@@ -128,12 +124,7 @@ export function PlatformsBalanceView({
         {selected && (
           <div className="space-y-4">
             <BalanceTotalCards
-              totals={{
-                availableCents: selected.availableCents,
-                receivedCents: selected.periodReceivedCents,
-                withdrawnCents: selected.periodWithdrawnCents,
-                pendingWithdrawalsCents: selected.pendingWithdrawalsCents,
-              }}
+              totals={{ availableCents: selected.availableCents }}
             />
             {users.isPending ? (
               <ReportSkeleton />
@@ -148,11 +139,6 @@ export function PlatformsBalanceView({
                       title={row.name}
                       subtitle={row.email}
                       availableCents={row.bucket.availableCents}
-                      billedCents={row.bucket.periodReceivedCents}
-                      withdrawalCents={
-                        row.bucket.periodWithdrawnCents +
-                        row.bucket.pendingWithdrawalsCents
-                      }
                     />
                   ))}
                 </div>
