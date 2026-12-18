@@ -853,7 +853,7 @@ function TransacoesContent() {
           ]),
       {
         key: 'netAmount',
-        header: 'Valor líquido',
+        header: 'Repasse',
         className: 'text-right whitespace-nowrap',
         headerClassName: 'text-right',
         render: (row: Transacao) => (
