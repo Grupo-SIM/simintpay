@@ -171,6 +171,44 @@ describe('OfferFulfillmentService', () => {
       body: 'Só upsell',
       redirectUrl: null,
     });
+
+    const h = setup(
+      { emailBody: 'Com redirect', redirectUrl: 'https://x.test/up' },
+      { items: up.items },
+    );
+    await h.service.deliver({ transactionId: 'tx-1', kind: 'PAID' });
+    expect(h.emails[0][1].redirectUrl).toBe('https://x.test/up');
+
+    const k = setup(
+      { emailBody: 'Obrigado' },
+      {
+        extraOffers: [
+          {
+            ...bump,
+            fulfillment: {
+              ...bump.fulfillment,
+              redirectUrl: 'https://x.test/bump',
+            },
+          },
+        ],
+        items: [
+          {
+            role: 'MAIN',
+            offerId: 'offer-1',
+            title: 'Curso',
+            amountCents: 10000,
+          },
+          {
+            role: 'BUMP',
+            offerId: 'bump-1',
+            title: 'Bônus',
+            amountCents: 2000,
+          },
+        ],
+      },
+    );
+    await k.service.deliver({ transactionId: 'tx-1', kind: 'PAID' });
+    expect(k.emails[0][1].redirectUrl).toBe('https://x.test/bump');
   });
 
   test('without fulfillment nothing is sent', async () => {

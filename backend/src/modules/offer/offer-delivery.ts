@@ -51,7 +51,12 @@ export async function sendLinkDelivery(
   to: { email: string; name: string | null; transactionId: string },
   d: LinkDelivery,
 ): Promise<boolean> {
-  if (!d.body && d.files.length === 0 && !d.redirectUrl) return false;
+  if (!d.body && d.files.length === 0 && !d.redirectUrl) {
+    deps.logger?.warn(
+      `[LinkDelivery] ${d.kind} sem material configurado, nada enviado (tx=${to.transactionId}, itens=${d.items.length})`,
+    );
+    return false;
+  }
   const attachments = await loadDeliveryAttachments(deps.storage, d.files);
   const customerName = to.name ?? 'Cliente';
 

@@ -632,7 +632,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
         kind: 'OFFER',
         title: funnel.title,
         body: m.body,
-        redirectUrl: null,
+        redirectUrl: m.redirectUrl,
         files: m.files,
         items: [purchased(funnel)],
       };
@@ -660,7 +660,8 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
       );
     }
     const redirectUrl =
-      sold.map((i) => materialOf(i).redirectUrl).find(Boolean) ?? null;
+      [...sold, ...bumps].map((i) => materialOf(i).redirectUrl).find(Boolean) ??
+      null;
     const extras = [...sold.slice(1), ...bumps];
     return {
       kind: 'MAIN',
