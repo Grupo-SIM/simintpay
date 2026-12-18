@@ -894,27 +894,6 @@ function TransacoesContent() {
           );
         },
       },
-      {
-        key: 'netProfit',
-        header: 'Lucro líquido',
-        className: 'text-right whitespace-nowrap',
-        headerClassName: 'text-right',
-        render: (row: Transacao) => {
-          const profit = row.saleCosts?.netProfitCents;
-          if (profit == null)
-            return <span className="text-xs text-zinc-400">-</span>;
-          return (
-            <MoneyCell
-              value={profit / 100}
-              className={
-                profit < 0
-                  ? 'text-sm font-medium text-red-500 dark:text-red-400'
-                  : 'text-sm font-medium text-emerald-600 dark:text-emerald-400'
-              }
-            />
-          );
-        },
-      },
       ...(isAdmin
         ? []
         : [
@@ -936,6 +915,27 @@ function TransacoesContent() {
               },
             },
           ]),
+      {
+        key: 'netProfit',
+        header: 'Lucro líquido',
+        className: 'text-right whitespace-nowrap',
+        headerClassName: 'text-right',
+        render: (row: Transacao) => {
+          const profit = row.saleCosts?.netProfitCents;
+          if (profit == null)
+            return <span className="text-xs text-zinc-400">-</span>;
+          return (
+            <MoneyCell
+              value={profit / 100}
+              className={
+                profit < 0
+                  ? 'text-sm font-medium text-red-500 dark:text-red-400'
+                  : 'text-sm font-medium text-emerald-600 dark:text-emerald-400'
+              }
+            />
+          );
+        },
+      },
     ],
     [
       isAdmin,
