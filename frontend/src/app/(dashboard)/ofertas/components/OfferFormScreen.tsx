@@ -35,6 +35,8 @@ import {
   hasBoleto,
   isRecurring,
   offerPayload,
+  productNameOf,
+  productsOriginalTotalCents,
   productsTotalCents,
   validateOfferForm,
   type OfferForm,
@@ -292,6 +294,23 @@ function FormBody({
         intervalCount: Number(form.intervalCount) || 1,
         trialDays: Number(form.trialDays) || 0,
         pricing: priced.pricing,
+        // Itens e "de" da oferta, para o checkout listar cada produto como no link real.
+        products: form.products.map((item) => ({
+          code: item.productId,
+          name: productNameOf(item, form.name) || 'Produto',
+          description: null,
+          amountCents: item.amountCents,
+          originalAmountCents:
+            item.originalAmountCents != null &&
+            item.originalAmountCents > item.amountCents
+              ? item.originalAmountCents
+              : null,
+        })),
+        ...(productsOriginalTotalCents(form.products) != null
+          ? {
+              originalAmountCents: productsOriginalTotalCents(form.products),
+            }
+          : {}),
         bumps: priced.bumps.map(({ productId: _productId, ...bump }) => bump),
       });
       setPreviewOpen(true);
