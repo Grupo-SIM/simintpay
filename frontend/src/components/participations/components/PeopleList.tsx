@@ -3,6 +3,7 @@
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ScrollArea } from '@/components/ui/ScrollArea';
+import { affiliateLink } from '@/features/affiliates/affiliates';
 import { personChips } from '@/features/participations/people';
 import type { PersonDraft } from '@/features/participations/types';
 import { PersonRow } from './PersonRow';
@@ -11,6 +12,7 @@ export function PeopleList({
   people,
   defaults,
   admin,
+  linkBaseUrl,
   disabled,
   onAdd,
   onEdit,
@@ -19,6 +21,7 @@ export function PeopleList({
   people: PersonDraft[];
   defaults: { affiliate?: string; margin?: string };
   admin: boolean;
+  linkBaseUrl?: string | null;
   disabled: boolean;
   onAdd: () => void;
   onEdit: (person: PersonDraft) => void;
@@ -35,6 +38,13 @@ export function PeopleList({
                 name={person.name}
                 email={person.email}
                 chips={personChips(person, defaults, admin)}
+                affiliateLink={
+                  linkBaseUrl &&
+                  person.code &&
+                  (person.affProduct.on || person.affMargin.on)
+                    ? affiliateLink(linkBaseUrl, person.code)
+                    : undefined
+                }
                 disabled={disabled}
                 onEdit={() => onEdit(person)}
                 onRemove={() => onRemove(person)}

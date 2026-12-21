@@ -9,6 +9,7 @@ type Props = {
   className?: string;
   size?: number | string;
   iconOnly?: boolean;
+  'aria-label'?: string;
 };
 
 export function CopyButton({
@@ -17,12 +18,14 @@ export function CopyButton({
   className,
   size,
   iconOnly = false,
+  'aria-label': ariaLabel,
 }: Props) {
   const [copied, setCopied] = useState(false);
 
   return (
     <button
       type="button"
+      aria-label={ariaLabel}
       style={size ? { width: size, height: size } : undefined}
       className={[
         'inline-flex items-center justify-center gap-2 rounded-md border border-zinc-200 bg-white text-sm font-medium text-zinc-900 transition-all active:scale-95 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-zinc-100 dark:hover:bg-white/10',

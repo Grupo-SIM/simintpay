@@ -75,11 +75,12 @@ export function buildDraft(
     target.affProduct = { on: true, percentage: bpsText(row.percentageBps) };
     if (row.code) target.code = row.code;
   }
-  for (const row of agreements.margin?.affiliates ?? [])
-    person(row.email, row.name).affMargin = {
-      on: true,
-      percentage: bpsText(row.percentageBps),
-    };
+  for (const row of agreements.margin?.affiliates ?? []) {
+    const target = person(row.email, row.name);
+    target.affMargin = { on: true, percentage: bpsText(row.percentageBps) };
+    // O código é o mesmo do afiliado de produto (um por pessoa e plataforma).
+    if (row.code && !target.code) target.code = row.code;
+  }
   for (const row of agreements.margin?.coproducers ?? [])
     person(row.email, row.name).coMargin = {
       on: true,

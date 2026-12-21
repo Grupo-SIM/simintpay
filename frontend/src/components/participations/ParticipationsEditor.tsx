@@ -262,6 +262,7 @@ export function ParticipationsEditor({
       <PeopleList
         people={people}
         admin={admin}
+        linkBaseUrl={agreements.aff.linkBaseUrl}
         disabled={pending}
         defaults={{
           affiliate: draft.settings.defaultPercentage,
