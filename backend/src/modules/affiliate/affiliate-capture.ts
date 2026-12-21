@@ -24,7 +24,7 @@ type StoredConfig = {
   version: number;
   defaultPercentageBps: number | null;
   commissionOnRenewals: boolean | null;
-  linkBaseUrl: string | null;
+  linkBaseUrls: string[];
   affiliates: { userId: string; percentageBps: number | null }[];
 };
 
@@ -36,7 +36,7 @@ export async function readAffiliateConfig(
 ): Promise<AffiliateConfig | null> {
   const rows = await db.$queryRaw<
     StoredConfig[]
-  >`SELECT version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates FROM "AffiliateAgreement" WHERE product = ${product} AND "productId" = ${productId}`;
+  >`SELECT version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrls", affiliates FROM "AffiliateAgreement" WHERE product = ${product} AND "productId" = ${productId}`;
   return rows[0] ?? null;
 }
 

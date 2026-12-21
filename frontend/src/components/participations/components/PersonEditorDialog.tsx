@@ -6,7 +6,7 @@ import { CopyButton } from '@/components/ui/CopyButton';
 import { Dialog, DialogFooter } from '@/components/ui/Dialog';
 import { CoproducerAccountSelect } from '@/components/coproduction/components/CoproducerAccountSelect';
 import { CoproductionDialogContent } from '@/components/coproduction/components';
-import { affiliateLink } from '@/features/affiliates/affiliates';
+import { AffiliateLinkCopy } from '@/components/affiliates/AffiliateLinkCopy';
 import { formatPercentage } from '@/features/coproduction/coproduction';
 import {
   emailKey,
@@ -33,7 +33,7 @@ export function PersonEditorDialog({
   draft,
   agreements,
   context,
-  linkBaseUrl,
+  linkBaseUrls,
   onSave,
   onClose,
 }: {
@@ -42,7 +42,7 @@ export function PersonEditorDialog({
   agreements: Agreements;
   context: ParticipationsContext;
   /** Link base já salvo na plataforma; o link só aparece para afiliado persistido. */
-  linkBaseUrl?: string | null;
+  linkBaseUrls?: readonly string[];
   onSave: (person: PersonDraft) => void;
   onClose: () => void;
 }) {
@@ -152,13 +152,13 @@ export function PersonEditorDialog({
                 label="Copiar código"
                 className="px-2 py-1 text-xs"
               />
-              {linkBaseUrl && (
-                <CopyButton
-                  value={affiliateLink(linkBaseUrl, person.code)}
-                  label="Copiar link"
+              {linkBaseUrls?.length ? (
+                <AffiliateLinkCopy
+                  bases={linkBaseUrls}
+                  code={person.code}
                   className="px-2 py-1 text-xs"
                 />
-              )}
+              ) : null}
             </div>
           ) : (
             person.email && (

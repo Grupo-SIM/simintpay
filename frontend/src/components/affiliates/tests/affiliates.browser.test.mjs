@@ -104,7 +104,7 @@ test('affiliate view shows code, link, sales and pending/credited/reverted commi
                   {
                     code: 'ANA123',
                     platformName: 'Loja',
-                    linkBaseUrl: 'https://loja.test',
+                    linkBaseUrls: ['https://loja.test'],
                   },
                 ],
                 total: 2,

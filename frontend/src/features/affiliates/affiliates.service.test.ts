@@ -21,14 +21,14 @@ const apiWith = (put: unknown) => ({
 const input = {
   defaultPercentageBps: 1000,
   commissionOnRenewals: true,
-  linkBaseUrl: null,
+  linkBaseUrls: [],
   affiliates: [{ email: 'a@example.test', percentageBps: null }],
 };
 const saved = {
   version: 2,
   defaultPercentageBps: 1000,
   commissionOnRenewals: true,
-  linkBaseUrl: null,
+  linkBaseUrls: [],
   affiliates: [
     { email: 'a@example.test', name: 'A', code: 'ABC123', percentageBps: null },
   ],
@@ -97,7 +97,7 @@ test('validation: global fallback, owner, duplicates and link base', () => {
     validateAffiliates({ ...base, rows: [...base.rows, base.rows[0]] }, opts),
   ).toMatch(/duas vezes/);
   expect(
-    validateAffiliates({ ...base, linkBaseUrl: 'http://x.com' }, opts),
+    validateAffiliates({ ...base, linkBaseUrls: ['http://x.com'] }, opts),
   ).toMatch(/https/);
   expect(affiliateLink('https://x.com/?a=1', 'ABC')).toBe(
     'https://x.com/?a=1&aff=ABC',

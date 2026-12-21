@@ -6,7 +6,7 @@ export type InheritedMarginCoproducer = { name: string; percentageBps: number };
 /** Acordo da margem SimIntPay: afiliados e coprodutores, sem link base. */
 export type MarginAgreement = Omit<
   AffiliateAgreement,
-  'inherited' | 'linkBaseUrl'
+  'inherited' | 'linkBaseUrls'
 > & {
   coproducers: Coproducer[];
   inherited?: NonNullable<AffiliateAgreement['inherited']> & {

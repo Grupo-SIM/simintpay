@@ -2,7 +2,7 @@
 
 import { Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { CopyButton } from '@/components/ui/CopyButton';
+import { AffiliateLinkCopy } from '@/components/affiliates/AffiliateLinkCopy';
 import { PortalTooltip } from '@/components/ui/PortalTooltip';
 
 const tip = (text: string) => (
@@ -16,7 +16,7 @@ export function PersonRow({
   name,
   email,
   chips,
-  affiliateLink,
+  affiliate,
   disabled,
   onEdit,
   onRemove,
@@ -25,7 +25,7 @@ export function PersonRow({
   email: string;
   chips: string[];
   /** Link de indicação, só para quem é afiliado. */
-  affiliateLink?: string;
+  affiliate?: { bases: readonly string[]; code: string };
   disabled: boolean;
   onEdit: () => void;
   onRemove: () => void;
@@ -54,12 +54,13 @@ export function PersonRow({
         </ul>
       </div>
       <div className="flex shrink-0 gap-1.5">
-        {affiliateLink && (
+        {affiliate && (
           <PortalTooltip content={tip('Copiar link de afiliado')}>
-            <CopyButton
-              value={affiliateLink}
+            <AffiliateLinkCopy
+              bases={affiliate.bases}
+              code={affiliate.code}
               iconOnly
-              aria-label={`Copiar link de afiliado de ${who}`}
+              label={`Copiar link de afiliado de ${who}`}
               className="size-9 cursor-pointer rounded-md p-0"
             />
           </PortalTooltip>

@@ -72,7 +72,7 @@ const config = (
   version: 1,
   defaultPercentageBps: null,
   commissionOnRenewals: true,
-  linkBaseUrl: null,
+  linkBaseUrls: [],
   affiliates: [],
   coproducers: [],
   ...partial,

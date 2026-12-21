@@ -71,7 +71,7 @@ export async function fixture() {
     version: 0,
     defaultPercentageBps: null,
     commissionOnRenewals: true,
-    linkBaseUrl: null,
+    linkBaseUrls: [],
     affiliates: [],
     ...over,
   });

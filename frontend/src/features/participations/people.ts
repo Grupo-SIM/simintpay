@@ -94,7 +94,7 @@ export function buildDraft(
     mode: context.allowInheritance ? (agreements.co.mode ?? 'OWN') : 'OWN',
     defaultPercentage: product.defaultPercentage,
     renewals: product.renewals,
-    linkBaseUrl: product.linkBaseUrl,
+    linkBaseUrls: product.linkBaseUrls,
     marginDefaultPercentage: margin?.defaultPercentage ?? '',
     marginRenewals: margin?.renewals ?? 'all',
   };
@@ -144,7 +144,7 @@ export const productAffiliateDraft = (
   rows: affiliateRows(draft, 'affProduct'),
   defaultPercentage: draft.settings.defaultPercentage,
   renewals: draft.settings.renewals,
-  linkBaseUrl: draft.settings.linkBaseUrl,
+  linkBaseUrls: draft.settings.linkBaseUrls,
 });
 
 /** `exclude`: e-mails que já são coprodutores SimIntPay (coprodutor vence o afiliado). */
@@ -155,7 +155,7 @@ export const marginAffiliateDraft = (
   rows: affiliateRows(draft, 'affMargin', exclude),
   defaultPercentage: draft.settings.marginDefaultPercentage,
   renewals: draft.settings.marginRenewals,
-  linkBaseUrl: '',
+  linkBaseUrls: [],
 });
 
 export const inheritsCoproduction = (

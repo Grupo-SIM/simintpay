@@ -34,7 +34,7 @@ export type SettingsDraft = {
   mode: 'OWN' | 'INHERIT';
   defaultPercentage: string;
   renewals: RenewalsChoice;
-  linkBaseUrl: string;
+  linkBaseUrls: string[];
   marginDefaultPercentage: string;
   marginRenewals: RenewalsChoice;
 };

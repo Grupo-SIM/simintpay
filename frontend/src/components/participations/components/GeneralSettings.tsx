@@ -107,9 +107,9 @@ export function GeneralSettings({
             />
             {platform && (
               <LinkBaseField
-                value={settings.linkBaseUrl}
+                value={settings.linkBaseUrls}
                 disabled={disabled}
-                onChange={(linkBaseUrl) => onChange({ linkBaseUrl })}
+                onChange={(linkBaseUrls) => onChange({ linkBaseUrls })}
               />
             )}
           </div>

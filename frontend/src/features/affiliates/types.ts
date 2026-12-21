@@ -19,7 +19,7 @@ export type AffiliateAgreement = {
   defaultPercentageBps: number | null;
   /** Plataforma: boolean. Oferta: null = usar a da plataforma. */
   commissionOnRenewals: boolean | null;
-  linkBaseUrl?: string | null;
+  linkBaseUrls?: string[];
   affiliates: Affiliate[];
   inherited?: {
     defaultPercentageBps: number | null;
@@ -42,13 +42,13 @@ export type AffiliateDraft = {
   defaultPercentage: string;
   /** 'platform' só existe na oferta (null no fio). */
   renewals: 'all' | 'first' | 'platform';
-  linkBaseUrl: string;
+  linkBaseUrls: string[];
 };
 
 export type AffiliateSaveInput = {
   defaultPercentageBps: number | null;
   commissionOnRenewals: boolean | null;
-  linkBaseUrl?: string | null;
+  linkBaseUrls?: string[];
   affiliates: { email: string; percentageBps: number | null }[];
 };
 
@@ -70,7 +70,7 @@ export type AffiliateReceipts = {
   affiliations?: {
     code: string;
     platformName?: string | null;
-    linkBaseUrl?: string | null;
+    linkBaseUrls?: string[];
   }[];
   total: number;
   /** Sem filtros: o usuário já tem alguma comissão de afiliado. */

@@ -8,7 +8,7 @@ export type AffiliateConfig = {
   version: number;
   defaultPercentageBps: number | null;
   commissionOnRenewals: boolean | null;
-  linkBaseUrl: string | null;
+  linkBaseUrls: string[];
   affiliates: AffiliateEntry[];
 };
 /** Audit of the one-person-one-share rule applied to a sale; never carries an e-mail. */
@@ -42,7 +42,7 @@ export type AffiliateInput = {
   version: number;
   defaultPercentageBps: number | null;
   commissionOnRenewals: boolean | null;
-  linkBaseUrl: string | null;
+  linkBaseUrls: string[];
   affiliates: { email: string; percentageBps: number | null }[];
 };
 
@@ -50,7 +50,7 @@ export const emptyConfig = (product: AffiliateProduct): AffiliateConfig => ({
   version: 0,
   defaultPercentageBps: null,
   commissionOnRenewals: product === 'plataformas' ? true : null,
-  linkBaseUrl: null,
+  linkBaseUrls: [],
   affiliates: [],
 });
 
@@ -78,11 +78,13 @@ export function validateAffiliateInput(
     throw new BadRequestException(
       'Opção de renovação obrigatória na plataforma',
     );
-  let linkBaseUrl: string | null = null;
-  const link = row.linkBaseUrl ?? null;
-  if (link !== null) {
-    if (product !== 'plataformas')
-      throw new BadRequestException('Link base só existe na plataforma');
+  const linkBaseUrls: string[] = [];
+  const links = row.linkBaseUrls ?? [];
+  if (!Array.isArray(links) || links.length > 10)
+    throw new BadRequestException('Links base inválidos');
+  if (links.length && product !== 'plataformas')
+    throw new BadRequestException('Link base só existe na plataforma');
+  for (const link of links) {
     if (typeof link !== 'string' || link.length > 300)
       throw new BadRequestException('Link base inválido');
     let url: URL;
@@ -93,7 +95,9 @@ export function validateAffiliateInput(
     }
     if (url.protocol !== 'https:' || url.username || url.password)
       throw new BadRequestException('Link base deve usar HTTPS');
-    linkBaseUrl = url.toString();
+    if (linkBaseUrls.includes(url.toString()))
+      throw new BadRequestException('Link base duplicado');
+    linkBaseUrls.push(url.toString());
   }
   if (!Array.isArray(row.affiliates) || row.affiliates.length > 200)
     throw new BadRequestException('Configuração inválida');
@@ -126,7 +130,7 @@ export function validateAffiliateInput(
     version: row.version as number,
     defaultPercentageBps: def as number | null,
     commissionOnRenewals: renewals as boolean | null,
-    linkBaseUrl,
+    linkBaseUrls,
     affiliates,
   };
 }

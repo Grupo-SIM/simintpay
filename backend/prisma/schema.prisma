@@ -1428,7 +1428,7 @@ model AffiliateAgreement {
   defaultPercentageBps Int?
   /// Platform: always set (default true). Offer: null uses the platform's.
   commissionOnRenewals Boolean?
-  linkBaseUrl String?
+  linkBaseUrls Json @default("[]")
   affiliates Json
   actorId String
   updatedAt DateTime @default(now())
@@ -1443,7 +1443,7 @@ model AffiliateAgreementRevision {
   version Int
   defaultPercentageBps Int?
   commissionOnRenewals Boolean?
-  linkBaseUrl String?
+  linkBaseUrls Json @default("[]")
   affiliates Json
   actorId String
   createdAt DateTime @default(now())

@@ -53,7 +53,7 @@ fontes:
 3. Em **Configurações gerais** defina:
    - **Percentual global dos afiliados**: vale para quem não tem percentual próprio ("Vale para quem não tem percentual próprio.").
    - **Comissão nas renovações**: **Todas as renovações** ("Todas as renovações geram comissão.") ou **Só a primeira compra** ("Só a primeira compra gera comissão."). Na oferta existe também **Usar a da plataforma**.
-   - Na plataforma: **Link base** (ex.: `https://sualoja.com.br`, deve ser HTTPS) para gerar o link pronto com `?aff=CÓDIGO`.
+   - Na plataforma: **Links base** (ex.: `https://sualoja.com.br`, deve ser HTTPS; use **Adicionar link base** para cadastrar até 10) para gerar o link pronto com `?aff=CÓDIGO` de cada um.
 4. **Salvar**. O código do afiliado é gerado ao salvar; depois aparece em **Editar pessoa** com os botões **Copiar código** e **Copiar link**.
 5. Entregue ao afiliado o código ou link; ele deve ser usado na compra (`aff` na URL do checkout).
 
@@ -114,4 +114,4 @@ fontes:
 
 ## Lacunas/incertezas
 
-- A forma exata de anexar `aff` ao checkout de oferta (parâmetro de URL `aff`/`ref`) segue o contrato de tracking; o botão **Copiar link** só aparece quando há link base de plataforma configurado.
+- A forma exata de anexar `aff` ao checkout de oferta (parâmetro de URL `aff`/`ref`) segue o contrato de tracking; o botão **Copiar link** só aparece quando há link base de plataforma configurado; com mais de um link base, ele abre um pop-up com um botão de copiar para cada link.

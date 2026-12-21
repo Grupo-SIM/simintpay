@@ -33,7 +33,7 @@ export async function readMarginConfig(
   const rows = await db.$queryRaw<
     StoredConfig[]
   >`SELECT version, "defaultPercentageBps", "commissionOnRenewals", affiliates, coproducers FROM "MarginAffiliateAgreement" WHERE product = ${product} AND "productId" = ${productId}`;
-  return rows[0] ? { ...rows[0], linkBaseUrl: null } : null;
+  return rows[0] ? { ...rows[0], linkBaseUrls: [] } : null;
 }
 
 type Scope = {

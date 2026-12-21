@@ -15,7 +15,7 @@ run(
     const f = await fixture();
     const p = await f.savePlatform({
       defaultPercentageBps: 1000,
-      linkBaseUrl: 'https://rastrewin.com/',
+      linkBaseUrls: ['https://rastrewin.com/', 'https://outra.com.br/'],
       affiliates: [{ email: f.aff1.email.toUpperCase(), percentageBps: null }],
     });
     expect(p.data.version).toBe(1);
@@ -49,7 +49,7 @@ run(
       ),
     ).rejects.toThrow('duplicado');
     await expect(
-      f.savePlatform({ linkBaseUrl: 'http://x.com' }, 1),
+      f.savePlatform({ linkBaseUrls: ['http://x.com'] }, 1),
     ).rejects.toThrow('HTTPS');
     await expect(
       f.savePlatform({ commissionOnRenewals: null }, 1),
@@ -60,7 +60,7 @@ run(
         await f.savePlatform(
           {
             defaultPercentageBps: 1000,
-            linkBaseUrl: 'https://rastrewin.com/',
+            linkBaseUrls: ['https://rastrewin.com/', 'https://outra.com.br/'],
             affiliates: [{ email: f.aff1.email, percentageBps: null }],
           },
           1,
@@ -88,8 +88,8 @@ run(
     expect(JSON.stringify(o.data.inherited)).not.toContain('@');
     expect(
       (await f.service.get(f.owner.id, 'plataformas', f.platform.id)).data
-        .linkBaseUrl,
-    ).toBe('https://rastrewin.com/');
+        .linkBaseUrls,
+    ).toEqual(['https://rastrewin.com/', 'https://outra.com.br/']);
     // codes are per platform and unique
     expect(await f.codeOf(f.aff1.id)).toBe(code);
     // immutable revisions kept

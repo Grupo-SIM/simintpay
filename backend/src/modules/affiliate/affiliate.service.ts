@@ -130,7 +130,7 @@ export class AffiliateService {
         defaultPercentageBps: saved.defaultPercentageBps,
         commissionOnRenewals: saved.commissionOnRenewals,
         ...(product === 'plataformas'
-          ? { linkBaseUrl: saved.linkBaseUrl }
+          ? { linkBaseUrls: saved.linkBaseUrls }
           : {}),
         affiliates: saved.affiliates.map((a) => ({
           email: person(a.userId).email,
@@ -225,7 +225,7 @@ export class AffiliateService {
         version: previous.version + 1,
         defaultPercentageBps: input.defaultPercentageBps,
         commissionOnRenewals: input.commissionOnRenewals,
-        linkBaseUrl: input.linkBaseUrl,
+        linkBaseUrls: input.linkBaseUrls,
         affiliates,
       };
       await this.commit(
@@ -256,11 +256,12 @@ export class AffiliateService {
     for (const a of next.affiliates)
       await ensureAffiliateCode(tx, scope.platformId, a.userId);
     const list = JSON.stringify(next.affiliates);
-    await tx.$executeRaw`INSERT INTO "AffiliateAgreement" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates, "actorId")
-        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${next.linkBaseUrl}, ${list}::jsonb, ${actorId})
-        ON CONFLICT (product, "productId") DO UPDATE SET version = EXCLUDED.version, "defaultPercentageBps" = EXCLUDED."defaultPercentageBps", "commissionOnRenewals" = EXCLUDED."commissionOnRenewals", "linkBaseUrl" = EXCLUDED."linkBaseUrl", affiliates = EXCLUDED.affiliates, "actorId" = EXCLUDED."actorId", "updatedAt" = now()`;
-    await tx.$executeRaw`INSERT INTO "AffiliateAgreementRevision" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrl", affiliates, "actorId")
-        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${next.linkBaseUrl}, ${list}::jsonb, ${actorId})`;
+    const links = JSON.stringify(next.linkBaseUrls);
+    await tx.$executeRaw`INSERT INTO "AffiliateAgreement" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrls", affiliates, "actorId")
+        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${links}::jsonb, ${list}::jsonb, ${actorId})
+        ON CONFLICT (product, "productId") DO UPDATE SET version = EXCLUDED.version, "defaultPercentageBps" = EXCLUDED."defaultPercentageBps", "commissionOnRenewals" = EXCLUDED."commissionOnRenewals", "linkBaseUrls" = EXCLUDED."linkBaseUrls", affiliates = EXCLUDED.affiliates, "actorId" = EXCLUDED."actorId", "updatedAt" = now()`;
+    await tx.$executeRaw`INSERT INTO "AffiliateAgreementRevision" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrls", affiliates, "actorId")
+        VALUES (${product}, ${id}, ${next.version}, ${next.defaultPercentageBps}, ${next.commissionOnRenewals}, ${links}::jsonb, ${list}::jsonb, ${actorId})`;
     // Joint limit with the coproduction, checked on the state just written; the throw rolls it back.
     await assertJointLimit(tx, captureCoproduction, {
       product,

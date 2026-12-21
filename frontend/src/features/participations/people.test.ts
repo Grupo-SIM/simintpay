@@ -18,7 +18,7 @@ const aff = {
   version: 2,
   defaultPercentageBps: 500,
   commissionOnRenewals: true,
-  linkBaseUrl: 'https://loja.test',
+  linkBaseUrls: ['https://loja.test'],
   affiliates: [
     { email: 'ana@x.test', name: 'Ana', code: 'ANA1', percentageBps: null },
     { email: 'bia@x.test', name: 'Bia', code: 'BIA1', percentageBps: 2000 },

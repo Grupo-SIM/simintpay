@@ -9,7 +9,7 @@ import {
   createApiClient,
   getDefaultApiBaseUrl,
 } from '@/services/api/api.client';
-import { affiliateLink } from '@/features/affiliates/affiliates';
+import { AffiliateLinkCopy } from './AffiliateLinkCopy';
 import { getAffiliateReceipts } from '@/features/affiliates/affiliates.service';
 
 const money = (cents: number) =>
@@ -84,13 +84,11 @@ export function AffiliateReceipts({
                       label="Copiar código"
                       className="px-2 py-1 text-xs"
                     />
-                    {row.linkBaseUrl && (
-                      <CopyButton
-                        value={affiliateLink(row.linkBaseUrl, row.code)}
-                        label="Copiar link"
-                        className="px-2 py-1 text-xs"
-                      />
-                    )}
+                    <AffiliateLinkCopy
+                      bases={row.linkBaseUrls ?? []}
+                      code={row.code}
+                      className="px-2 py-1 text-xs"
+                    />
                   </li>
                 ))}
               </ul>

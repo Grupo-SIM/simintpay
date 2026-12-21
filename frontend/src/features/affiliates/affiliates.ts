@@ -23,6 +23,10 @@ export function affiliateLink(linkBaseUrl: string, code: string): string {
   return url.toString();
 }
 
+/** Remove linhas vazias e espaços; a normalização final é do backend. */
+export const cleanLinkBases = (values: readonly string[]) =>
+  values.map((value) => value.trim()).filter(Boolean);
+
 export function validLinkBaseUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -86,8 +90,8 @@ export function parseAffiliates(value: unknown): AffiliateAgreement {
     version: Number(data.version),
     defaultPercentageBps: data.defaultPercentageBps ?? null,
     commissionOnRenewals: data.commissionOnRenewals ?? null,
-    ...(data.linkBaseUrl !== undefined
-      ? { linkBaseUrl: data.linkBaseUrl ?? null }
+    ...(data.linkBaseUrls !== undefined
+      ? { linkBaseUrls: data.linkBaseUrls ?? [] }
       : {}),
     affiliates: data.affiliates.map((row) => ({
       email: row.email,
@@ -105,7 +109,7 @@ export function draftFromAgreement(
     | 'affiliates'
     | 'defaultPercentageBps'
     | 'commissionOnRenewals'
-    | 'linkBaseUrl'
+    | 'linkBaseUrls'
   >,
   platform: boolean,
 ): AffiliateDraft {
@@ -131,7 +135,7 @@ export function draftFromAgreement(
         : agreement.commissionOnRenewals
           ? 'all'
           : 'first',
-    linkBaseUrl: agreement.linkBaseUrl ?? '',
+    linkBaseUrls: agreement.linkBaseUrls ?? [],
   };
 }
 
@@ -149,9 +153,13 @@ export function validateAffiliates(
   const global = optionalBps(draft.defaultPercentage);
   if (global !== null && !validBps(global))
     return 'O percentual global deve ser maior que 0% e no máximo 100%.';
-  if (options.platform && draft.linkBaseUrl.trim()) {
-    if (!validLinkBaseUrl(draft.linkBaseUrl.trim()))
+  if (options.platform) {
+    const links = cleanLinkBases(draft.linkBaseUrls);
+    if (!links.every(validLinkBaseUrl))
       return 'O link base deve ser uma URL https válida.';
+    if (new Set(links).size !== links.length)
+      return 'Não repita o mesmo link base.';
+    if (links.length > 10) return 'Use no máximo 10 links base.';
   }
   const seen = new Set<string>();
   let worst = 0;
@@ -186,7 +194,7 @@ export function serializeAffiliates(
       : draft.renewals === 'platform'
         ? null
         : draft.renewals === 'all',
-    ...(platform ? { linkBaseUrl: draft.linkBaseUrl.trim() || null } : {}),
+    ...(platform ? { linkBaseUrls: cleanLinkBases(draft.linkBaseUrls) } : {}),
     affiliates: draft.rows.map((row) => ({
       email: row.email.trim().toLowerCase(),
       percentageBps: optionalBps(row.percentage),

@@ -94,7 +94,7 @@ test('parse keeps inherited coproducers and rejects a missing coproducers list',
   expect(parsed.inherited?.coproducers).toEqual([
     { name: 'Y', percentageBps: 400 },
   ]);
-  expect('linkBaseUrl' in parsed).toBe(false);
+  expect('linkBaseUrls' in parsed).toBe(false);
   const { coproducers: _omit, ...legacy } = saved;
   void _omit;
   expect(() => parseMarginAgreement(legacy)).toThrow();

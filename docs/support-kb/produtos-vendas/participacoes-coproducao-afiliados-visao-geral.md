@@ -50,7 +50,7 @@ fontes:
 3. Barra de totais: mostra o total (coprodutores mais o maior afiliado) e "Dono recebe X%". Acima de 100% o botão Salvar fica bloqueado.
 4. Botão **Adicionar pessoa**: escolha a conta em **Pessoa** (busca "Pesquisar contas por nome ou e-mail") e ligue o que ela recebe: **Coprodutor · Produto** ("Parte do líquido da venda.") e/ou **Afiliado · Produto** ("Comissão sobre o líquido das vendas indicadas."). Administradores veem também **Coprodutor · SimIntPay** e **Afiliado · SimIntPay** (ver `afiliado-margem-simintpay`).
 5. Em cada pessoa use **Editar** ou **Remover** (a remoção só vale depois de salvar: "Pessoa removida do rascunho - Salve as participações para aplicar.").
-6. Bloco **Configurações gerais** (Expandir/Minimizar): **Percentual global dos afiliados**, **Comissão nas renovações** e, na plataforma, o **link base**. Em oferta, escolha **Usar padrão da plataforma** ou **Configuração própria** para a coprodução.
+6. Bloco **Configurações gerais** (Expandir/Minimizar): **Percentual global dos afiliados**, **Comissão nas renovações** e, na plataforma, os **links base**. Em oferta, escolha **Usar padrão da plataforma** ou **Configuração própria** para a coprodução.
 7. Clique em **Salvar**. Toast "Participações salvas". O diálogo continua aberto.
 
 ## Resultado/estados

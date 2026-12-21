@@ -23,8 +23,8 @@ export function parseMarginAgreement(value: unknown): MarginAgreement {
     )
   )
     throw new Error('O servidor retornou coprodutores SimIntPay inválidos.');
-  const { linkBaseUrl: _link, inherited, ...rest } = base;
-  void _link;
+  const { linkBaseUrls: _links, inherited, ...rest } = base;
+  void _links;
   let inheritedCoproducers: { name: string; percentageBps: number }[] = [];
   if (inherited) {
     const source = data.inherited?.coproducers ?? [];

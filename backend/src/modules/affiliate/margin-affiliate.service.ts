@@ -146,7 +146,7 @@ export class MarginAffiliateService {
     id: string,
     body: unknown,
   ) {
-    if (body && typeof body === 'object' && 'linkBaseUrl' in body)
+    if (body && typeof body === 'object' && 'linkBaseUrls' in body)
       throw new BadRequestException(
         'Afiliado SimIntPay não possui link base próprio',
       );
@@ -208,7 +208,7 @@ export class MarginAffiliateService {
         version: previous.version + 1,
         defaultPercentageBps: input.defaultPercentageBps,
         commissionOnRenewals: input.commissionOnRenewals,
-        linkBaseUrl: null,
+        linkBaseUrls: [],
         affiliates,
         coproducers,
       };

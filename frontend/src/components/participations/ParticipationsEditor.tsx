@@ -262,7 +262,7 @@ export function ParticipationsEditor({
       <PeopleList
         people={people}
         admin={admin}
-        linkBaseUrl={agreements.aff.linkBaseUrl}
+        linkBaseUrls={agreements.aff.linkBaseUrls}
         disabled={pending}
         defaults={{
           affiliate: draft.settings.defaultPercentage,
@@ -342,7 +342,7 @@ export function ParticipationsEditor({
           draft={draft}
           agreements={agreements}
           context={context}
-          linkBaseUrl={agreements.aff.linkBaseUrl}
+          linkBaseUrls={agreements.aff.linkBaseUrls}
           onSave={(person) => {
             state.savePerson(person);
             toast({

@@ -17,7 +17,7 @@ export type MarginCoproducer = { userId: string; percentageBps: number };
 export type MarginAffiliateConfig = AffiliateConfig & {
   coproducers: MarginCoproducer[];
 };
-export type MarginAffiliateInput = Omit<AffiliateInput, 'linkBaseUrl'> & {
+export type MarginAffiliateInput = Omit<AffiliateInput, 'linkBaseUrls'> & {
   coproducers: { email: string; percentageBps: number }[];
 };
 
@@ -104,7 +104,7 @@ export function validateMarginInput(
     throw new BadRequestException(
       'A soma dos coprodutores SimIntPay não pode ultrapassar 100%',
     );
-  const { linkBaseUrl: _link, ...input } = base;
+  const { linkBaseUrls: _links, ...input } = base;
   return { ...input, coproducers };
 }
 

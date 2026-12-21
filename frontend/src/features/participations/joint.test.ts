@@ -81,7 +81,7 @@ describe('affiliatesFromDraft', () => {
     rows: [{ id: '1', email: 'x@x.com', percentage: '' }],
     defaultPercentage: '10',
     renewals: 'all' as const,
-    linkBaseUrl: '',
+    linkBaseUrls: [],
   };
   test('oferta soma herdados e o global da oferta vale também para eles', () => {
     const list = affiliatesFromDraft(
