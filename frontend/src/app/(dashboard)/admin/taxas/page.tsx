@@ -1,6 +1,7 @@
 'use client';
 
 import { ParticipationsButton } from '@/components/participations';
+import { PixelButton } from '@/components/pixels';
 import { usePlatformOwners } from '@/hooks/use-platform-owners';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -93,11 +94,12 @@ export default function AdminTaxasPlataformasPage() {
         </p>
       )}
       {!isUser && selectedPlatform?.id && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
           <ParticipationsButton
             product="plataformas"
             productId={selectedPlatform.id}
           />
+          <PixelButton product="plataformas" productId={selectedPlatform.id} />
         </div>
       )}
       {tag === 'GLOBAL' ? (

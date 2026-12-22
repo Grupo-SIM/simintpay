@@ -1,6 +1,7 @@
 'use client';
 
 import { ParticipationsButton } from '@/components/participations';
+import { PixelButton } from '@/components/pixels';
 
 import { Settings } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -62,6 +63,7 @@ export function PlatformManager({
     selected.coproducao?.role !== 'COPRODUCER' ? (
       <>
         <ParticipationsButton product="plataformas" productId={selected.id} />
+        <PixelButton product="plataformas" productId={selected.id} />
         <Button
           type="button"
           variant="outline"

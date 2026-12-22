@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { useToast } from '@/components/ui/Toast';
 import { ParticipationsButton } from '@/components/participations';
+import { PixelButton } from '@/components/pixels';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useProductPlatforms } from '@/hooks/use-product-platforms';
 import { saveCoproduction } from '@/features/coproduction/coproduction.service';
@@ -345,6 +346,13 @@ function FormBody({
           onDraftChange={coproduction.setParticipants}
           disabled={save.isPending}
         />
+        {id && (
+          <PixelButton
+            product="ofertas"
+            productId={id}
+            disabled={save.isPending}
+          />
+        )}
       </div>
       {previewOpen && (
         <PaymentLinkPreviewModal

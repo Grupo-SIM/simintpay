@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton';
 import { useToast } from '@/components/ui/Toast';
 import { ParticipationsButton } from '@/components/participations';
+import { PixelButton } from '@/components/pixels';
 import { ActionButton } from '@/app/(dashboard)/relatorio/components/ActionButton';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { endpoints } from '@/services/api/endpoints';
@@ -229,6 +230,7 @@ export function OfferListing({
             <Pencil aria-hidden className="h-4 w-4" />
           </Button>
           <ParticipationsButton product="ofertas" productId={row.id} iconOnly />
+          <PixelButton product="ofertas" productId={row.id} iconOnly />
           {row.isActive ? (
             <ConfirmActionButton
               variant="outline"

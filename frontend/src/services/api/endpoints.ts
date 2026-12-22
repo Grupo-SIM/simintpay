@@ -7,6 +7,20 @@ export const endpoints = {
       `/comissoes/margem/${product}/${encodeURIComponent(id)}`,
     receipts: '/comissoes/recebimentos',
   },
+  pixels: {
+    // Caminho neutro (sem "pixel"/"afiliado"): bloqueadores de anúncio barram esses termos.
+    platform: (platformId: string) =>
+      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}`,
+    offer: (offerId: string) =>
+      `/comissoes/rastreio/ofertas/${encodeURIComponent(offerId)}`,
+    codes: (platformId: string) =>
+      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/codigos`,
+    code: (platformId: string, code: string) =>
+      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/codigos/${encodeURIComponent(code)}`,
+    mine: '/comissoes/rastreio/meus',
+    mineOne: (platformId: string) =>
+      `/comissoes/rastreio/meus/${encodeURIComponent(platformId)}`,
+  },
   coproduction: {
     accounts: '/coproducao/contas',
     configuration: (product: string, id: string) =>
