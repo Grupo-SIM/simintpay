@@ -29,6 +29,9 @@ model User {
   affiliateRevisions AffiliateAgreementRevision[] @relation("AffiliateRevisionActor")
   affiliateAllocations AffiliateAllocation[]
   affiliateCodes AffiliateCode[]
+  pixelConfigEdits PixelConfig[] @relation("PixelConfigActor")
+  pixelConfigs PixelConfig[] @relation("PixelConfigAffiliate")
+  pixelConfigRevisions PixelConfigRevision[] @relation("PixelConfigRevisionActor")
   marginAffiliateEdits MarginAffiliateAgreement[] @relation("MarginAffiliateActor")
   marginAffiliateRevisions MarginAffiliateRevision[] @relation("MarginAffiliateRevisionActor")
   marginAffiliateAllocations MarginAffiliateAllocation[]
@@ -877,6 +880,7 @@ enum PlatformFeeMode {
 
 model Platform {
   affiliateCodes AffiliateCode[]
+  pixelConfigs PixelConfig[]
   id             String @id @default(uuid())
   tag            String @unique
   name           String
@@ -1227,6 +1231,7 @@ model ExternalRef {
 /// What is sold: price, accepted methods, validity and recurrence. Acquirer-agnostic;
 /// the former link, plan and boleto products are presets of this model.
 model Offer {
+  pixelConfigs PixelConfig[]
   id              String              @id @default(uuid())
   /// Financial owner (seller); never the admin who created it.
   ownerUserId     String
@@ -1662,4 +1667,47 @@ model OfferFunnelItem {
 
   @@unique([offerId, productId])
   @@index([productId])
+}
+
+/// Meta pixel (id + Conversions API token, encrypted) of a platform, an offer or an affiliate of a platform.
+/// Only stored and served (to the integrator and, later, the checkout): the SimIntPay never dispatches events.
+model PixelConfig {
+  platform Platform @relation(fields: [platformId], references: [id], onDelete: Restrict)
+  offer Offer? @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  user User? @relation("PixelConfigAffiliate", fields: [userId], references: [id], onDelete: Restrict)
+  actor User @relation("PixelConfigActor", fields: [actorId], references: [id], onDelete: Restrict)
+  /// `platform:<platformId>`, `offer:<offerId>` or `affiliate:<platformId>:<userId>`.
+  scopeKey String @id
+  /// `platform`, `offer` or `affiliate`.
+  level String
+  platformId String
+  offerId String?
+  userId String?
+  pixelId String
+  /// AES-256-GCM (`encryptPlatformSecret`); never returned by session reads.
+  tokenCipher String
+  /// Last characters of the token, for display only.
+  tokenHint String
+  isActive Boolean @default(true)
+  version Int
+  actorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  @@index([platformId, level])
+  @@index([userId])
+}
+
+/// Immutable audit of accepted pixel versions; never carries the token.
+model PixelConfigRevision {
+  actor User @relation("PixelConfigRevisionActor", fields: [actorId], references: [id], onDelete: Restrict)
+  scopeKey String
+  version Int
+  level String
+  pixelId String
+  tokenHint String
+  tokenChanged Boolean
+  isActive Boolean
+  actorId String
+  createdAt DateTime @default(now())
+  @@id([scopeKey, version])
 }
