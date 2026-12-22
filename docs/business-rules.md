@@ -389,6 +389,10 @@ Empresas reservam plataforma antes do primeiro dono; bootstrap autenticado concl
   realizado da adquirente), nunca sobre o líquido do dono. Margem desconhecida ou negativa não gera
   comissão. Limite de 100% da margem próprio; no SimIntPay o coprodutor vence o afiliado da mesma pessoa.
   Detalhes em [afiliados](afiliados.md).
+- **Pixels Meta** (plataforma, oferta e afiliado por plataforma): a SimIntPay só guarda o ID e o token da CAPI
+  (cifrado, nunca devolvido em tela) e os serve ao integrador por `GET /platforms/:tag/pixels` (`pixels:read`).
+  Admin edita qualquer um; dono aprovado, o da plataforma, das ofertas e dos afiliados dela; afiliado, só o seu.
+  Detalhes em [pixels](pixels.md).
 
 ### Coprodução por plataforma
 

@@ -193,6 +193,11 @@ Somente leitura e sem dados de terceiros; espelha a visibilidade da co-produçã
 - Os recebimentos de afiliado (`/afiliados/recebimentos`) recebem do relatório os mesmos filtros de
   período, plataforma e meio de pagamento que os recebimentos de coprodução.
 
+## Pixel do afiliado
+
+Cada afiliado pode ter o próprio pixel Meta (ID + token da CAPI cifrado), por plataforma, além dos pixels da
+plataforma e da oferta; a SimIntPay só guarda e serve ao integrador. Ver [pixels.md](pixels.md).
+
 ## Publicação
 
 Aplicar a migration `20261122090000_affiliates` (aditiva) antes do backend; depois frontend/checkout.
