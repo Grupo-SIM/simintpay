@@ -3,6 +3,7 @@ import { OfferModule } from './modules/offer/offer.module';
 import { OfferAccessModule } from './modules/offer-access/offer-access.module';
 import { CoproductionModule } from './modules/coproduction/coproduction.module';
 import { AffiliateModule } from './modules/affiliate/affiliate.module';
+import { PixelModule } from './modules/pixel/pixel.module';
 import { SalePushModule } from './modules/sale-push/sale-push.module';
 import { LegacyPlatformUsageInterceptor } from './modules/platform-core/legacy-platform-usage.interceptor';
 import { PlatformCoreModule } from './modules/platform-core/platform-core.module';
@@ -50,6 +51,7 @@ import { IntegrationFinanceModule } from './modules/integrations/integration-fin
     OfferAccessModule,
     CoproductionModule,
     AffiliateModule,
+    PixelModule,
     SalePushModule,
     PlatformEventsModule,
     PlatformCoreModule,

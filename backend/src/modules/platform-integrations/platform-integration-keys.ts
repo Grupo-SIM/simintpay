@@ -9,6 +9,7 @@ export const DEFAULT_INBOUND_OPERATIONS = [
   'links:write',
   'payments:create',
   'payments:read',
+  'pixels:read',
   'subscriptions:read',
   'subscriptions:write',
   'vouchers:read',

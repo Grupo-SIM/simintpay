@@ -225,6 +225,7 @@ export class PlatformIntegrationsController {
               'ledger:write',
               'payments:create',
               'payments:read',
+              'pixels:read',
               'finance:read',
               'finance:withdraw',
               'reports:read',

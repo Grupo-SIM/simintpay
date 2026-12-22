@@ -167,6 +167,7 @@ describe('PlatformContextService', () => {
     'links:write',
     'payments:create',
     'payments:read',
+    'pixels:read',
     'subscriptions:read',
     'subscriptions:write',
     'vouchers:read',
