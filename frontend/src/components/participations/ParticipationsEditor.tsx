@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { CoproductionDialogContent } from '@/components/coproduction/components';
+import { PersonPixelDialog } from '@/components/pixels/PersonPixelDialog';
 import { Button } from '@/components/ui/Button';
 import { DialogFooter } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/Toast';
@@ -18,8 +19,10 @@ import {
 import type { Coproduction } from '@/features/coproduction/types';
 import { saveMarginAffiliates } from '@/features/margin-affiliates/margin-affiliates.service';
 import type { MarginAgreement } from '@/features/margin-affiliates/types';
+import { usePixelPeople } from '@/features/pixels/use-pixel-people';
 import {
   buildDraft,
+  emailKey,
   changedParts,
   newPerson,
   splitDraft,
@@ -134,6 +137,27 @@ export function ParticipationsEditor({
   const state = useParticipationsDraft(agreements, context);
   const { draft } = state;
   const [editing, setEditing] = useState<PersonDraft | null>(null);
+  const [pixelOf, setPixelOf] = useState<PersonDraft | null>(null);
+  // Só pessoas do acordo salvo: o servidor confere a lista do próprio nível. Na oferta, a co-produção
+  // herdada da plataforma não tem pixel da oferta.
+  const savedEmails = useMemo(
+    () => [
+      ...new Set([
+        ...(!platform && agreements.co.mode === 'INHERIT'
+          ? []
+          : agreements.co.participants.map((p) => emailKey(p.email))),
+        ...agreements.aff.affiliates.map((a) => emailKey(a.email)),
+      ]),
+    ],
+    [agreements.co, agreements.aff, platform],
+  );
+  const pixels = usePixelPeople({
+    api,
+    userId,
+    product,
+    productId,
+    emails: savedEmails,
+  });
 
   const totals = computeTotals(draft, agreements, context);
   const error = validateDraft(draft, agreements, context);
@@ -247,7 +271,7 @@ export function ParticipationsEditor({
       onClose={onClose}
       pending={pending}
       onEscapeKeyDown={(event) => {
-        if (pending || editing) event.preventDefault();
+        if (pending || editing || pixelOf) event.preventDefault();
       }}
       onInteractOutside={(event) => {
         if (pending) event.preventDefault();
@@ -263,6 +287,12 @@ export function ParticipationsEditor({
         people={people}
         admin={admin}
         linkBaseUrls={agreements.aff.linkBaseUrls}
+        pixelOf={(person) => {
+          const state = pixels.of(emailKey(person.email));
+          return state
+            ? { configured: state.configured, onOpen: () => setPixelOf(person) }
+            : undefined;
+        }}
         disabled={pending}
         defaults={{
           affiliate: draft.settings.defaultPercentage,
@@ -335,6 +365,18 @@ export function ParticipationsEditor({
           {pending ? 'Salvando...' : 'Salvar'}
         </Button>
       </DialogFooter>
+      {pixelOf && pixels.of(emailKey(pixelOf.email)) && (
+        <PersonPixelDialog
+          key={pixelOf.id}
+          product={product}
+          productId={productId}
+          personRef={pixels.of(emailKey(pixelOf.email))!.ref}
+          label={pixelOf.name || pixelOf.email}
+          roles={pixels.of(emailKey(pixelOf.email))!.roles}
+          onChanged={() => void pixels.refetch()}
+          onClose={() => setPixelOf(null)}
+        />
+      )}
       {editing && (
         <PersonEditorDialog
           key={editing.id}

@@ -26,3 +26,13 @@ export type ParticipatingOffer = {
   name: string;
   roles: PixelRole[];
 };
+
+/** Estado do pixel de uma pessoa listada no nível, visto por dono/admin (sem e-mail e sem token). */
+export type PixelPerson = {
+  /** Referência opaca da pessoa (`personRef` do e-mail). */
+  ref: string;
+  role: PixelRole;
+  configured: boolean;
+  pixelId: string | null;
+  tokenHint: string | null;
+};

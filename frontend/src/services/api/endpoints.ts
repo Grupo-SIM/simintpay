@@ -20,6 +20,17 @@ export const endpoints = {
     mineOffers: '/comissoes/rastreio/meus/ofertas',
     mineOffer: (offerId: string) =>
       `/comissoes/rastreio/meus/ofertas/${encodeURIComponent(offerId)}`,
+    /** Pessoas listadas no nível (dono/admin): estado do pixel de cada afiliado e coprodutor. */
+    people: (product: 'plataformas' | 'ofertas', id: string) =>
+      `/comissoes/rastreio/${product}/${encodeURIComponent(id)}/pessoas`,
+    /** Pixel de uma pessoa do nível, por referência opaca (`personRef`) e papel. */
+    person: (
+      product: 'plataformas' | 'ofertas',
+      id: string,
+      ref: string,
+      role: 'affiliate' | 'coproducer',
+    ) =>
+      `/comissoes/rastreio/${product}/${encodeURIComponent(id)}/pessoas/${encodeURIComponent(ref)}/${role === 'affiliate' ? 'indicacao' : 'parceria'}`,
     /** `indicacao` = afiliado, `parceria` = coprodutor. */
     selfPlatform: (platformId: string, role: 'affiliate' | 'coproducer') =>
       `/comissoes/rastreio/meus/${encodeURIComponent(platformId)}/${role === 'affiliate' ? 'indicacao' : 'parceria'}`,

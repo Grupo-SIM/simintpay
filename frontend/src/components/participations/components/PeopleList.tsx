@@ -12,6 +12,7 @@ export function PeopleList({
   defaults,
   admin,
   linkBaseUrls,
+  pixelOf,
   disabled,
   onAdd,
   onEdit,
@@ -21,6 +22,10 @@ export function PeopleList({
   defaults: { affiliate?: string; margin?: string };
   admin: boolean;
   linkBaseUrls?: readonly string[];
+  /** Pixel Meta de cada pessoa neste nível (só dono/admin; vazio para quem não consta no acordo salvo). */
+  pixelOf?: (
+    person: PersonDraft,
+  ) => { configured: boolean; onOpen: () => void } | undefined;
   disabled: boolean;
   onAdd: () => void;
   onEdit: (person: PersonDraft) => void;
@@ -44,6 +49,8 @@ export function PeopleList({
                     ? { bases: linkBaseUrls, code: person.code }
                     : undefined
                 }
+                pixel={pixelOf?.(person)}
+                pixelSlot={Boolean(pixelOf)}
                 disabled={disabled}
                 onEdit={() => onEdit(person)}
                 onRemove={() => onRemove(person)}

@@ -368,3 +368,263 @@ test('offer participation entry renders nothing without participations', async (
     server.stop(true);
   }
 }, 60000);
+
+/** Referência opaca igual à do servidor: SHA-256 base64url de `pessoa:<e-mail>`. */
+const refOf = (email) =>
+  new Bun.CryptoHasher('sha256').update(`pessoa:${email}`).digest('base64url');
+
+test('owner sees a pixel indicator per listed person and configures their pixel from the participations modal', async () => {
+  const { server, browser } = await serve();
+  try {
+    for (const product of ['plataformas', 'ofertas'])
+      for (const viewport of [
+        { width: 1280, height: 900 },
+        { width: 390, height: 844 },
+      ]) {
+        const page = await browser.newPage({ viewport });
+        page.setDefaultTimeout(30000);
+        const segment = product;
+        const ana = refOf('ana@local.test');
+        const bruno = refOf('bruno@local.test');
+        const state = {
+          [`${ana}/indicacao`]: {
+            ...none,
+            version: 2,
+            pixelId: '31313',
+            configured: true,
+            tokenHint: '••••1111',
+          },
+        };
+        const calls = [];
+        let reads = 0;
+        const stateOf = (key) => state[key] ?? none;
+        const people = () =>
+          [
+            ['indicacao', ana, 'affiliate'],
+            ['parceria', ana, 'coproducer'],
+            ['indicacao', bruno, 'affiliate'],
+          ].map(([papel, ref, role]) => {
+            const p = stateOf(`${ref}/${papel}`);
+            return {
+              ref,
+              role,
+              configured: p.configured,
+              pixelId: p.pixelId,
+              tokenHint: p.tokenHint,
+              version: p.version,
+            };
+          });
+        await page.route('**/*', async (route) => {
+          const url = new URL(route.request().url());
+          if (url.hostname !== '127.0.0.1') return route.abort();
+          if (!url.pathname.startsWith('/api')) return route.continue();
+          const method = route.request().method();
+          const path = url.pathname.replace('/api', '');
+          if (path === '/auth/me') return route.fulfill({ json: me });
+          if (path.startsWith('/coproducao/'))
+            return route.fulfill({
+              json: {
+                data: {
+                  mode: product === 'ofertas' ? 'OWN' : undefined,
+                  basis: 'NET',
+                  version: 1,
+                  participants: [
+                    {
+                      email: 'ana@local.test',
+                      name: 'Ana',
+                      percentageBps: 1000,
+                    },
+                  ],
+                },
+              },
+            });
+          if (/^\/comissoes\/(plataformas|ofertas)\/p1$/.test(path))
+            return route.fulfill({
+              json: {
+                data: {
+                  version: 1,
+                  defaultPercentageBps: null,
+                  commissionOnRenewals: product === 'ofertas' ? null : true,
+                  affiliates: [
+                    {
+                      email: 'ana@local.test',
+                      name: 'Ana',
+                      code: 'ANA123',
+                      percentageBps: 500,
+                    },
+                    {
+                      email: 'bruno@local.test',
+                      name: 'Bruno',
+                      code: 'BRU456',
+                      percentageBps: 300,
+                    },
+                  ],
+                },
+              },
+            });
+          if (path === `/comissoes/rastreio/${segment}/p1/pessoas`)
+            return route.fulfill({ json: { data: { people: people() } } });
+          const match = path.match(
+            new RegExp(
+              `^/comissoes/rastreio/${segment}/p1/pessoas/([A-Za-z0-9_-]{43})/(indicacao|parceria)$`,
+            ),
+          );
+          if (match) {
+            const key = `${match[1]}/${match[2]}`;
+            if (method === 'GET') reads += 1;
+            if (method === 'PUT') {
+              const body = route.request().postDataJSON();
+              calls.push(['PUT', key, body]);
+              if (body.version !== stateOf(key).version)
+                return route.fulfill({
+                  status: 409,
+                  json: {
+                    message:
+                      'Pixel alterado por outra sessão. Recarregue antes de salvar.',
+                  },
+                });
+              state[key] = saved(body, stateOf(key));
+            }
+            if (method === 'DELETE') {
+              calls.push(['DELETE', key, url.search]);
+              state[key] = none;
+            }
+            return route.fulfill({ json: { data: stateOf(key) } });
+          }
+          return route.fulfill({ status: 404, json: { message: path } });
+        });
+        await page.goto(`${server.url.href}?mode=people&product=${product}`);
+        await page
+          .getByRole('button', { name: 'Participações', exact: true })
+          .click();
+        await page.getByText('Bruno', { exact: true }).waitFor();
+        await page
+          .getByRole('img', { name: 'Pixel Meta configurado' })
+          .waitFor();
+        // Ana (affiliate with pixel) is configured, Bruno has none; indicator sits left of the name
+        const rowOf = (name) =>
+          page.getByRole('listitem').filter({ hasText: name }).first();
+        expect(
+          await rowOf('Ana')
+            .getByRole('img', { name: 'Pixel Meta configurado' })
+            .count(),
+        ).toBe(1);
+        expect(
+          await rowOf('Bruno')
+            .getByRole('img', { name: 'Sem pixel Meta' })
+            .count(),
+        ).toBe(1);
+        const iconBox = await rowOf('Bruno')
+          .getByRole('img', { name: 'Sem pixel Meta' })
+          .boundingBox();
+        const nameBox = await rowOf('Bruno')
+          .getByText('Bruno', { exact: true })
+          .boundingBox();
+        expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(nameBox.x);
+        // no horizontal overflow at the viewport width
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
+        if (process.env.PIXELS_SCREENSHOT_CSS) await page.waitForTimeout(600);
+        await page.screenshot({
+          path: `/tmp/pixels-people-${product}-${viewport.width}.png`,
+        });
+        // Bruno: configure from the row; token is a password field and never read back
+        await page.getByRole('button', { name: 'Pixel Meta de Bruno' }).click();
+        await page.getByText('Pixel como afiliado').waitFor();
+        await page.getByLabel('ID do pixel').first().waitFor();
+        expect(await page.getByLabel('ID do pixel').count()).toBe(1);
+        expect(
+          await page
+            .getByLabel('Token da API de Conversões')
+            .getAttribute('type'),
+        ).toBe('password');
+        await page.getByLabel('ID do pixel').fill('424242');
+        await page.getByLabel('Token da API de Conversões').fill(TOKEN);
+        await page.getByRole('button', { name: 'Salvar pixel' }).click();
+        await page.waitForFunction(() =>
+          document.body.innerText.includes('Pixel salvo'),
+        );
+        expect(calls).toEqual([
+          [
+            'PUT',
+            `${bruno}/indicacao`,
+            { version: 0, pixelId: '424242', capiToken: TOKEN },
+          ],
+        ]);
+        expect(await page.content()).not.toContain(TOKEN);
+        expect(await page.locator('input[type=password]').inputValue()).toBe(
+          '',
+        );
+        if (process.env.PIXELS_SCREENSHOT_CSS) await page.waitForTimeout(600);
+        await page.screenshot({
+          path: `/tmp/pixels-person-dialog-${product}-${viewport.width}.png`,
+        });
+        // blank token keeps the stored one; a stale version is a 409 message
+        await page.getByLabel('ID do pixel').fill('424243');
+        await page.getByRole('button', { name: 'Salvar pixel' }).click();
+        // initial read + one refetch per save: wait for the second refetch to settle the form
+        while (reads < 3) await page.waitForTimeout(50);
+        await page.waitForFunction(
+          () =>
+            document.querySelector('input[name=meta-pixel-id]').value ===
+              '424243' && !document.body.innerText.includes('Salvando...'),
+        );
+        expect(calls[1]).toEqual([
+          'PUT',
+          `${bruno}/indicacao`,
+          { version: 1, pixelId: '424243', capiToken: '' },
+        ]);
+        state[`${bruno}/indicacao`] = {
+          ...state[`${bruno}/indicacao`],
+          version: 7,
+        };
+        await page.getByLabel('ID do pixel').fill('424244');
+        await page
+          .getByLabel('Token da API de Conversões')
+          .fill('EAAB-novo-token-0000');
+        await page.getByRole('button', { name: 'Salvar pixel' }).click();
+        await page
+          .getByRole('alert')
+          .filter({ hasText: 'alterado por outra sessão' })
+          .waitFor();
+        await page.getByRole('button', { name: 'Recarregar' }).click();
+        // remove needs confirmation and sends the seen version
+        await page.getByRole('button', { name: 'Remover pixel' }).click();
+        await page
+          .getByRole('button', { name: 'Confirmar remover pixel' })
+          .click();
+        await page.waitForFunction(() =>
+          document.body.innerText.includes('Pixel removido'),
+        );
+        expect(calls.at(-1)).toEqual([
+          'DELETE',
+          `${bruno}/indicacao`,
+          '?version=7',
+        ]);
+        // closing the pixel dialog refreshes the indicators: Bruno is back to "no pixel"
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Pixel Meta de Ana' }).waitFor();
+        expect(
+          await rowOf('Bruno')
+            .getByRole('img', { name: 'Sem pixel Meta' })
+            .count(),
+        ).toBe(1);
+        // Ana is both affiliate and coproducer: one dialog with both sections
+        await page.getByRole('button', { name: 'Pixel Meta de Ana' }).click();
+        await page.getByText('Pixel como afiliado').waitFor();
+        await page.getByText('Pixel como coprodutor').waitFor();
+        await page.getByLabel('ID do pixel').nth(1).waitFor();
+        expect(await page.getByLabel('ID do pixel').count()).toBe(2);
+        expect(await page.getByLabel('ID do pixel').first().inputValue()).toBe(
+          '31313',
+        );
+        await page.close();
+      }
+  } finally {
+    await browser.close();
+    server.stop(true);
+  }
+}, 240000);

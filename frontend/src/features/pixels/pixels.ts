@@ -39,3 +39,20 @@ export function parsePixel(value: unknown): Pixel {
     updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : null,
   };
 }
+
+/**
+ * Referência opaca de uma pessoa nas rotas de pixel do dono: SHA-256 (base64url) de
+ * `pessoa:<e-mail em minúsculas>`. Igual à do servidor, para que nenhum e-mail trafegue na URL.
+ */
+export async function personRef(email: string): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    `pessoa:${email.trim().toLowerCase()}`,
+  );
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  let binary = '';
+  for (const byte of hash) binary += String.fromCharCode(byte);
+  return btoa(binary)
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+}

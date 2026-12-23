@@ -4,6 +4,7 @@ import type {
   ParticipatingOffer,
   Pixel,
   PixelRole,
+  PixelPerson,
   PixelRoles,
   PixelSaveInput,
 } from './types';
@@ -84,4 +85,29 @@ export async function getParticipatingOffers(
       ? [{ offerId: offer.offerId, name: offer.name, roles }]
       : [];
   });
+}
+
+/** Estado do pixel das pessoas listadas no nível (dono/admin); um item por pessoa e papel. */
+export async function getPixelPeople(
+  api: ApiClient,
+  path: string,
+): Promise<PixelPerson[]> {
+  const response = await api.get<{
+    data?: { people?: Record<string, unknown>[] };
+  }>(path, { cache: 'no-store' });
+  return (response?.data?.people ?? []).flatMap((row) =>
+    typeof row.ref === 'string' &&
+    (row.role === 'affiliate' || row.role === 'coproducer') &&
+    typeof row.configured === 'boolean'
+      ? [
+          {
+            ref: row.ref,
+            role: row.role,
+            configured: row.configured,
+            pixelId: typeof row.pixelId === 'string' ? row.pixelId : null,
+            tokenHint: typeof row.tokenHint === 'string' ? row.tokenHint : null,
+          },
+        ]
+      : [],
+  );
 }

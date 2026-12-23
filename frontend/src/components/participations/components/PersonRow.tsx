@@ -1,9 +1,10 @@
 'use client';
 
-import { Pencil, Trash2 } from 'lucide-react';
+import { Crosshair, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { AffiliateLinkCopy } from '@/components/affiliates/AffiliateLinkCopy';
 import { PortalTooltip } from '@/components/ui/PortalTooltip';
+import { PixelIndicator } from '@/components/pixels/PixelIndicator';
 
 const tip = (text: string) => (
   <div className="rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">
@@ -17,6 +18,8 @@ export function PersonRow({
   email,
   chips,
   affiliate,
+  pixel,
+  pixelSlot = false,
   disabled,
   onEdit,
   onRemove,
@@ -26,6 +29,10 @@ export function PersonRow({
   chips: string[];
   /** Link de indicação, só para quem é afiliado. */
   affiliate?: { bases: readonly string[]; code: string };
+  /** Pixel Meta da pessoa neste nível: indicador à esquerda e ação por linha. */
+  pixel?: { configured: boolean; onOpen: () => void };
+  /** Reserva a coluna do indicador mesmo sem pixel gerenciável, para alinhar as linhas. */
+  pixelSlot?: boolean;
   disabled: boolean;
   onEdit: () => void;
   onRemove: () => void;
@@ -33,6 +40,11 @@ export function PersonRow({
   const who = name || email;
   return (
     <li className="flex items-start gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-3 dark:border-white/10 dark:bg-white/5">
+      {pixel ? (
+        <PixelIndicator configured={pixel.configured} />
+      ) : (
+        pixelSlot && <span aria-hidden className="size-7 shrink-0" />
+      )}
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{who}</p>
@@ -63,6 +75,21 @@ export function PersonRow({
               label={`Copiar link de afiliado de ${who}`}
               className="size-9 cursor-pointer rounded-md p-0"
             />
+          </PortalTooltip>
+        )}
+        {pixel && (
+          <PortalTooltip content={tip('Pixel Meta')}>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="cursor-pointer disabled:cursor-not-allowed"
+              aria-label={`Pixel Meta de ${who}`}
+              disabled={disabled}
+              onClick={pixel.onOpen}
+            >
+              <Crosshair aria-hidden className="h-4 w-4" />
+            </Button>
           </PortalTooltip>
         )}
         <PortalTooltip content={tip('Editar')}>
