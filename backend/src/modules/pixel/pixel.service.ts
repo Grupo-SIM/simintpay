@@ -519,6 +519,60 @@ export class PixelService {
     });
   }
 
+  /**
+   * Offers where the actor is on the offer's own affiliate list or coproduction agreement (inherited
+   * participation does not count). Read-only and minimal: id, name and the actor's roles, nothing else.
+   */
+  mineOffers(actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const actor = await this.actor(tx, actorId);
+      if (actor.role !== 'USER' || actor.clientStatus !== 'APPROVED')
+        return { data: { offers: [] } };
+      const [affiliate, coproducer] = await Promise.all([
+        listedOfferIds(tx, actor.id, 'affiliate'),
+        listedOfferIds(tx, actor.id, 'coproducer'),
+      ]);
+      const ids = [...new Set([...affiliate, ...coproducer])];
+      const offers = await tx.offer.findMany({
+        where: { id: { in: ids }, ownerUserId: { not: actor.id } },
+        select: { id: true, name: true, platformTag: true },
+      });
+      const rows = await Promise.all(
+        offers.map(async (offer) => {
+          const platformId = await platformIdOfOffer(
+            tx,
+            offer.id,
+            offer.platformTag ?? undefined,
+          );
+          const platform = platformId
+            ? await tx.platform.findUnique({
+                where: { id: platformId },
+                select: { isActive: true, ownerUserId: true },
+              })
+            : null;
+          // same gate as the participant scope: active platform, and never the platform owner
+          if (!platform?.isActive || platform.ownerUserId === actor.id)
+            return null;
+          return {
+            offerId: offer.id,
+            name: offer.name,
+            roles: [
+              ...(affiliate.has(offer.id) ? ['affiliate' as const] : []),
+              ...(coproducer.has(offer.id) ? ['coproducer' as const] : []),
+            ],
+          };
+        }),
+      );
+      return {
+        data: {
+          offers: rows
+            .filter((row) => row !== null)
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        },
+      };
+    });
+  }
+
   /** The actor's roles on one offer: only the offer's own lists count. */
   mineOnOffer(actorId: string, offerId: string) {
     return this.prisma.$transaction(async (tx) => {

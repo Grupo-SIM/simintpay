@@ -104,6 +104,13 @@ export class PixelController {
   }
 
   // Declared before `meus/:platformId`: the literal `ofertas` segment must win.
+  /** Offers where the actor is on the offer's own list or agreement (id, name and roles only). */
+  @Get('meus/ofertas')
+  @Header('Cache-Control', 'no-store')
+  mineOffers(@CurrentUser() actor: JwtPayload) {
+    return this.service.mineOffers(actor.sub);
+  }
+
   @Get('meus/ofertas/:offerId')
   @Header('Cache-Control', 'no-store')
   mineOnOffer(

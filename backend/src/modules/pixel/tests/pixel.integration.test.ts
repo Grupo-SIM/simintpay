@@ -455,3 +455,55 @@ run(
     ).toEqual(['11111', '99999']);
   },
 );
+
+run(
+  'pixel: listing of offers where the person participates is read-only, minimal and not inherited',
+  async () => {
+    const f = await setup();
+    const { pixels, platform, offer, owner, admin, outsider, aff1, aff2, co1 } =
+      f;
+    const co2 = f.co2;
+    const mine = async (id: string) =>
+      (await pixels.mineOffers(id)).data.offers;
+    // listed on the offer's own affiliate list
+    expect(await mine(aff2.id)).toEqual([
+      { offerId: offer.id, name: offer.name, roles: ['affiliate'] },
+    ]);
+    // platform-level participation is inherited, so it creates no offer entry
+    expect(await mine(aff1.id)).toEqual([]);
+    expect(await mine(co1.id)).toEqual([]);
+    // owner, admin and strangers see nothing
+    for (const who of [owner, admin, outsider])
+      expect(await mine(who.id)).toEqual([]);
+    // coproducer present only in the offer's own agreement (not on the platform's)
+    expect(await mine(co2.id)).toEqual([]);
+    await f.copro.save(owner.id, 'ofertas', offer.id, {
+      basis: 'NET',
+      version: 0,
+      participants: [
+        { email: co2.email, percentageBps: 300 },
+        { email: aff2.email, percentageBps: 200 },
+      ],
+    });
+    expect(await mine(co2.id)).toEqual([
+      { offerId: offer.id, name: offer.name, roles: ['coproducer'] },
+    ]);
+    expect(await mine(aff2.id)).toEqual([
+      {
+        offerId: offer.id,
+        name: offer.name,
+        roles: ['affiliate', 'coproducer'],
+      },
+    ]);
+    // nothing about third parties leaks
+    const serialized = JSON.stringify(await pixels.mineOffers(co2.id));
+    for (const secret of [co1.email, aff2.email, owner.email, 'percentage'])
+      expect(serialized).not.toContain(secret);
+    // an inactive platform hides the offer, like the participant scope
+    await f.prisma.platform.update({
+      where: { id: platform.id },
+      data: { isActive: false },
+    });
+    expect(await mine(co2.id)).toEqual([]);
+  },
+);
