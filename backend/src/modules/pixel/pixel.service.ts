@@ -14,21 +14,28 @@ import {
 } from '../platform-integrations/platform-secrets';
 import {
   affiliateKey,
+  affiliateOfferKey,
+  coproducerKey,
+  coproducerOfferKey,
   offerKey,
   platformKey,
   presentPixel,
   tokenHint,
   validatePixelInput,
   type PixelLevel,
+  type PixelView,
+  type SelfRole,
 } from './pixel';
 
 type Tx = Prisma.TransactionClient;
 type Meta = {
   level: PixelLevel;
-  platformId: string;
+  platformId: string | null;
   offerId?: string;
   userId?: string;
 };
+/** What a participant edits: the platform's pixel or, with `offerId`, the one on that offer. */
+type Target = { platformId?: string; offerId?: string };
 type Actor = { id: string; role: string; clientStatus: string | null };
 
 /** Offers whose platform resolves to this one (same rule as the affiliate capture). */
@@ -37,31 +44,6 @@ async function platformOfferIds(tx: Tx, tag: string) {
     { id: string }[]
   >`SELECT o.id FROM "Offer" o JOIN "User" u ON u.id = o."ownerUserId" WHERE upper(coalesce(o."platformTag", (SELECT tag FROM "Platform" WHERE id = u."platformId"))) = ${tag.toUpperCase()}`;
   return rows.map((r) => r.id);
-}
-
-/** People listed as affiliates of the platform itself or of any of its offers. */
-export async function platformAffiliateUserIds(
-  tx: Tx,
-  platformId: string,
-  tag: string,
-): Promise<Set<string>> {
-  const offerIds = await platformOfferIds(tx, tag);
-  const agreements = await tx.affiliateAgreement.findMany({
-    where: {
-      OR: [
-        { product: 'plataformas', productId: platformId },
-        ...(offerIds.length
-          ? [{ product: 'ofertas', productId: { in: offerIds } }]
-          : []),
-      ],
-    },
-    select: { affiliates: true },
-  });
-  const ids = new Set<string>();
-  for (const a of agreements)
-    for (const e of (a.affiliates as { userId?: string }[]) ?? [])
-      if (e.userId) ids.add(e.userId);
-  return ids;
 }
 
 /** Platforms where the person is listed (directly or through an offer). */
@@ -78,6 +60,72 @@ async function affiliatePlatformIds(tx: Tx, userId: string) {
     }
   }
   return ids;
+}
+
+/** Offers whose own agreement lists the person (inherited participation does not count). */
+async function listedOfferIds(
+  tx: Tx,
+  userId: string,
+  role: SelfRole,
+): Promise<Set<string>> {
+  const rows =
+    role === 'affiliate'
+      ? await tx.$queryRaw<
+          { productId: string }[]
+        >`SELECT "productId" FROM "AffiliateAgreement" WHERE product = 'ofertas' AND affiliates @> ${JSON.stringify([{ userId }])}::jsonb`
+      : await tx.$queryRaw<
+          { productId: string }[]
+        >`SELECT "productId" FROM "CoproductionAgreement" WHERE product = 'ofertas' AND mode = 'OWN' AND participants @> ${JSON.stringify([{ userId }])}::jsonb`;
+  return new Set(rows.map((r) => r.productId));
+}
+
+/** Platforms where the person is a coproducer (platform agreement or one of its offers'). */
+async function coproducerPlatformIds(tx: Tx, userId: string) {
+  const rows = await tx.$queryRaw<
+    { product: string; productId: string }[]
+  >`SELECT product, "productId" FROM "CoproductionAgreement" WHERE mode = 'OWN' AND participants @> ${JSON.stringify([{ userId }])}::jsonb`;
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (r.product === 'plataformas') ids.add(r.productId);
+    else {
+      const id = await platformIdOfOffer(tx, r.productId);
+      if (id) ids.add(id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Coproducers that apply to a sale: the platform's agreement, replaced by the offer's own agreement
+ * when the offer has one (same rule as the coproduction settlement).
+ */
+async function effectiveCoproducerIds(
+  tx: Tx,
+  platformId: string,
+  offerId?: string,
+) {
+  const own = offerId
+    ? await tx.coproductionAgreement.findUnique({
+        where: {
+          product_productId: { product: 'ofertas', productId: offerId },
+        },
+      })
+    : null;
+  const agreement =
+    own?.mode === 'OWN'
+      ? own
+      : await tx.coproductionAgreement.findUnique({
+          where: {
+            product_productId: {
+              product: 'plataformas',
+              productId: platformId,
+            },
+          },
+        });
+  if (!agreement || agreement.mode !== 'OWN') return [];
+  return ((agreement.participants as { userId?: string }[]) ?? [])
+    .map((p) => p.userId)
+    .filter((id): id is string => Boolean(id));
 }
 
 @Injectable()
@@ -112,6 +160,7 @@ export class PixelService {
     return platform;
   }
 
+  /** Offer owner, active admin or approved owner of the offer's platform. The offer may be standalone. */
   private async offerScope(tx: Tx, actorId: string, offerId: string) {
     const offer = await tx.offer.findUnique({
       where: { id: offerId },
@@ -119,41 +168,85 @@ export class PixelService {
     });
     if (!offer) throw new NotFoundException('Oferta não encontrada');
     const actor = await this.actor(tx, actorId);
-    if (
-      !this.isAdmin(actor) &&
-      (actor.clientStatus !== 'APPROVED' || offer.ownerUserId !== actor.id)
-    )
-      throw new ForbiddenException(
-        'Pixels restritos ao proprietário aprovado ou administrador',
-      );
     const platformId = await platformIdOfOffer(
       tx,
       offerId,
       offer.platformTag ?? undefined,
     );
-    if (!platformId)
-      throw new BadRequestException(
-        'Pixels exigem uma oferta vinculada a uma plataforma ativa',
-      );
+    if (!this.isAdmin(actor)) {
+      const platformOwner = platformId
+        ? (
+            await tx.platform.findUnique({
+              where: { id: platformId },
+              select: { ownerUserId: true },
+            })
+          )?.ownerUserId === actor.id
+        : false;
+      if (
+        actor.clientStatus !== 'APPROVED' ||
+        (offer.ownerUserId !== actor.id && !platformOwner)
+      )
+        throw new ForbiddenException(
+          'Pixels restritos ao proprietário aprovado ou administrador',
+        );
+    }
     return { offer, platformId };
   }
 
-  /** The affiliate's own scope: approved customer listed on the platform, never its owner. */
-  private async selfScope(tx: Tx, actorId: string, platformId: string) {
-    const platform = await tx.platform.findUnique({
-      where: { id: platformId },
-    });
+  /**
+   * The participant's own scope: approved customer listed in that role, never an owner. On a platform
+   * the person must be listed on it or on one of its offers; on an offer, only the offer's own list
+   * counts (participation inherited from the platform keeps using the platform pixel).
+   */
+  private async selfScope(
+    tx: Tx,
+    actorId: string,
+    role: SelfRole,
+    target: Target,
+  ): Promise<{ platformId: string; offerId?: string }> {
+    const actor = await this.actor(tx, actorId);
+    const approved = actor.role === 'USER' && actor.clientStatus === 'APPROVED';
+    const denied = new ForbiddenException(
+      role === 'affiliate'
+        ? 'Você não é afiliado desta plataforma ou oferta'
+        : 'Você não é coprodutor desta plataforma ou oferta',
+    );
+    let platformId = target.platformId;
+    let offerOwner: string | undefined;
+    if (target.offerId) {
+      const offer = await tx.offer.findUnique({
+        where: { id: target.offerId },
+        select: { id: true, ownerUserId: true, platformTag: true },
+      });
+      if (!offer) throw new NotFoundException('Oferta não encontrada');
+      offerOwner = offer.ownerUserId;
+      platformId =
+        (await platformIdOfOffer(
+          tx,
+          offer.id,
+          offer.platformTag ?? undefined,
+        )) ?? undefined;
+    }
+    const platform = platformId
+      ? await tx.platform.findUnique({ where: { id: platformId } })
+      : null;
     if (!platform || !platform.isActive)
       throw new NotFoundException('Plataforma não encontrada');
-    const actor = await this.actor(tx, actorId);
     if (
-      actor.role !== 'USER' ||
-      actor.clientStatus !== 'APPROVED' ||
+      !approved ||
       platform.ownerUserId === actor.id ||
-      !(await affiliatePlatformIds(tx, actor.id)).has(platformId)
+      offerOwner === actor.id
     )
-      throw new ForbiddenException('Você não é afiliado desta plataforma');
-    return platform;
+      throw denied;
+    const listed = target.offerId
+      ? (await listedOfferIds(tx, actor.id, role)).has(target.offerId)
+      : (
+          await (role === 'affiliate'
+            ? affiliatePlatformIds(tx, actor.id)
+            : coproducerPlatformIds(tx, actor.id))
+        ).has(platform.id);
+    if (!listed) throw denied;
+    return { platformId: platform.id, offerId: target.offerId };
   }
 
   private async read(tx: Tx, key: string) {
@@ -189,7 +282,13 @@ export class PixelService {
     const hint = input.capiToken
       ? tokenHint(input.capiToken)
       : previous!.tokenHint;
-    const version = input.version + 1;
+    const last = await tx.pixelConfigRevision.findFirst({
+      where: { scopeKey: key },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    });
+    // After a removal the history continues: the next saved version never reuses a revision.
+    const version = Math.max(previous?.version ?? 0, last?.version ?? 0) + 1;
     const row = await tx.pixelConfig.upsert({
       where: { scopeKey: key },
       create: {
@@ -201,7 +300,7 @@ export class PixelService {
         pixelId: input.pixelId,
         tokenCipher,
         tokenHint: hint,
-        isActive: input.isActive,
+        isActive: true,
         version,
         actorId,
       },
@@ -209,7 +308,7 @@ export class PixelService {
         pixelId: input.pixelId,
         tokenCipher,
         tokenHint: hint,
-        isActive: input.isActive,
+        isActive: true,
         version,
         actorId,
         updatedAt: new Date(),
@@ -223,11 +322,45 @@ export class PixelService {
         pixelId: input.pixelId,
         tokenHint: hint,
         tokenChanged: Boolean(input.capiToken),
-        isActive: input.isActive,
+        isActive: true,
         actorId,
       },
     });
     return { data: presentPixel(row) };
+  }
+
+  /** Deletes the pixel and its token; the audit keeps a token-free "removed" revision. */
+  private async remove(
+    tx: Tx,
+    key: string,
+    meta: Meta,
+    actorId: string,
+    version: number,
+  ) {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pixel:${key}`}, 0))::text`;
+    const previous = await tx.pixelConfig.findUnique({
+      where: { scopeKey: key },
+    });
+    if (!previous) throw new NotFoundException('Pixel não configurado');
+    if (previous.version !== version)
+      throw new ConflictException(
+        'Pixel alterado por outra sessão. Recarregue antes de remover.',
+      );
+    await tx.pixelConfig.delete({ where: { scopeKey: key } });
+    await tx.pixelConfigRevision.create({
+      data: {
+        scopeKey: key,
+        version: version + 1,
+        level: meta.level,
+        pixelId: previous.pixelId,
+        tokenHint: previous.tokenHint,
+        tokenChanged: true,
+        isActive: false,
+        removed: true,
+        actorId,
+      },
+    });
+    return { data: presentPixel(null) };
   }
 
   getPlatform(actorId: string, platformId: string) {
@@ -270,147 +403,201 @@ export class PixelService {
     });
   }
 
-  /** Affiliates of the platform (or of its offers) with the state of each pixel, for the owner. */
-  listAffiliates(actorId: string, platformId: string) {
+  removePlatform(actorId: string, platformId: string, version: number) {
     return this.prisma.$transaction(async (tx) => {
-      const platform = await this.platformScope(tx, actorId, platformId);
-      const ids = await platformAffiliateUserIds(tx, platformId, platform.tag);
-      const [codes, users, pixels] = await Promise.all([
-        tx.affiliateCode.findMany({
-          where: { platformId, userId: { in: [...ids] } },
-        }),
-        tx.user.findMany({
-          where: { id: { in: [...ids] } },
-          select: { id: true, name: true },
-        }),
-        tx.pixelConfig.findMany({
-          where: { platformId, level: 'affiliate' },
-        }),
-      ]);
-      const name = new Map(users.map((u) => [u.id, u.name]));
-      const pixel = new Map(pixels.map((p) => [p.userId, p]));
-      return {
-        data: {
-          affiliates: codes
-            .map((c) => ({
-              code: c.code,
-              name: name.get(c.userId) ?? '',
-              pixel: presentPixel(pixel.get(c.userId) ?? null),
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name)),
+      await this.platformScope(tx, actorId, platformId);
+      return this.remove(
+        tx,
+        platformKey(platformId),
+        { level: 'platform', platformId },
+        actorId,
+        version,
+      );
+    });
+  }
+
+  removeOffer(actorId: string, offerId: string, version: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const { platformId } = await this.offerScope(tx, actorId, offerId);
+      return this.remove(
+        tx,
+        offerKey(offerId),
+        { level: 'offer', platformId, offerId },
+        actorId,
+        version,
+      );
+    });
+  }
+
+  private selfKey(
+    role: SelfRole,
+    scope: { platformId: string; offerId?: string },
+    userId: string,
+  ) {
+    if (scope.offerId)
+      return role === 'affiliate'
+        ? affiliateOfferKey(scope.offerId, userId)
+        : coproducerOfferKey(scope.offerId, userId);
+    return role === 'affiliate'
+      ? affiliateKey(scope.platformId, userId)
+      : coproducerKey(scope.platformId, userId);
+  }
+
+  private async roles(tx: Tx, actor: Actor, platformIds?: string[]) {
+    const approved = actor.role === 'USER' && actor.clientStatus === 'APPROVED';
+    const [affiliate, coproducer] = approved
+      ? await Promise.all([
+          affiliatePlatformIds(tx, actor.id),
+          coproducerPlatformIds(tx, actor.id),
+        ])
+      : [new Set<string>(), new Set<string>()];
+    const ids = [...new Set([...affiliate, ...coproducer])].filter(
+      (id) => !platformIds || platformIds.includes(id),
+    );
+    const [platforms, codes, pixels] = await Promise.all([
+      tx.platform.findMany({
+        where: {
+          id: { in: ids },
+          isActive: true,
+          ownerUserId: { not: actor.id },
         },
+        select: { id: true, name: true },
+      }),
+      tx.affiliateCode.findMany({
+        where: { userId: actor.id, platformId: { in: ids } },
+      }),
+      tx.pixelConfig.findMany({
+        where: {
+          userId: actor.id,
+          level: { in: ['affiliate', 'coproducer'] },
+          offerId: null,
+          platformId: { in: ids },
+        },
+      }),
+    ]);
+    const code = new Map(codes.map((c) => [c.platformId, c.code]));
+    const pixel = new Map(pixels.map((p) => [p.scopeKey, p]));
+    return platforms
+      .map((p) => ({
+        platformId: p.id,
+        name: p.name,
+        affiliate: affiliate.has(p.id)
+          ? {
+              code: code.get(p.id) ?? null,
+              pixel: presentPixel(
+                pixel.get(affiliateKey(p.id, actor.id)) ?? null,
+              ),
+            }
+          : null,
+        coproducer: coproducer.has(p.id)
+          ? {
+              pixel: presentPixel(
+                pixel.get(coproducerKey(p.id, actor.id)) ?? null,
+              ),
+            }
+          : null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Platforms where the actor is an affiliate and/or coproducer, each role with the actor's own pixel. */
+  mine(actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const actor = await this.actor(tx, actorId);
+      return { data: { platforms: await this.roles(tx, actor) } };
+    });
+  }
+
+  /** The actor's roles on one platform (no role is a 403 for the dialog). */
+  mineOn(actorId: string, platformId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const actor = await this.actor(tx, actorId);
+      const [row] = await this.roles(tx, actor, [platformId]);
+      if (!row)
+        throw new ForbiddenException('Você não participa desta plataforma');
+      return { data: row };
+    });
+  }
+
+  /** The actor's roles on one offer: only the offer's own lists count. */
+  mineOnOffer(actorId: string, offerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const actor = await this.actor(tx, actorId);
+      const found = await Promise.all(
+        (['affiliate', 'coproducer'] as const).map(async (role) => {
+          try {
+            const scope = await this.selfScope(tx, actorId, role, { offerId });
+            return [
+              role,
+              {
+                pixel: await this.read(tx, this.selfKey(role, scope, actor.id)),
+              },
+            ] as const;
+          } catch (error) {
+            if (error instanceof NotFoundException) throw error;
+            return [role, null] as const;
+          }
+        }),
+      );
+      const row = Object.fromEntries(found) as {
+        affiliate: { pixel: PixelView } | null;
+        coproducer: { pixel: PixelView } | null;
+      };
+      if (!row.affiliate && !row.coproducer)
+        throw new ForbiddenException('Você não participa desta oferta');
+      return { data: { offerId, ...row } };
+    });
+  }
+
+  getMine(actorId: string, role: SelfRole, target: Target) {
+    return this.prisma.$transaction(async (tx) => {
+      const scope = await this.selfScope(tx, actorId, role, target);
+      return {
+        data: await this.read(tx, this.selfKey(role, scope, actorId)),
       };
     });
   }
 
-  /** Owner/admin edits one affiliate by the public code (never by e-mail or user id). */
-  private async affiliateByCode(
-    tx: Tx,
-    actorId: string,
-    platformId: string,
-    code: string,
-  ) {
-    const platform = await this.platformScope(tx, actorId, platformId);
-    const row = await tx.affiliateCode.findFirst({
-      where: { platformId, code },
-    });
-    const ids = row
-      ? await platformAffiliateUserIds(tx, platformId, platform.tag)
-      : new Set<string>();
-    if (!row || !ids.has(row.userId))
-      throw new NotFoundException('Afiliado não encontrado nesta plataforma');
-    return row.userId;
-  }
-
-  getAffiliate(actorId: string, platformId: string, code: string) {
+  saveMine(actorId: string, role: SelfRole, target: Target, body: unknown) {
     return this.prisma.$transaction(async (tx) => {
-      const userId = await this.affiliateByCode(tx, actorId, platformId, code);
-      return { data: await this.read(tx, affiliateKey(platformId, userId)) };
-    });
-  }
-
-  saveAffiliate(
-    actorId: string,
-    platformId: string,
-    code: string,
-    body: unknown,
-  ) {
-    return this.prisma.$transaction(async (tx) => {
-      const userId = await this.affiliateByCode(tx, actorId, platformId, code);
+      const scope = await this.selfScope(tx, actorId, role, target);
       return this.write(
         tx,
-        affiliateKey(platformId, userId),
-        { level: 'affiliate', platformId, userId },
+        this.selfKey(role, scope, actorId),
+        {
+          level: role,
+          platformId: scope.platformId,
+          offerId: scope.offerId,
+          userId: actorId,
+        },
         actorId,
         body,
       );
     });
   }
 
-  /** Platforms where the actor is an affiliate, each with the actor's own pixel. */
-  mine(actorId: string) {
+  removeMine(actorId: string, role: SelfRole, target: Target, version: number) {
     return this.prisma.$transaction(async (tx) => {
-      const actor = await this.actor(tx, actorId);
-      const ids =
-        actor.role === 'USER' && actor.clientStatus === 'APPROVED'
-          ? [...(await affiliatePlatformIds(tx, actorId))]
-          : [];
-      const [platforms, codes, pixels] = await Promise.all([
-        tx.platform.findMany({
-          where: {
-            id: { in: ids },
-            isActive: true,
-            ownerUserId: { not: actorId },
-          },
-          select: { id: true, name: true },
-        }),
-        tx.affiliateCode.findMany({
-          where: { userId: actorId, platformId: { in: ids } },
-        }),
-        tx.pixelConfig.findMany({
-          where: { userId: actorId, level: 'affiliate' },
-        }),
-      ]);
-      const code = new Map(codes.map((c) => [c.platformId, c.code]));
-      const pixel = new Map(pixels.map((p) => [p.platformId, p]));
-      return {
-        data: {
-          platforms: platforms
-            .map((p) => ({
-              platformId: p.id,
-              name: p.name,
-              code: code.get(p.id) ?? null,
-              pixel: presentPixel(pixel.get(p.id) ?? null),
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name)),
-        },
-      };
-    });
-  }
-
-  getMine(actorId: string, platformId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.selfScope(tx, actorId, platformId);
-      return { data: await this.read(tx, affiliateKey(platformId, actorId)) };
-    });
-  }
-
-  saveMine(actorId: string, platformId: string, body: unknown) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.selfScope(tx, actorId, platformId);
-      return this.write(
+      const scope = await this.selfScope(tx, actorId, role, target);
+      return this.remove(
         tx,
-        affiliateKey(platformId, actorId),
-        { level: 'affiliate', platformId, userId: actorId },
+        this.selfKey(role, scope, actorId),
+        {
+          level: role,
+          platformId: scope.platformId,
+          offerId: scope.offerId,
+          userId: actorId,
+        },
         actorId,
-        body,
+        version,
       );
     });
   }
 
   /**
    * Server-to-server read for the integrator: active pixels that apply to a visit or sale, in the
-   * order platform, offer, affiliate, without repeating a pixel id. Unknown or invalid `aff`/`offer`
+   * order platform, offer, coproducer, affiliate, without repeating a pixel id. It returns every level that
+   * applies: which one wins is decided by the integrator (precedence affiliate > offer > platform). Unknown or invalid `aff`/`offer`
    * never fail: they just contribute nothing. This is the only place the token leaves decrypted.
    */
   async applicable(platformId: string, aff?: string, offer?: string) {
@@ -419,9 +606,12 @@ export class PixelService {
         where: { id: platformId },
       });
       if (!platform) return { pixels: [] };
-      const keys: { level: PixelLevel; key: string }[] = [
-        { level: 'platform', key: platformKey(platformId) },
+      // Each entry is one destination; `keys` lists its candidates, most specific first (a person's
+      // pixel on the offer replaces their platform pixel; the offer/platform levels are separate).
+      const entries: { level: PixelLevel; keys: string[] }[] = [
+        { level: 'platform', keys: [platformKey(platformId)] },
       ];
+      let offerId: string | undefined;
       if (offer && /^[A-Za-z0-9_-]{1,64}$/.test(offer)) {
         const found = await tx.offer.findUnique({
           where: { id: offer },
@@ -434,9 +624,33 @@ export class PixelService {
             found.id,
             found.platformTag ?? undefined,
           )) === platformId
-        )
-          keys.push({ level: 'offer', key: offerKey(found.id) });
+        ) {
+          offerId = found.id;
+          entries.push({ level: 'offer', keys: [offerKey(found.id)] });
+        }
       }
+      const listedOnOffer = async (role: SelfRole, userId: string) =>
+        offerId ? (await listedOfferIds(tx, userId, role)).has(offerId) : false;
+      const coproducers = await tx.user.findMany({
+        where: {
+          id: { in: await effectiveCoproducerIds(tx, platformId, offerId) },
+          isActive: true,
+          isPurged: false,
+          clientStatus: 'APPROVED',
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      for (const c of coproducers)
+        entries.push({
+          level: 'coproducer',
+          keys: [
+            ...((await listedOnOffer('coproducer', c.id))
+              ? [coproducerOfferKey(offerId!, c.id)]
+              : []),
+            coproducerKey(platformId, c.id),
+          ],
+        });
       if (aff && /^[A-Za-z0-9_-]{3,40}$/.test(aff)) {
         const row = await tx.affiliateCode.findFirst({
           where: {
@@ -446,13 +660,18 @@ export class PixelService {
           },
         });
         if (row && (await affiliatePlatformIds(tx, row.userId)).has(platformId))
-          keys.push({
+          entries.push({
             level: 'affiliate',
-            key: affiliateKey(platformId, row.userId),
+            keys: [
+              ...((await listedOnOffer('affiliate', row.userId))
+                ? [affiliateOfferKey(offerId!, row.userId)]
+                : []),
+              affiliateKey(platformId, row.userId),
+            ],
           });
       }
       const rows = await tx.pixelConfig.findMany({
-        where: { scopeKey: { in: keys.map((k) => k.key) }, isActive: true },
+        where: { scopeKey: { in: entries.flatMap((e) => e.keys) } },
       });
       const byKey = new Map(rows.map((r) => [r.scopeKey, r]));
       const seen = new Set<string>();
@@ -461,8 +680,8 @@ export class PixelService {
         pixelId: string;
         capiToken: string;
       }[] = [];
-      for (const { level, key } of keys) {
-        const row = byKey.get(key);
+      for (const { level, keys } of entries) {
+        const row = keys.map((k) => byKey.get(k)).find(Boolean);
         if (!row || seen.has(row.pixelId)) continue;
         seen.add(row.pixelId);
         pixels.push({

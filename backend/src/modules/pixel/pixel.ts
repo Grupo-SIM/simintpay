@@ -1,13 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 
-export type PixelLevel = 'platform' | 'offer' | 'affiliate';
+export type PixelLevel = 'platform' | 'offer' | 'coproducer' | 'affiliate';
 
-/** Input of a PUT: `capiToken` blank on an edit keeps the stored one. */
+/** Input of a PUT: `capiToken` blank on an edit keeps the stored one. A saved pixel is always active. */
 export type PixelInput = {
   version: number;
   pixelId: string;
   capiToken: string | null;
-  isActive: boolean;
 };
 
 const PIXEL_ID = /^[0-9]{5,25}$/;
@@ -15,6 +14,12 @@ const TOKEN = /^[A-Za-z0-9_|.-]{10,1024}$/;
 
 export const platformKey = (platformId: string) => `platform:${platformId}`;
 export const offerKey = (offerId: string) => `offer:${offerId}`;
+export const coproducerKey = (platformId: string, userId: string) =>
+  `coproducer:${platformId}:${userId}`;
+export const coproducerOfferKey = (offerId: string, userId: string) =>
+  `coproducer-offer:${offerId}:${userId}`;
+export const affiliateOfferKey = (offerId: string, userId: string) =>
+  `affiliate-offer:${offerId}:${userId}`;
 export const affiliateKey = (platformId: string, userId: string) =>
   `affiliate:${platformId}:${userId}`;
 
@@ -45,10 +50,7 @@ export function validatePixelInput(body: unknown): PixelInput {
       capiToken = trimmed;
     }
   }
-  const isActive = row.isActive ?? true;
-  if (typeof isActive !== 'boolean')
-    throw new BadRequestException('Situação do pixel inválida');
-  return { version: row.version as number, pixelId, capiToken, isActive };
+  return { version: row.version as number, pixelId, capiToken };
 }
 
 /** What a session read exposes: never the token, only whether one is stored and its hint. */
@@ -57,7 +59,6 @@ export type PixelView = {
   pixelId: string | null;
   configured: boolean;
   tokenHint: string | null;
-  isActive: boolean;
   updatedAt: string | null;
 };
 
@@ -66,7 +67,6 @@ export function presentPixel(
     version: number;
     pixelId: string;
     tokenHint: string;
-    isActive: boolean;
     updatedAt: Date;
   } | null,
 ): PixelView {
@@ -76,7 +76,6 @@ export function presentPixel(
         pixelId: row.pixelId,
         configured: true,
         tokenHint: row.tokenHint,
-        isActive: row.isActive,
         updatedAt: row.updatedAt.toISOString(),
       }
     : {
@@ -84,7 +83,21 @@ export function presentPixel(
         pixelId: null,
         configured: false,
         tokenHint: null,
-        isActive: false,
         updatedAt: null,
       };
 }
+
+/** `?version=` of a DELETE: the saved version the caller saw. */
+export function parseRemovalVersion(value: unknown): number {
+  const version = typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isSafeInteger(version) || version < 1)
+    throw new BadRequestException('Versão inválida');
+  return version;
+}
+
+/** Self-service roles, by neutral path segment (ad blockers bar "afiliado" and "pixel"). */
+export const selfRoles = {
+  indicacao: 'affiliate',
+  parceria: 'coproducer',
+} as const;
+export type SelfRole = (typeof selfRoles)[keyof typeof selfRoles];

@@ -1672,15 +1672,16 @@ model OfferFunnelItem {
 /// Meta pixel (id + Conversions API token, encrypted) of a platform, an offer or an affiliate of a platform.
 /// Only stored and served (to the integrator and, later, the checkout): the SimIntPay never dispatches events.
 model PixelConfig {
-  platform Platform @relation(fields: [platformId], references: [id], onDelete: Restrict)
+  platform Platform? @relation(fields: [platformId], references: [id], onDelete: Restrict)
   offer Offer? @relation(fields: [offerId], references: [id], onDelete: Restrict)
   user User? @relation("PixelConfigAffiliate", fields: [userId], references: [id], onDelete: Restrict)
   actor User @relation("PixelConfigActor", fields: [actorId], references: [id], onDelete: Restrict)
-  /// `platform:<platformId>`, `offer:<offerId>` or `affiliate:<platformId>:<userId>`.
+  /// `platform:<platformId>`, `offer:<offerId>`, `coproducer:<platformId>:<userId>` or `affiliate:<platformId>:<userId>`; a participant's pixel on one offer is `affiliate-offer:<offerId>:<userId>` / `coproducer-offer:<offerId>:<userId>`.
   scopeKey String @id
-  /// `platform`, `offer` or `affiliate`.
+  /// `platform`, `offer`, `coproducer` or `affiliate`.
   level String
-  platformId String
+  /// Null only for an offer outside any active platform.
+  platformId String?
   offerId String?
   userId String?
   pixelId String
@@ -1707,6 +1708,8 @@ model PixelConfigRevision {
   tokenHint String
   tokenChanged Boolean
   isActive Boolean
+  /// The pixel and its token were deleted in this version.
+  removed Boolean @default(false)
   actorId String
   createdAt DateTime @default(now())
   @@id([scopeKey, version])

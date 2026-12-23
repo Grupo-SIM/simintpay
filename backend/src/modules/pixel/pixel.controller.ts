@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Header,
+  NotFoundException,
   Param,
   Put,
   Query,
@@ -19,9 +21,10 @@ import type { JwtPayload } from '../../infrastructure/security/strategies/jwt.st
 import { PlatformAuthGuard } from '../platform-core/platform-auth.guard';
 import type { PlatformContext } from '../platform-core/platform-context.service';
 import { PixelService } from './pixel.service';
+import { parseRemovalVersion, selfRoles, type SelfRole } from './pixel';
 
 /**
- * Meta pixels of a platform, an offer and an affiliate. Session only: integration tokens never
+ * Meta pixels of a platform and an offer (owner/admin), and each affiliate's/coproducer's own. Session only: integration tokens never
  * configure them. The path avoids "pixel", "afiliado" and "affiliate" on purpose (ad blockers such as
  * EasyList/EasyPrivacy block them with `net::ERR_BLOCKED_BY_CLIENT`); `rastreio` sits under `comissoes`.
  */
@@ -65,57 +68,144 @@ export class PixelController {
     return this.service.saveOffer(actor.sub, id, body);
   }
 
-  @Get('plataformas/:platformId/codigos')
+  @Delete('plataformas/:platformId')
   @Header('Cache-Control', 'no-store')
-  listAffiliates(
+  removePlatform(
     @CurrentUser() actor: JwtPayload,
     @Param('platformId') id: string,
+    @Query('version') version?: string,
   ) {
-    return this.service.listAffiliates(actor.sub, id);
+    return this.service.removePlatform(
+      actor.sub,
+      id,
+      parseRemovalVersion(version),
+    );
   }
 
-  @Get('plataformas/:platformId/codigos/:code')
+  @Delete('ofertas/:id')
   @Header('Cache-Control', 'no-store')
-  getAffiliate(
+  removeOffer(
     @CurrentUser() actor: JwtPayload,
-    @Param('platformId') id: string,
-    @Param('code') code: string,
+    @Param('id') id: string,
+    @Query('version') version?: string,
   ) {
-    return this.service.getAffiliate(actor.sub, id, code);
+    return this.service.removeOffer(
+      actor.sub,
+      id,
+      parseRemovalVersion(version),
+    );
   }
 
-  @Put('plataformas/:platformId/codigos/:code')
-  @Header('Cache-Control', 'no-store')
-  saveAffiliate(
-    @CurrentUser() actor: JwtPayload,
-    @Param('platformId') id: string,
-    @Param('code') code: string,
-    @Body() body: unknown,
-  ) {
-    return this.service.saveAffiliate(actor.sub, id, code, body);
-  }
-
+  /** Platforms where the actor is affiliate and/or coproducer, each role with the actor's own pixel. */
   @Get('meus')
   @Header('Cache-Control', 'no-store')
   mine(@CurrentUser() actor: JwtPayload) {
     return this.service.mine(actor.sub);
   }
 
-  @Get('meus/:platformId')
+  // Declared before `meus/:platformId`: the literal `ofertas` segment must win.
+  @Get('meus/ofertas/:offerId')
   @Header('Cache-Control', 'no-store')
-  getMine(@CurrentUser() actor: JwtPayload, @Param('platformId') id: string) {
-    return this.service.getMine(actor.sub, id);
+  mineOnOffer(
+    @CurrentUser() actor: JwtPayload,
+    @Param('offerId') offerId: string,
+  ) {
+    return this.service.mineOnOffer(actor.sub, offerId);
   }
 
-  @Put('meus/:platformId')
+  @Get('meus/ofertas/:offerId/:papel')
+  @Header('Cache-Control', 'no-store')
+  getMineOffer(
+    @CurrentUser() actor: JwtPayload,
+    @Param('offerId') offerId: string,
+    @Param('papel') papel: string,
+  ) {
+    return this.service.getMine(actor.sub, selfRole(papel), { offerId });
+  }
+
+  @Put('meus/ofertas/:offerId/:papel')
+  @Header('Cache-Control', 'no-store')
+  saveMineOffer(
+    @CurrentUser() actor: JwtPayload,
+    @Param('offerId') offerId: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.saveMine(actor.sub, selfRole(papel), { offerId }, body);
+  }
+
+  @Delete('meus/ofertas/:offerId/:papel')
+  @Header('Cache-Control', 'no-store')
+  removeMineOffer(
+    @CurrentUser() actor: JwtPayload,
+    @Param('offerId') offerId: string,
+    @Param('papel') papel: string,
+    @Query('version') version?: string,
+  ) {
+    return this.service.removeMine(
+      actor.sub,
+      selfRole(papel),
+      { offerId },
+      parseRemovalVersion(version),
+    );
+  }
+
+  @Get('meus/:platformId')
+  @Header('Cache-Control', 'no-store')
+  mineOn(@CurrentUser() actor: JwtPayload, @Param('platformId') id: string) {
+    return this.service.mineOn(actor.sub, id);
+  }
+
+  @Get('meus/:platformId/:papel')
+  @Header('Cache-Control', 'no-store')
+  getMine(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('papel') papel: string,
+  ) {
+    return this.service.getMine(actor.sub, selfRole(papel), { platformId: id });
+  }
+
+  @Put('meus/:platformId/:papel')
   @Header('Cache-Control', 'no-store')
   saveMine(
     @CurrentUser() actor: JwtPayload,
     @Param('platformId') id: string,
+    @Param('papel') papel: string,
     @Body() body: unknown,
   ) {
-    return this.service.saveMine(actor.sub, id, body);
+    return this.service.saveMine(
+      actor.sub,
+      selfRole(papel),
+      { platformId: id },
+      body,
+    );
   }
+
+  @Delete('meus/:platformId/:papel')
+  @Header('Cache-Control', 'no-store')
+  removeMine(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('papel') papel: string,
+    @Query('version') version?: string,
+  ) {
+    return this.service.removeMine(
+      actor.sub,
+      selfRole(papel),
+      { platformId: id },
+      parseRemovalVersion(version),
+    );
+  }
+}
+
+/** `indicacao` (affiliate) or `parceria` (coproducer): neutral segments, never "afiliado"/"pixel". */
+function selfRole(papel: string): SelfRole {
+  const role = Object.hasOwn(selfRoles, papel)
+    ? selfRoles[papel as keyof typeof selfRoles]
+    : undefined;
+  if (!role) throw new NotFoundException('Papel não encontrado');
+  return role;
 }
 
 type Request = {
