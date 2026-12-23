@@ -158,6 +158,7 @@ describe('PlatformContextService', () => {
   });
 
   it.each([
+    'affiliates:read',
     'costs:read',
     'costs:write',
     'events:read',

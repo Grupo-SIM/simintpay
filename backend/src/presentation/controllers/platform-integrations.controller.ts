@@ -220,6 +220,7 @@ export class PlatformIntegrationsController {
           .split(',')
           .every((scope) =>
             [
+              'affiliates:read',
               'links:read',
               'links:write',
               'ledger:write',

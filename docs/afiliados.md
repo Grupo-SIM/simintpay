@@ -54,6 +54,18 @@ cadastro, `AffiliateCommission`) e da co-produção. Código e implementação: 
 - Ebook (`EBOOK_V1`): o acerto é por manifesto, com afiliados do próprio manifesto; os afiliados
   deste contrato **não** se aplicam a ele.
 
+## Nomes por código (integrador)
+
+`GET /platforms/:tag/affiliates?code=A&code=B` (escopo `affiliates:read`, só token de integração da
+plataforma; sessão e credencial de Delivery recebem 403) resolve o nome de exibição de afiliados pelo
+código, para o Rastrewin. `code` pode repetir ou vir separado por vírgulas (até 100); códigos fora de
+`^[A-Za-z0-9_-]{3,40}$` são ignorados. Resposta: `{ data: { affiliates: [{ code, name }] } }`, só de
+afiliados ativos e aprovados listados no acordo da plataforma ou no de uma oferta dela (os códigos são
+únicos por plataforma). Código desconhecido ou de pessoa removida das listas não aparece. Nunca devolve
+e-mail, id de usuário, percentuais ou dados de terceiros. `affiliates:read` entra nos escopos padrão;
+plataformas com `INBOUND_OPERATIONS` explícito precisam que o admin o acrescente.
+Código: `affiliate-names.ts` e `platform-affiliates.controller.ts`.
+
 ## Deduplicação e exceções por oferta
 
 Afiliado é um coprodutor que só ganha nas vendas que trouxe: todos calculam sobre o **mesmo**
