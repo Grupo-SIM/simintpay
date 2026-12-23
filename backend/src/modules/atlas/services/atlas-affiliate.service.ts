@@ -57,8 +57,11 @@ export class AtlasAffiliateService {
     person: Person,
   ): Promise<{ userId: string; created: boolean }> {
     const email = person.email.trim().toLowerCase();
+    // The field is named cpf for contract stability, but a company account (CNPJ) is accepted.
     const cpf = person.cpf.replace(/\D/g, '');
-    if (cpf.length !== 11) throw new BadRequestException('CPF inválido');
+    const isCnpj = cpf.length === 14;
+    if (cpf.length !== 11 && !isCnpj)
+      throw new BadRequestException('Documento inválido');
     // An account that already exists never needs the link, so only creation depends on it.
     for (let attempt = 1; ; attempt++) {
       const byEmail = (
@@ -69,7 +72,7 @@ export class AtlasAffiliateService {
       ).map((u) => u.id);
       const byCpf = await this.finance.resolveAccountIds({
         document: cpf,
-        allowCnpj: false,
+        allowCnpj: isCnpj,
       });
       const ids = new Set([...byEmail, ...byCpf]);
       if (ids.size > 1)
@@ -98,8 +101,8 @@ export class AtlasAffiliateService {
                 email,
                 name: person.name.trim(),
                 password,
-                cpf,
-                isCompany: false,
+                ...(isCnpj ? { cnpj: cpf } : { cpf }),
+                isCompany: isCnpj,
                 // Same eligibility as the other integration-provisioned owners: approved client.
                 clientStatus: 'APPROVED',
                 clientApprovedAt: new Date(),
