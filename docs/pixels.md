@@ -29,8 +29,15 @@ query do DELETE = versão salva, senão 409). Permissões (sessão; o token de i
 - **Plataforma**: admin ativo e dono aprovado da plataforma.
 - **Oferta**: admin ativo, dono aprovado da oferta e dono aprovado da **plataforma da oferta** (qualquer oferta
   dela, mesmo de outro dono). Oferta avulsa: só o dono dela e admin.
-- **Afiliado** e **coprodutor**: cada um edita **somente o seu**, nunca o do dono nem o de outra pessoa; dono e
-  admin **não** editam nem leem o pixel pessoal deles (só existe o caminho "meus").
+- **Afiliado** e **coprodutor**: cada um edita o seu pelo caminho "meus", nunca o do dono nem o de outra
+  pessoa. Admin e donos (abaixo) também configuram o pixel pessoal de quem consta na lista do nível, pelo
+  caminho "pessoas", sem nunca ler o token (só `tokenHint`).
+  - **Pessoas do nível** (modal Participações): admin ativo; dono aprovado da plataforma (plataforma e ofertas
+    dela); dono da oferta (só a oferta). Só quem consta na lista de afiliados ou no acordo `OWN` **daquele
+    nível** (na oferta, nunca a participação herdada) e está ativo; oferta avulsa não tem pixel de pessoa.
+    Usa as mesmas linhas (`affiliate:`/`coproducer:` por plataforma, `affiliate-offer:`/`coproducer-offer:`
+    por oferta): a versão otimista cobre o conflito com a edição da própria pessoa, e a revisão grava o
+    dono/admin que alterou, sem token.
   - Afiliado: consta na lista de afiliados da plataforma ou de uma oferta dela (nunca o dono).
   - Coprodutor: consta em acordo de co-produção `OWN` da plataforma ou de uma oferta dela (nunca o dono).
   - No pixel **da oferta**, só quem consta na lista/acordo da própria oferta edita; participação herdada da
@@ -72,7 +79,16 @@ devolve o pixel vazio (`configured: false`).
 - `GET|PUT|DELETE /meus/:platformId/:papel` e `/meus/ofertas/:offerId/:papel`: o pixel pessoal. `:papel` é
   `indicacao` (afiliado) ou `parceria` (coprodutor); segmentos neutros pelo mesmo motivo do prefixo.
 
-Não há mais edição do pixel de afiliado por dono/admin (rotas `.../codigos` removidas).
+- Pessoas do nível (dono/admin; mesmo prefixo, sem "pixel" nem "afiliado" no caminho):
+  - `GET /plataformas/:platformId/pessoas` e `GET /ofertas/:id/pessoas`:
+    `{ data: { people: [{ ref, role, configured, pixelId, tokenHint, version }] } }`, um item por pessoa e
+    papel (`role`: `affiliate` | `coproducer`), **sem e-mail, sem id de usuário e sem token**. Oferta avulsa:
+    lista vazia.
+  - `GET|PUT|DELETE /plataformas/:platformId/pessoas/:ref/:papel` e `/ofertas/:id/pessoas/:ref/:papel`:
+    mesmo corpo, versão otimista (409) e resposta do pixel pessoal; `:papel` é `indicacao` ou `parceria`.
+    404 se a pessoa não consta naquela lista e papel.
+  - `ref` é opaco: SHA-256 em base64url de `pessoa:<e-mail em minúsculas>`. O modal já exibe esses e-mails ao
+    dono/admin e calcula a mesma referência no navegador (`personRef`), então nenhum e-mail novo trafega.
 
 ## Endpoint servidor a servidor (contrato com o Rastrewin)
 
@@ -113,8 +129,14 @@ o token da CAPI nunca sai para o navegador.
 
 Botão "Pixel" em plataforma e oferta, com dois modos no mesmo diálogo "Pixel Meta":
 
-- Dono/admin: só o pixel do próprio nível (ID, token, salvar, "Remover pixel" com confirmação), sem lista de
-  afiliados e sem alternar ativo. Dono da plataforma vê o botão também nas ofertas dela.
+- Dono/admin: o pixel do próprio nível (ID, token, salvar, "Remover pixel" com confirmação), sem alternar
+  ativo. Dono da plataforma vê o botão também nas ofertas dela.
+- Modal "Participações" (plataforma e oferta, dono/admin): à esquerda de cada afiliado e coprodutor salvo no
+  nível, um indicador "Pixel Meta configurado" ou "Sem pixel Meta" (ícone e selo, não só cor; `aria-label` e
+  tooltip). A linha ganha o botão "Pixel Meta de <pessoa>", que abre o diálogo "Pixel Meta de <pessoa>" com
+  uma seção por papel (afiliado e/ou coprodutor): ID, token (senha, nunca preenchido de volta, branco mantém),
+  salvar, "Remover pixel" com confirmação e mensagem 409. Quem ainda não foi salvo no acordo não tem
+  indicador (o servidor confere a lista do nível).
 - Afiliado e coprodutor (plataformas em que participam, marcadas como compartilhadas no catálogo): o mesmo
   botão abre uma seção por papel ("Meu pixel como afiliado" e "Meu pixel como coprodutor") só com os dados
   da própria pessoa. A antiga seção "Meu pixel Meta" do relatório de recebimentos foi removida (redundante) e não volta: os dois

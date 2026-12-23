@@ -392,8 +392,9 @@ Empresas reservam plataforma antes do primeiro dono; bootstrap autenticado concl
 - **Pixels Meta** (plataforma, oferta, coprodutor e afiliado): a SimIntPay só guarda o ID e o token da CAPI
   (cifrado, nunca devolvido em tela) e os serve ao integrador por `GET /platforms/:tag/pixels` (`pixels:read`).
   Admin edita o da plataforma e o da oferta; dono aprovado da plataforma, o dela e o de qualquer oferta dela;
-  dono da oferta, o da oferta; afiliado e coprodutor, só o seu (por plataforma e por oferta em que constam).
-  Ninguém edita o pixel de outra pessoa. Detalhes em [pixels](pixels.md).
+  dono da oferta, o da oferta; afiliado e coprodutor editam o seu (por plataforma e por oferta em que constam).
+  Admin e donos também configuram o pixel de cada afiliado e coprodutor listado no nível do modal
+  Participações (plataforma ou oferta), sem nunca ler o token. Detalhes em [pixels](pixels.md).
 
 ### Coprodução por plataforma
 

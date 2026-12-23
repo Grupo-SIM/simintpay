@@ -196,8 +196,10 @@ Somente leitura e sem dados de terceiros; espelha a visibilidade da co-produçã
 ## Pixel do afiliado
 
 Cada afiliado pode ter o próprio pixel Meta (ID + token da CAPI cifrado), por plataforma e, nas ofertas em que
-consta na lista, por oferta; só ele edita (botão "Pixel" da plataforma). A SimIntPay só guarda e serve ao
-integrador; a precedência (afiliado > oferta > plataforma) é do track. Ver [pixels.md](pixels.md).
+consta na lista, por oferta. Ele edita o seu (botão "Pixel" da plataforma) e o admin e o dono do nível
+(dono da plataforma; na oferta, também o dono da oferta) configuram o dele no modal "Participações", onde
+um indicador à esquerda de cada pessoa mostra se há pixel naquele nível; o token nunca é lido por eles. A
+SimIntPay só guarda e serve ao integrador; a precedência (afiliado > oferta > plataforma) é do track. Ver [pixels.md](pixels.md).
 
 ## Publicação
 
