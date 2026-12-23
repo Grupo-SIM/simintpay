@@ -125,6 +125,21 @@ run('withdrawal request locks funds through the log only', async () => {
   expect(await expectConsistent(user.id)).toEqual(['100.00', '60.00']);
 });
 
+run('remaining balance ignores other pending withdrawals', async () => {
+  const user = await newUser();
+  await fund(user.id, '100');
+  const repo = new PrismaWithdrawRepository(prismaService);
+  await repo.createWithWalletLock(requestInput(user.id, 30));
+  const second = await repo.createWithWalletLock(requestInput(user.id, 20));
+  expect(second.remainingBalanceAfterWithdrawal?.toFixed(2)).toBe('80.00');
+  const approve = new ApproveWithdrawalUseCase(prismaService, noopRealtime);
+  await approve.execute(second.id);
+  const approved = await db!.withdrawRequest.findUniqueOrThrow({
+    where: { id: second.id },
+  });
+  expect(approved.remainingBalanceAfterWithdrawal?.toFixed(2)).toBe('80.00');
+});
+
 run('two concurrent withdrawal requests cannot overdraw', async () => {
   const user = await newUser();
   await fund(user.id, '100');

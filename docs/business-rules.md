@@ -287,7 +287,7 @@ Na aprovação de um saque de cliente, toda a taxa cobrada (`WithdrawRequest.fee
 
 ## Saldo restante após saque
 
-`saldoRestanteAposSaque` nas listagens administrativa e do usuário é snapshot persistido do disponível (saldo menos bloqueios). Solicitação com reserva registra disponível após bloquear o bruto; aprovação com débito local atualiza o snapshot com o disponível retornado pela carteira dentro da mesma transação. Movimentações posteriores não alteram o histórico. Histórico anterior, importações e operações sem reserva/débito confiável retornam `null`; saques recusados retornam `null`. Nenhum saldo histórico é estimado a partir da carteira atual. Migração somente preparada localmente, sem aplicação em banco.
+`saldoRestanteAposSaque` nas listagens administrativa e do usuário é snapshot persistido do saldo da conta após o saque, sem descontar reservas de outros saques em andamento. Solicitação com reserva registra saldo menos o bruto do próprio saque; aprovação com débito local atualiza o snapshot com o saldo retornado pela carteira dentro da mesma transação. Snapshots gravados antes desta regra descontavam as reservas de outros saques pendentes e não são recalculados. Movimentações posteriores não alteram o histórico. Histórico anterior, importações e operações sem reserva/débito confiável retornam `null`; saques recusados retornam `null`. Nenhum saldo histórico é estimado a partir da carteira atual. Migração somente preparada localmente, sem aplicação em banco.
 
 ### Coleta dos relatórios próprios
 

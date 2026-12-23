@@ -78,9 +78,10 @@ export class PrismaWithdrawRepository implements IWithdrawRepository {
       const created = await tx.withdrawRequest.create({
         data: {
           userId: input.userId,
-          remainingBalanceAfterWithdrawal: new Prisma.Decimal(wallet.balance)
-            .minus(wallet.lockedBalance)
-            .minus(input.amountToLock),
+          // Saldo da conta após este saque: reservas de outros saques em andamento não entram.
+          remainingBalanceAfterWithdrawal: new Prisma.Decimal(
+            wallet.balance,
+          ).minus(input.amountToLock),
           amount: new Prisma.Decimal(input.amount),
           grossAmount: new Prisma.Decimal(input.grossAmount),
           fee: new Prisma.Decimal(input.fee),

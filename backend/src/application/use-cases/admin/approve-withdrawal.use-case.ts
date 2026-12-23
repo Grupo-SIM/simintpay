@@ -102,13 +102,11 @@ export class ApproveWithdrawalUseCase {
           source: 'WITHDRAW',
           description: `Saque aprovado: R$ ${withdraw.grossAmount.toFixed(2)}`,
         });
-        // Freeze the available balance returned by this debit, including concurrent wallet changes.
+        // Freeze the account balance returned by this debit; other pending withdrawals' locks do not count.
         await tx.withdrawRequest.update({
           where: { id: withdrawId },
           data: {
-            remainingBalanceAfterWithdrawal: updatedWallet.balance.minus(
-              updatedWallet.lockedBalance,
-            ),
+            remainingBalanceAfterWithdrawal: updatedWallet.balance,
           },
         });
       }
