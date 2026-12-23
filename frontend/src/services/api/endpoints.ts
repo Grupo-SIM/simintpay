@@ -13,13 +13,16 @@ export const endpoints = {
       `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}`,
     offer: (offerId: string) =>
       `/comissoes/rastreio/ofertas/${encodeURIComponent(offerId)}`,
-    codes: (platformId: string) =>
-      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/codigos`,
-    code: (platformId: string, code: string) =>
-      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/codigos/${encodeURIComponent(code)}`,
-    mine: '/comissoes/rastreio/meus',
-    mineOne: (platformId: string) =>
+    /** Papéis do usuário (afiliado/coprodutor) na plataforma ou oferta. */
+    minePlatform: (platformId: string) =>
       `/comissoes/rastreio/meus/${encodeURIComponent(platformId)}`,
+    mineOffer: (offerId: string) =>
+      `/comissoes/rastreio/meus/ofertas/${encodeURIComponent(offerId)}`,
+    /** `indicacao` = afiliado, `parceria` = coprodutor. */
+    selfPlatform: (platformId: string, role: 'affiliate' | 'coproducer') =>
+      `/comissoes/rastreio/meus/${encodeURIComponent(platformId)}/${role === 'affiliate' ? 'indicacao' : 'parceria'}`,
+    selfOffer: (offerId: string, role: 'affiliate' | 'coproducer') =>
+      `/comissoes/rastreio/meus/ofertas/${encodeURIComponent(offerId)}/${role === 'affiliate' ? 'indicacao' : 'parceria'}`,
   },
   coproduction: {
     accounts: '/coproducao/contas',

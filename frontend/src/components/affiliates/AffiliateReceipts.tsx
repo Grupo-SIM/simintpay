@@ -9,7 +9,6 @@ import {
   createApiClient,
   getDefaultApiBaseUrl,
 } from '@/services/api/api.client';
-import { AffiliatePixels } from '@/components/pixels';
 import { AffiliateLinkCopy } from './AffiliateLinkCopy';
 import { getAffiliateReceipts } from '@/features/affiliates/affiliates.service';
 
@@ -117,7 +116,6 @@ export function AffiliateReceipts({
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Comissões creditadas já integram sua carteira. Somente leitura.
             </p>
-            <AffiliatePixels />
           </section>
         </>
       )}

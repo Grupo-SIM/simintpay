@@ -56,25 +56,37 @@ export function PlatformManager({
   const selected =
     platforms.find((row) => row.tag === (selectedTag ?? selection)) ??
     (!selectedTag ? platforms[0] : undefined);
-  const actions =
+  const participant =
     selected?.id &&
+    (selected.coproducao?.readOnly ||
+      selected.coproducao?.role === 'COPRODUCER' ||
+      selected.afiliacao?.readOnly)
+      ? selected
+      : null;
+  const actions = participant ? (
+    <PixelButton
+      product="plataformas"
+      productId={participant.id}
+      mode="participant"
+    />
+  ) : selected?.id &&
     !selected.coproducao?.readOnly &&
     !selected.afiliacao?.readOnly &&
     selected.coproducao?.role !== 'COPRODUCER' ? (
-      <>
-        <ParticipationsButton product="plataformas" productId={selected.id} />
-        <PixelButton product="plataformas" productId={selected.id} />
-        <Button
-          type="button"
-          variant="outline"
-          className="cursor-pointer"
-          onClick={() => setSettingsId(selected.id)}
-        >
-          <Settings size={16} />
-          Configurações
-        </Button>
-      </>
-    ) : null;
+    <>
+      <ParticipationsButton product="plataformas" productId={selected.id} />
+      <PixelButton product="plataformas" productId={selected.id} />
+      <Button
+        type="button"
+        variant="outline"
+        className="cursor-pointer"
+        onClick={() => setSettingsId(selected.id)}
+      >
+        <Settings size={16} />
+        Configurações
+      </Button>
+    </>
+  ) : null;
   return (
     <div className="space-y-5">
       {!selectedTag && (

@@ -20,7 +20,6 @@ export function validatePixel(
 export const emptyDraft = (pixel: Pixel | undefined): PixelSaveInput => ({
   pixelId: pixel?.pixelId ?? '',
   capiToken: '',
-  isActive: pixel?.configured ? pixel.isActive : true,
 });
 
 export function parsePixel(value: unknown): Pixel {
@@ -37,7 +36,6 @@ export function parsePixel(value: unknown): Pixel {
     pixelId: typeof row.pixelId === 'string' ? row.pixelId : null,
     configured: row.configured,
     tokenHint: typeof row.tokenHint === 'string' ? row.tokenHint : null,
-    isActive: row.isActive === true,
     updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : null,
   };
 }

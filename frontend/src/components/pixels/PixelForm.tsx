@@ -3,10 +3,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { FormSwitch } from '@/components/ui/FormSwitch';
+import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton';
 import { useToast } from '@/components/ui/Toast';
 import { emptyDraft, validatePixel } from '@/features/pixels/pixels';
-import { getPixel, savePixel } from '@/features/pixels/pixels.service';
+import {
+  getPixel,
+  removePixel,
+  savePixel,
+} from '@/features/pixels/pixels.service';
+import { Check, Trash2 } from 'lucide-react';
 import type { Pixel, PixelSaveInput } from '@/features/pixels/types';
 import {
   createApiClient,
@@ -61,6 +66,18 @@ export function PixelForm({
       onSaved?.(saved);
     },
   });
+  const remove = useMutation({
+    mutationFn: async () => {
+      if (!pixel) throw new Error('Pixel não carregado');
+      return removePixel(api, path, pixel.version);
+    },
+    onSuccess: (removed) => {
+      setDraft(null);
+      void query.refetch();
+      toast({ type: 'success', title: 'Pixel removido' });
+      onSaved?.(removed);
+    },
+  });
   if (query.isPending)
     return (
       <div
@@ -94,7 +111,6 @@ export function PixelForm({
   const changed =
     current.pixelId.trim() !== (pixel.pixelId ?? '') ||
     Boolean(current.capiToken.trim()) ||
-    (pixel.configured && current.isActive !== pixel.isActive) ||
     !pixel.configured;
   return (
     <form
@@ -149,25 +165,13 @@ export function PixelForm({
           O token fica guardado cifrado e nunca é exibido de novo.
         </p>
       </div>
-      <div className="flex items-center gap-3 text-sm">
-        <FormSwitch
-          aria-label={`Pixel ativo: ${label}`}
-          checked={current.isActive}
-          onChange={(isActive) => patch({ isActive })}
-        />
-        <span>
-          {current.isActive
-            ? 'Ativo: recebe os eventos.'
-            : 'Desativado: não recebe eventos.'}
-        </span>
-      </div>
-      {(validation && changed && draft) || save.isError ? (
+      {(validation && changed && draft) || save.isError || remove.isError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {validation && draft
             ? validation
             : conflict
               ? 'Pixel alterado por outra sessão. Recarregue antes de salvar.'
-              : save.error?.message}
+              : (save.error ?? remove.error)?.message}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -194,6 +198,20 @@ export function PixelForm({
         >
           {save.isPending ? 'Salvando...' : 'Salvar pixel'}
         </Button>
+        {pixel.configured && (
+          <ConfirmActionButton
+            variant="outline"
+            className="cursor-pointer disabled:cursor-not-allowed"
+            label="Remover pixel"
+            confirmation="Remover o pixel e o token? Confirme em até 3 segundos."
+            confirmContent={<Check aria-hidden className="h-4 w-4" />}
+            disabled={save.isPending || remove.isPending}
+            onConfirm={() => remove.mutate()}
+          >
+            <Trash2 aria-hidden className="h-4 w-4" />
+            Remover pixel
+          </ConfirmActionButton>
+        )}
       </div>
     </form>
   );
@@ -209,8 +227,7 @@ export function PixelStatus({ pixel }: { pixel: Pixel }) {
     );
   return (
     <span className="text-xs text-zinc-600 dark:text-zinc-300">
-      <span className="font-mono">{pixel.pixelId}</span> ·{' '}
-      {pixel.isActive ? 'ativo' : 'desativado'}
+      <span className="font-mono">{pixel.pixelId}</span> · ativo
     </span>
   );
 }

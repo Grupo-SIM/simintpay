@@ -1,12 +1,6 @@
 import type { ApiClient } from '@/services/api/api.client';
-import { endpoints } from '@/services/api/endpoints';
 import { parsePixel } from './pixels';
-import type {
-  MyPixelPlatform,
-  Pixel,
-  PixelAffiliate,
-  PixelSaveInput,
-} from './types';
+import type { Pixel, PixelRoles, PixelSaveInput } from './types';
 
 export async function getPixel(api: ApiClient, path: string): Promise<Pixel> {
   const response = await api.get<{ data: unknown }>(path, {
@@ -25,35 +19,40 @@ export async function savePixel(
     version,
     pixelId: input.pixelId.trim(),
     capiToken: input.capiToken.trim(),
-    isActive: input.isActive,
   });
   return parsePixel(response?.data);
 }
 
-export async function getPixelAffiliates(
+/** Apaga o pixel e o token; a versão vista evita remover o que outra sessão alterou. */
+export async function removePixel(
   api: ApiClient,
-  platformId: string,
-): Promise<PixelAffiliate[]> {
-  const response = await api.get<{
-    data: {
-      affiliates: (Omit<PixelAffiliate, 'pixel'> & { pixel: unknown })[];
-    };
-  }>(endpoints.pixels.codes(platformId), { cache: 'no-store' });
-  return (response?.data?.affiliates ?? []).map((row) => ({
-    code: row.code,
-    name: row.name,
-    pixel: parsePixel(row.pixel),
-  }));
+  path: string,
+  version: number,
+): Promise<Pixel> {
+  const response = await api.delete<{ data: unknown }>(
+    `${path}?version=${version}`,
+  );
+  return parsePixel(response?.data);
 }
 
-export async function getMyPixels(api: ApiClient): Promise<MyPixelPlatform[]> {
+/** Papéis do usuário na plataforma/oferta; 403 quando ele não participa. */
+export async function getPixelRoles(
+  api: ApiClient,
+  path: string,
+): Promise<PixelRoles> {
   const response = await api.get<{
     data: {
-      platforms: (Omit<MyPixelPlatform, 'pixel'> & { pixel: unknown })[];
+      affiliate?: { pixel: unknown } | null;
+      coproducer?: { pixel: unknown } | null;
     };
-  }>(endpoints.pixels.mine, { cache: 'no-store' });
-  return (response?.data?.platforms ?? []).map((row) => ({
-    ...row,
-    pixel: parsePixel(row.pixel),
-  }));
+  }>(path, { cache: 'no-store' });
+  const data = response?.data;
+  return {
+    affiliate: data?.affiliate
+      ? { pixel: parsePixel(data.affiliate.pixel) }
+      : null,
+    coproducer: data?.coproducer
+      ? { pixel: parsePixel(data.coproducer.pixel) }
+      : null,
+  };
 }

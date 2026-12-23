@@ -55,12 +55,22 @@ const none = {
   pixelId: null,
   configured: false,
   tokenHint: null,
-  isActive: false,
   updatedAt: null,
 };
 const TOKEN = 'EAABsbCS1iHgBO0123456789abcdefWXYZ';
 
-test('owner configures platform and affiliate pixels; the token is never shown and a blank token keeps it', async () => {
+const stamp = '2026-12-21T12:00:00.000Z';
+const saved = (body, previous) => ({
+  version: previous.version + 1,
+  pixelId: body.pixelId,
+  configured: true,
+  tokenHint: body.capiToken
+    ? `••••${body.capiToken.slice(-4)}`
+    : previous.tokenHint,
+  updatedAt: stamp,
+});
+
+test('owner edits only the platform pixel (no toggle, no affiliate list); token never shown; remove', async () => {
   const { server, browser } = await serve();
   try {
     for (const viewport of [
@@ -70,8 +80,8 @@ test('owner configures platform and affiliate pixels; the token is never shown a
       const page = await browser.newPage({ viewport });
       page.setDefaultTimeout(30000);
       const puts = [];
+      const deletes = [];
       let platformPixel = none;
-      let ana = none;
       await page.route('**/*', async (route) => {
         const url = new URL(route.request().url());
         if (url.hostname !== '127.0.0.1') return route.abort();
@@ -79,108 +89,69 @@ test('owner configures platform and affiliate pixels; the token is never shown a
         const method = route.request().method();
         const path = url.pathname.replace('/api', '');
         if (path === '/auth/me') return route.fulfill({ json: me });
-        if (path === '/comissoes/rastreio/plataformas/p1/codigos')
-          return route.fulfill({
-            json: {
-              data: {
-                affiliates: [
-                  { code: 'ANA12345', name: 'Ana Souza', pixel: ana },
-                  { code: 'BETO9999', name: 'Beto Lima', pixel: none },
-                ],
-              },
-            },
-          });
-        if (path === '/comissoes/rastreio/plataformas/p1/codigos/ANA12345') {
-          if (method === 'PUT') {
-            const body = route.request().postDataJSON();
-            puts.push(['ana', body]);
-            ana = {
-              version: ana.version + 1,
-              pixelId: body.pixelId,
-              configured: true,
-              tokenHint: '••••WXYZ',
-              isActive: body.isActive,
-              updatedAt: '2026-12-21T12:00:00.000Z',
-            };
-          }
-          return route.fulfill({ json: { data: ana } });
-        }
         if (path === '/comissoes/rastreio/plataformas/p1') {
           if (method === 'PUT') {
             const body = route.request().postDataJSON();
-            puts.push(['platform', body]);
-            platformPixel = {
-              version: platformPixel.version + 1,
-              pixelId: body.pixelId,
-              configured: true,
-              tokenHint: body.capiToken
-                ? `••••${body.capiToken.slice(-4)}`
-                : platformPixel.tokenHint,
-              isActive: body.isActive,
-              updatedAt: '2026-12-21T12:00:00.000Z',
-            };
+            puts.push(body);
+            platformPixel = saved(body, platformPixel);
+          }
+          if (method === 'DELETE') {
+            deletes.push(url.search);
+            platformPixel = none;
           }
           return route.fulfill({ json: { data: platformPixel } });
         }
-        if (path === '/comissoes/rastreio/meus')
-          return route.fulfill({ json: { data: { platforms: [] } } });
         return route.fulfill({ status: 404, json: { message: path } });
       });
       await page.goto(server.url.href);
       await page.getByRole('button', { name: 'Pixel', exact: true }).click();
       await page.getByLabel('ID do pixel').first().waitFor();
-      expect(await page.getByText('Ana Souza').count()).toBe(1);
-      // new pixel needs the token
-      await page.getByLabel('ID do pixel').first().fill('123456789012345');
+      // only the level's own pixel: no affiliate list, no active toggle, no remove before it exists
+      expect(await page.getByText('Pixel dos afiliados').count()).toBe(0);
+      expect(await page.getByText('Ativo: recebe').count()).toBe(0);
+      expect(await page.getByRole('switch').count()).toBe(0);
       expect(
-        await page
-          .getByRole('button', { name: 'Salvar pixel' })
-          .first()
-          .isDisabled(),
+        await page.getByRole('button', { name: 'Remover pixel' }).count(),
+      ).toBe(0);
+      await page.getByLabel('ID do pixel').fill('123456789012345');
+      expect(
+        await page.getByRole('button', { name: 'Salvar pixel' }).isDisabled(),
       ).toBe(true);
-      await page.getByLabel('Token da API de Conversões').first().fill(TOKEN);
-      await page.getByRole('button', { name: 'Salvar pixel' }).first().click();
+      await page.getByLabel('Token da API de Conversões').fill(TOKEN);
+      await page.getByRole('button', { name: 'Salvar pixel' }).click();
       await page
         .getByPlaceholder('••••WXYZ (em branco mantém o atual)')
-        .first()
         .waitFor();
-      expect(puts[0][1]).toMatchObject({
+      expect(puts[0]).toEqual({
         version: 0,
         pixelId: '123456789012345',
         capiToken: TOKEN,
       });
-      // the token is never rendered back
       expect(await page.content()).not.toContain(TOKEN);
-      expect(
-        await page.locator('input[type=password]').first().inputValue(),
-      ).toBe('');
-      // edit with blank token keeps it
-      await page.getByLabel('ID do pixel').first().fill('99999');
-      await page.getByRole('button', { name: 'Salvar pixel' }).first().click();
+      expect(await page.locator('input[type=password]').inputValue()).toBe('');
+      // blank token keeps it
+      await page.getByLabel('ID do pixel').fill('99999');
+      await page.getByRole('button', { name: 'Salvar pixel' }).click();
       await page.waitForFunction(() =>
         document.body.innerText.includes('Pixel salvo'),
       );
-      expect(puts[1][1]).toMatchObject({
-        version: 1,
-        pixelId: '99999',
-        capiToken: '',
-      });
-      // affiliate list: state and edit
-      expect(await page.getByText('Sem pixel').count()).toBeGreaterThan(0);
-      await page
-        .getByRole('button', { name: 'Editar pixel de Ana Souza' })
-        .click();
-      const aff = page.getByLabel('ID do pixel').nth(1);
-      await aff.fill('55555');
-      await page.getByLabel('Token da API de Conversões').nth(1).fill(TOKEN);
-      await page.getByRole('button', { name: 'Salvar pixel' }).nth(1).click();
-      await page.getByText('55555 ·', { exact: false }).waitFor();
-      expect(puts[2][0]).toBe('ana');
+      expect(puts[1]).toEqual({ version: 1, pixelId: '99999', capiToken: '' });
       if (process.env.PIXELS_SCREENSHOT_CSS)
         await page.screenshot({
           path: `/tmp/pixels-owner-${viewport.width}.png`,
           fullPage: true,
         });
+      // remove needs a confirmation click and sends the seen version
+      await page.getByRole('button', { name: 'Remover pixel' }).click();
+      expect(deletes).toEqual([]);
+      await page
+        .getByRole('button', { name: 'Confirmar remover pixel' })
+        .click();
+      await page.waitForFunction(() =>
+        document.body.innerText.includes('Pixel removido'),
+      );
+      expect(deletes).toEqual(['?version=2']);
+      expect(await page.getByLabel('ID do pixel').inputValue()).toBe('');
       await page.close();
     }
   } finally {
@@ -189,70 +160,88 @@ test('owner configures platform and affiliate pixels; the token is never shown a
   }
 }, 180000);
 
-test('affiliate edits only their own pixel per platform', async () => {
+test('participant edits only their own pixels (affiliate and coproducer), never the owner level', async () => {
   const { server, browser } = await serve();
   try {
-    const page = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-    });
-    page.setDefaultTimeout(30000);
-    let mine = none;
-    const puts = [];
-    await page.route('**/*', async (route) => {
-      const url = new URL(route.request().url());
-      if (url.hostname !== '127.0.0.1') return route.abort();
-      if (!url.pathname.startsWith('/api')) return route.continue();
-      const path = url.pathname.replace('/api', '');
-      if (path === '/auth/me') return route.fulfill({ json: me });
-      if (path === '/comissoes/rastreio/meus')
-        return route.fulfill({
-          json: {
-            data: {
-              platforms: [
-                {
-                  platformId: 'p9',
-                  name: 'Loja',
-                  code: 'ANA12345',
-                  pixel: mine,
-                },
-              ],
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      const page = await browser.newPage({ viewport });
+      page.setDefaultTimeout(30000);
+      const state = { indicacao: none, parceria: none };
+      const calls = [];
+      await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.hostname !== '127.0.0.1') return route.abort();
+        if (!url.pathname.startsWith('/api')) return route.continue();
+        const method = route.request().method();
+        const path = url.pathname.replace('/api', '');
+        if (path === '/auth/me') return route.fulfill({ json: me });
+        if (path === '/comissoes/rastreio/meus/p9')
+          return route.fulfill({
+            json: {
+              data: {
+                platformId: 'p9',
+                name: 'Loja',
+                affiliate: { code: 'ANA12345', pixel: state.indicacao },
+                coproducer: { pixel: state.parceria },
+              },
             },
-          },
-        });
-      if (path === '/comissoes/rastreio/meus/p9') {
-        if (route.request().method() === 'PUT') {
-          const body = route.request().postDataJSON();
-          puts.push(body);
-          mine = {
-            version: 1,
-            pixelId: body.pixelId,
-            configured: true,
-            tokenHint: '••••WXYZ',
-            isActive: true,
-            updatedAt: '2026-12-21T12:00:00.000Z',
-          };
+          });
+        const match = path.match(
+          /^\/comissoes\/rastreio\/meus\/p9\/(indicacao|parceria)$/,
+        );
+        if (match) {
+          const key = match[1];
+          if (method === 'PUT') {
+            const body = route.request().postDataJSON();
+            calls.push([method, key, body]);
+            state[key] = saved(body, state[key]);
+          }
+          if (method === 'DELETE') {
+            calls.push([method, key, url.search]);
+            state[key] = none;
+          }
+          return route.fulfill({ json: { data: state[key] } });
         }
-        return route.fulfill({ json: { data: mine } });
-      }
-      return route.fulfill({ status: 404, json: { message: path } });
-    });
-    await page.goto(server.url.href);
-    await page.getByText('Meu pixel Meta').waitFor();
-    await page.getByRole('button', { name: 'Configurar pixel' }).click();
-    await page.getByLabel('ID do pixel').fill('777777');
-    await page.getByLabel('Token da API de Conversões').fill(TOKEN);
-    await page.getByRole('button', { name: 'Salvar pixel' }).click();
-    await page.getByText('777777 · ativo', { exact: false }).waitFor();
-    expect(puts).toEqual([
-      { version: 0, pixelId: '777777', capiToken: TOKEN, isActive: true },
-    ]);
-    expect(await page.content()).not.toContain(TOKEN);
-    if (process.env.PIXELS_SCREENSHOT_CSS)
-      await page.screenshot({
-        path: '/tmp/pixels-affiliate-390.png',
-        fullPage: true,
+        return route.fulfill({ status: 404, json: { message: path } });
       });
-    await page.close();
+      await page.goto(`${server.url.href}?mode=participant`);
+      await page.getByRole('button', { name: 'Pixel', exact: true }).click();
+      await page.getByText('Meu pixel como afiliado').waitFor();
+      await page.getByText('Meu pixel como coprodutor').waitFor();
+      expect(await page.getByLabel('ID do pixel').count()).toBe(2);
+      expect(await page.getByText('Pixel da plataforma').count()).toBe(0);
+      await page.getByLabel('ID do pixel').nth(1).fill('777777');
+      await page.getByLabel('Token da API de Conversões').nth(1).fill(TOKEN);
+      await page.getByRole('button', { name: 'Salvar pixel' }).nth(1).click();
+      await page.waitForFunction(() =>
+        document.body.innerText.includes('Pixel salvo'),
+      );
+      expect(calls).toEqual([
+        [
+          'PUT',
+          'parceria',
+          { version: 0, pixelId: '777777', capiToken: TOKEN },
+        ],
+      ]);
+      expect(await page.content()).not.toContain(TOKEN);
+      if (process.env.PIXELS_SCREENSHOT_CSS)
+        await page.screenshot({
+          path: `/tmp/pixels-participant-${viewport.width}.png`,
+          fullPage: true,
+        });
+      await page.getByRole('button', { name: 'Remover pixel' }).click();
+      await page
+        .getByRole('button', { name: 'Confirmar remover pixel' })
+        .click();
+      await page.waitForFunction(() =>
+        document.body.innerText.includes('Pixel removido'),
+      );
+      expect(calls[1]).toEqual(['DELETE', 'parceria', '?version=1']);
+      await page.close();
+    }
   } finally {
     await browser.close();
     server.stop(true);

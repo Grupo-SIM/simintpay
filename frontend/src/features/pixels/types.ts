@@ -4,7 +4,6 @@ export type Pixel = {
   pixelId: string | null;
   configured: boolean;
   tokenHint: string | null;
-  isActive: boolean;
   updatedAt: string | null;
 };
 
@@ -12,14 +11,11 @@ export type PixelSaveInput = {
   pixelId: string;
   /** Em branco na edição mantém o token salvo. */
   capiToken: string;
-  isActive: boolean;
 };
 
-export type PixelAffiliate = { code: string; name: string; pixel: Pixel };
-
-export type MyPixelPlatform = {
-  platformId: string;
-  name: string;
-  code: string | null;
-  pixel: Pixel;
+/** Papéis de quem participa de uma plataforma ou oferta, cada um com o pixel pessoal. */
+export type PixelRole = 'affiliate' | 'coproducer';
+export type PixelRoles = {
+  affiliate: { pixel: Pixel } | null;
+  coproducer: { pixel: Pixel } | null;
 };

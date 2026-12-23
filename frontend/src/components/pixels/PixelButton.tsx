@@ -3,17 +3,22 @@
 import { useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { PixelDialog, type PixelProduct } from './PixelDialog';
+import { PixelDialog, type PixelMode, type PixelProduct } from './PixelDialog';
 
-/** Abre o pixel Meta da plataforma ou da oferta (dono aprovado ou admin). */
+/**
+ * Abre o pixel Meta: o do nível (dono aprovado ou admin) ou, em `participant`, só o pixel pessoal do
+ * afiliado/coprodutor que participa da plataforma ou oferta.
+ */
 export function PixelButton({
   product,
   productId,
+  mode = 'owner',
   disabled = false,
   iconOnly = false,
 }: {
   product: PixelProduct;
   productId: string;
+  mode?: PixelMode;
   disabled?: boolean;
   iconOnly?: boolean;
 }) {
@@ -41,6 +46,7 @@ export function PixelButton({
         <PixelDialog
           product={product}
           productId={productId}
+          mode={mode}
           onClose={() => setOpen(false)}
         />
       )}
