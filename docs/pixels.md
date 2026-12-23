@@ -61,6 +61,12 @@ devolve o pixel vazio (`configured: false`).
   oferta pode ser avulsa.
 - `GET /meus`: plataformas em que a pessoa é afiliada e/ou coprodutora:
   `{ platformId, name, affiliate: { code, pixel } | null, coproducer: { pixel } | null }`.
+- `GET /meus/ofertas`: ofertas em que a pessoa consta na lista de afiliados ou no acordo `OWN` de co-produção
+  **da própria oferta** (herança da plataforma não conta), de outros donos e com plataforma ativa em que ela
+  não é dona: `{ data: { offers: [{ offerId, name, roles: ('affiliate' | 'coproducer')[] }] } }`. Somente
+  leitura e mínimo: sem e-mail, comprador, líquido, percentuais nem outros participantes. Vazio para dono,
+  admin e conta não aprovada. É a entrada da UI para quem participa só de uma oferta (por exemplo, coprodutor
+  que consta apenas no acordo da oferta e por isso não aparece no catálogo de plataformas).
 - `GET /meus/:platformId` e `GET /meus/ofertas/:offerId`: papéis da pessoa naquela plataforma/oferta (403 se
   não participa). Na oferta, só a lista própria dela conta.
 - `GET|PUT|DELETE /meus/:platformId/:papel` e `/meus/ofertas/:offerId/:papel`: o pixel pessoal. `:papel` é
@@ -111,7 +117,11 @@ Botão "Pixel" em plataforma e oferta, com dois modos no mesmo diálogo "Pixel M
   afiliados e sem alternar ativo. Dono da plataforma vê o botão também nas ofertas dela.
 - Afiliado e coprodutor (plataformas em que participam, marcadas como compartilhadas no catálogo): o mesmo
   botão abre uma seção por papel ("Meu pixel como afiliado" e "Meu pixel como coprodutor") só com os dados
-  da própria pessoa. A antiga seção "Meu pixel Meta" do relatório de recebimentos foi removida (redundante).
+  da própria pessoa. A antiga seção "Meu pixel Meta" do relatório de recebimentos foi removida (redundante) e não volta: os dois
+  caminhos são a página de plataformas (botão "Pixel" nas compartilhadas) e a seção "Ofertas em que participo".
+- Seção "Ofertas em que participo" na listagem de ofertas (acima da tabela, só aparece quando há alguma):
+  nome da oferta, papéis (Afiliado/Coprodutor) e o botão "Pixel" em modo participante, que edita só o pixel
+  pessoal daquela oferta. Cobre o afiliado e o coprodutor que constam só na oferta.
 
 ## Publicação
 
