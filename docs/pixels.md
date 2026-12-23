@@ -1,4 +1,4 @@
-# Pixels Meta por plataforma, oferta e afiliado
+# Pixels Meta por plataforma, oferta, coprodutor e afiliado
 
 A SimIntPay **só guarda e serve** pixels Meta (ID do pixel + token da API de Conversões, CAPI). Quem dispara
 os eventos (navegador e CAPI) é o integrador, hoje o Rastrewin; o token também será usado no futuro pelo
@@ -6,44 +6,67 @@ rastreio do checkout. Código e implementação: `backend/src/modules/pixel/`.
 
 ## Modelo
 
-- `PixelConfig` (chave `scopeKey` única): `platform:<platformId>`, `offer:<offerId>` ou
-  `affiliate:<platformId>:<userId>`. Campos: `level` (`platform` | `offer` | `affiliate`), `pixelId`
-  (`^[0-9]{5,25}$`), `tokenCipher`, `tokenHint` (`••••abcd`), `isActive`, `version`, `actorId`.
-  Migration aditiva `20261221150000_pixel_configs`.
+- `PixelConfig` (chave `scopeKey` única), com `level` (`platform` | `offer` | `coproducer` | `affiliate`):
+  - `platform:<platformId>` e `offer:<offerId>`: pixel do nível (a oferta pode ser **avulsa**, sem plataforma
+    ativa: `platformId` é nulo só nesse caso);
+  - `coproducer:<platformId>:<userId>` e `affiliate:<platformId>:<userId>`: pixel pessoal por plataforma;
+  - `coproducer-offer:<offerId>:<userId>` e `affiliate-offer:<offerId>:<userId>`: pixel pessoal da pessoa
+    em uma oferta (`offerId` preenchido junto de `userId`).
+    Campos: `pixelId` (`^[0-9]{5,25}$`), `tokenCipher`, `tokenHint` (`••••abcd`), `version`, `actorId`.
+    `isActive` segue na tabela por compatibilidade, mas **pixel salvo é sempre ativo**: não há desativar, só
+    remover. Migrations aditivas `20261221150000_pixel_configs` e `20261222120000_pixel_coproducer_and_removal`.
 - O token é cifrado com o mesmo mecanismo dos segredos de plataforma (`encryptPlatformSecret`, AES-256-GCM,
   chave `PLATFORM_CONFIG_ENCRYPTION_KEY`). **Nunca volta em leitura de tela**: só `tokenHint` e
   `configured`. Só o endpoint servidor a servidor abaixo o devolve decifrado.
-- `PixelConfigRevision`: auditoria imutável de cada versão aceita (quem alterou, `tokenChanged`, sem token).
-- Afiliado é por `(platformId, userId)`, o mesmo pixel vale em todas as listas (plataforma e ofertas) em
-  que a pessoa consta.
+- `PixelConfigRevision`: auditoria imutável de cada versão aceita (quem alterou, `tokenChanged`, `removed`,
+  sem token). Remover apaga o pixel e o token e grava uma revisão `removed`; recriar continua a numeração.
 
-## Regras
+## Regras de edição
 
-- Criação exige o token; na edição, token em branco mantém o salvo. Versão otimista como nos acordos
-  (`version` do corpo = versão salva, senão 409). `isActive: false` desativa sem apagar.
-- Permissões (sessão; o token de integração **não configura**):
-  - Admin ativo edita qualquer nível.
-  - Dono aprovado da plataforma edita o da plataforma, o das suas ofertas e o dos afiliados dela.
-  - Afiliado (consta na lista de afiliados da plataforma ou de uma oferta dela; nunca o dono) edita só o seu,
-    por plataforma.
-- Vale a **união** dos níveis que se aplicam à venda ou visita (plataforma + oferta + afiliado), sempre
-  aditiva ao que o integrador já tem; um `pixelId` repetido sai uma só vez (vence o nível mais geral).
+Criação exige o token; na edição, token em branco mantém o salvo. Versão otimista (`version` do corpo ou da
+query do DELETE = versão salva, senão 409). Permissões (sessão; o token de integração **não configura**):
+
+- **Plataforma**: admin ativo e dono aprovado da plataforma.
+- **Oferta**: admin ativo, dono aprovado da oferta e dono aprovado da **plataforma da oferta** (qualquer oferta
+  dela, mesmo de outro dono). Oferta avulsa: só o dono dela e admin.
+- **Afiliado** e **coprodutor**: cada um edita **somente o seu**, nunca o do dono nem o de outra pessoa; dono e
+  admin **não** editam nem leem o pixel pessoal deles (só existe o caminho "meus").
+  - Afiliado: consta na lista de afiliados da plataforma ou de uma oferta dela (nunca o dono).
+  - Coprodutor: consta em acordo de co-produção `OWN` da plataforma ou de uma oferta dela (nunca o dono).
+  - No pixel **da oferta**, só quem consta na lista/acordo da própria oferta edita; participação herdada da
+    plataforma continua usando o pixel da plataforma da pessoa e não cria pixel na oferta.
+
+## Precedência e união (decidida pelo track)
+
+A SimIntPay **devolve todos os níveis que se aplicam** e não aplica regra de substituição entre eles. Quem
+decide o destino é o track, na ordem do mais para o menos específico:
+
+1. **afiliado** > **oferta** > **plataforma**: o nível mais específico existente vence e os menos específicos
+   não recebem;
+2. **coprodutor** recebe junto do nível "dono" que vencer (oferta ou plataforma), mas **não** recebe quando há
+   pixel de afiliado.
+
+Dentro de uma mesma pessoa, a SimIntPay já resolve o mais específico: com `offer` válido, o pixel da pessoa
+naquela oferta (se ela consta na lista da oferta) substitui o pixel dela na plataforma; sem o da oferta, vale
+o da plataforma. A resposta traz um item por pessoa. Pixel da oferta é independente do da plataforma.
 
 ## Endpoints de sessão
 
 Prefixo `/comissoes/rastreio` (neutro de propósito: bloqueadores de anúncio barram "pixel", "afiliado" e
-"affiliate" no caminho). Corpo do PUT: `{ version, pixelId, capiToken?, isActive? }`. Resposta:
-`{ data: { version, pixelId, configured, tokenHint, isActive, updatedAt } }`.
+"affiliate" no caminho). Corpo do PUT: `{ version, pixelId, capiToken? }`. Resposta:
+`{ data: { version, pixelId, configured, tokenHint, updatedAt } }`. O DELETE usa `?version=<versão vista>` e
+devolve o pixel vazio (`configured: false`).
 
-- `GET|PUT /comissoes/rastreio/plataformas/:platformId` e `GET|PUT /comissoes/rastreio/ofertas/:id`.
-  Oferta fora de plataforma ativa: 400.
-- `GET /comissoes/rastreio/plataformas/:platformId/codigos`: afiliados da plataforma e das ofertas dela
-  (`code`, `name`, `pixel`), sem e-mail, para o dono ver o estado de cada um.
-- `GET|PUT /comissoes/rastreio/plataformas/:platformId/codigos/:code`: dono/admin edita um afiliado pelo
-  código público (nunca por e-mail ou id).
-- `GET /comissoes/rastreio/meus`: plataformas em que a pessoa é afiliada (`platformId`, `name`, `code`,
-  `pixel`).
-- `GET|PUT /comissoes/rastreio/meus/:platformId`: o afiliado edita o próprio pixel.
+- `GET|PUT|DELETE /plataformas/:platformId` e `GET|PUT|DELETE /ofertas/:id` (dono/admin, conforme acima). A
+  oferta pode ser avulsa.
+- `GET /meus`: plataformas em que a pessoa é afiliada e/ou coprodutora:
+  `{ platformId, name, affiliate: { code, pixel } | null, coproducer: { pixel } | null }`.
+- `GET /meus/:platformId` e `GET /meus/ofertas/:offerId`: papéis da pessoa naquela plataforma/oferta (403 se
+  não participa). Na oferta, só a lista própria dela conta.
+- `GET|PUT|DELETE /meus/:platformId/:papel` e `/meus/ofertas/:offerId/:papel`: o pixel pessoal. `:papel` é
+  `indicacao` (afiliado) ou `parceria` (coprodutor); segmentos neutros pelo mesmo motivo do prefixo.
+
+Não há mais edição do pixel de afiliado por dono/admin (rotas `.../codigos` removidas).
 
 ## Endpoint servidor a servidor (contrato com o Rastrewin)
 
@@ -66,9 +89,15 @@ o token da CAPI nunca sai para o navegador.
 }
 ```
 
-- Só pixels ativos, na ordem plataforma, oferta, afiliado; sem repetir `pixelId`.
+- `level`: `platform` | `offer` | `coproducer` | `affiliate`, nessa ordem; sem repetir `pixelId` (vence o nível
+  mais geral). Pixel salvo é sempre ativo.
+- `coproducer`: os coprodutores aprovados do acordo da plataforma; com `offer` válido, o acordo `OWN` da oferta
+  **substitui** o da plataforma (mesma regra da liquidação). Um item por pessoa.
 - `aff` (código da plataforma, `^[A-Za-z0-9_-]{3,40}$`) desconhecido, inválido, de pessoa inativa ou removida
   das listas, e `offer` desconhecida ou de outra plataforma, simplesmente não contribuem: nunca há erro.
+- **Oferta avulsa** (sem plataforma ativa) nunca é devolvida: o token é de uma plataforma e a oferta só é
+  resolvida por ela quando a posse a liga àquela plataforma (a mesma resolução da captura de afiliados e
+  co-produção). Assim o token de uma plataforma jamais lê o pixel de oferta alheia.
 - `Cache-Control: no-store`.
 - `pixels:read` entra nos escopos padrão (plataformas sem `INBOUND_OPERATIONS`). Plataformas com
   `INBOUND_OPERATIONS` explícito precisam que o admin acrescente `pixels:read` (a lista substitui os
@@ -76,12 +105,16 @@ o token da CAPI nunca sai para o navegador.
 
 ## Interface
 
-Botão "Pixel" ao lado de "Participações" (plataforma e oferta, dono/admin): diálogo com o pixel do nível
-e, na plataforma, a lista de afiliados com ID, situação (sem pixel, ativo, desativado) e edição. O afiliado
-edita o próprio pixel por plataforma em "Meu pixel Meta", na seção "Afiliado" do relatório.
+Botão "Pixel" em plataforma e oferta, com dois modos no mesmo diálogo "Pixel Meta":
+
+- Dono/admin: só o pixel do próprio nível (ID, token, salvar, "Remover pixel" com confirmação), sem lista de
+  afiliados e sem alternar ativo. Dono da plataforma vê o botão também nas ofertas dela.
+- Afiliado e coprodutor (plataformas em que participam, marcadas como compartilhadas no catálogo): o mesmo
+  botão abre uma seção por papel ("Meu pixel como afiliado" e "Meu pixel como coprodutor") só com os dados
+  da própria pessoa. A antiga seção "Meu pixel Meta" do relatório de recebimentos foi removida (redundante).
 
 ## Publicação
 
-Aplicar `20261221150000_pixel_configs` (aditiva) antes do backend; depois o frontend. Garantir
-`PLATFORM_CONFIG_ENCRYPTION_KEY` (já exigida pelas integrações) e liberar `pixels:read` ao Rastrewin se a
-plataforma dele tiver `INBOUND_OPERATIONS` configurado.
+Aplicar `20261221150000_pixel_configs` e `20261222120000_pixel_coproducer_and_removal` (aditivas) antes do
+backend; depois o frontend. Garantir `PLATFORM_CONFIG_ENCRYPTION_KEY` (já exigida pelas integrações) e liberar
+`pixels:read` ao Rastrewin se a plataforma dele tiver `INBOUND_OPERATIONS` configurado.
