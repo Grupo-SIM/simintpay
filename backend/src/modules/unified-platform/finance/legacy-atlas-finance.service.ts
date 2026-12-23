@@ -1,3 +1,4 @@
+import { walletUserBuckets } from '../../../application/services/wallet-balance-report';
 import { PlatformFinanceService } from './platform-finance.service';
 import { Injectable } from '@nestjs/common';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -46,6 +47,7 @@ export class InternalAtlasFinanceService {
         availableBalance: 0,
         pendingWithdraws: 0,
         lockedBalance: 0,
+        atlas: { balance: 0, available: 0, pendingWithdraws: 0 },
       };
     }
 
@@ -63,6 +65,14 @@ export class InternalAtlasFinanceService {
       wdPending._sum.grossAmount ?? wdPending._sum.amount ?? 0,
     );
 
+    // Share of the wallet that belongs to the Atlas platform (same attribution as the admin balance
+    // report). The wallet totals above are pooled across every platform of the person.
+    const atlasBucket = (
+      await walletUserBuckets(this.prisma as never, userIds[0])
+    ).find((bucket) => bucket.key === 'ATLAS');
+    const fromCents = (cents: number | undefined) =>
+      Number(((cents ?? 0) / 100).toFixed(2));
+
     return {
       userExists: true,
       availableBalance: Math.max(
@@ -71,6 +81,11 @@ export class InternalAtlasFinanceService {
       ),
       pendingWithdraws: Number(pendingGross.toFixed(2)),
       lockedBalance: Number(lockedNet.toFixed(2)),
+      atlas: {
+        balance: fromCents(atlasBucket?.balanceCents),
+        available: fromCents(atlasBucket?.availableCents),
+        pendingWithdraws: fromCents(atlasBucket?.pendingWithdrawalsCents),
+      },
     };
   }
   async requestWithdraw(
