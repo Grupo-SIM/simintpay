@@ -115,6 +115,10 @@ export class AffiliateService {
       ...saved.affiliates.map((a) => a.userId),
       ...(platform?.affiliates ?? []).map((a) => a.userId),
     ];
+    // Código padrão do dono: vai nos anúncios dele para vencer o último clique, sem comissão.
+    const ownerCode = scope.platformId
+      ? await ensureAffiliateCode(tx, scope.platformId, scope.ownerId)
+      : null;
     const [people, codes] = await Promise.all([
       this.people(tx, ids),
       this.codes(tx, scope.platformId),
@@ -129,6 +133,7 @@ export class AffiliateService {
         version: saved.version,
         defaultPercentageBps: saved.defaultPercentageBps,
         commissionOnRenewals: saved.commissionOnRenewals,
+        ownerCode,
         ...(product === 'plataformas'
           ? { linkBaseUrls: saved.linkBaseUrls }
           : {}),

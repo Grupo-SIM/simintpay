@@ -54,6 +54,13 @@ cadastro, `AffiliateCommission`) e da co-produção. Código e implementação: 
 - Ebook (`EBOOK_V1`): o acerto é por manifesto, com afiliados do próprio manifesto; os afiliados
   deste contrato **não** se aplicam a ele.
 
+## Código padrão do dono
+
+O dono da plataforma tem um `AffiliateCode` próprio (criado na primeira leitura do acordo de afiliados,
+`ownerCode` no GET/PUT de plataforma e oferta). Serve para os anúncios dele: com `aff=<ownerCode>` o
+Rastrewin atribui o último clique ao dono em vez de um afiliado anterior. Não gera comissão (dono como
+afiliado continua sem comissão) e o código resolve o nome do dono em `GET /platforms/:tag/affiliates`.
+
 ## Nomes por código (integrador)
 
 `GET /platforms/:tag/affiliates?code=A&code=B` (escopo `affiliates:read`, só token de integração da

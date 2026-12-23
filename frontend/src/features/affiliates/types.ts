@@ -19,6 +19,8 @@ export type AffiliateAgreement = {
   defaultPercentageBps: number | null;
   /** Plataforma: boolean. Oferta: null = usar a da plataforma. */
   commissionOnRenewals: boolean | null;
+  /** Código padrão do dono: sem comissão, serve para vencer o último clique nos anúncios dele. */
+  ownerCode?: string | null;
   linkBaseUrls?: string[];
   affiliates: Affiliate[];
   inherited?: {
