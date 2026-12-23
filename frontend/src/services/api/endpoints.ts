@@ -16,6 +16,8 @@ export const endpoints = {
     /** Papéis do usuário (afiliado/coprodutor) na plataforma ou oferta. */
     minePlatform: (platformId: string) =>
       `/comissoes/rastreio/meus/${encodeURIComponent(platformId)}`,
+    /** Ofertas em que o usuário consta na lista ou no acordo próprio (id, nome e papéis). */
+    mineOffers: '/comissoes/rastreio/meus/ofertas',
     mineOffer: (offerId: string) =>
       `/comissoes/rastreio/meus/ofertas/${encodeURIComponent(offerId)}`,
     /** `indicacao` = afiliado, `parceria` = coprodutor. */

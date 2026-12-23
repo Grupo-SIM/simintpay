@@ -247,3 +247,124 @@ test('participant edits only their own pixels (affiliate and coproducer), never 
     server.stop(true);
   }
 }, 180000);
+
+test('offer participation entry lists only own offers (also offer-only coproducer) and opens the participant dialog', async () => {
+  const { server, browser } = await serve();
+  try {
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      const page = await browser.newPage({ viewport });
+      page.setDefaultTimeout(30000);
+      const state = { indicacao: none, parceria: none };
+      const calls = [];
+      const offers = [
+        { offerId: 'o7', name: 'Curso avançado', roles: ['affiliate'] },
+        { offerId: 'o8', name: 'Mentoria', roles: ['coproducer'] },
+      ];
+      await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.hostname !== '127.0.0.1') return route.abort();
+        if (!url.pathname.startsWith('/api')) return route.continue();
+        const method = route.request().method();
+        const path = url.pathname.replace('/api', '');
+        if (path === '/auth/me') return route.fulfill({ json: me });
+        if (path === '/comissoes/rastreio/meus/ofertas')
+          return route.fulfill({ json: { data: { offers } } });
+        if (path === '/comissoes/rastreio/meus/ofertas/o8')
+          return route.fulfill({
+            json: {
+              data: {
+                offerId: 'o8',
+                affiliate: null,
+                coproducer: { pixel: state.parceria },
+              },
+            },
+          });
+        const match = path.match(
+          /^\/comissoes\/rastreio\/meus\/ofertas\/o8\/parceria$/,
+        );
+        if (match) {
+          if (method === 'PUT') {
+            const body = route.request().postDataJSON();
+            calls.push([method, body]);
+            state.parceria = saved(body, state.parceria);
+          }
+          return route.fulfill({ json: { data: state.parceria } });
+        }
+        return route.fulfill({ status: 404, json: { message: path } });
+      });
+      await page.goto(`${server.url.href}?mode=offers`);
+      await page.getByText('Ofertas em que participo').first().waitFor();
+      await page.getByText('Curso avançado').waitFor();
+      await page.getByText('Mentoria').waitFor();
+      expect(await page.getByText('Afiliado', { exact: true }).count()).toBe(1);
+      expect(await page.getByText('Coprodutor', { exact: true }).count()).toBe(
+        1,
+      );
+      if (process.env.PIXELS_SCREENSHOT_CSS)
+        await page.screenshot({
+          path: `/tmp/pixels-offers-list-${viewport.width}.png`,
+          fullPage: true,
+        });
+      // the offer-only coproducer opens only their own pixel, never the owner level
+      await page
+        .getByRole('button', { name: 'Pixel', exact: true })
+        .nth(1)
+        .click();
+      await page.getByText('Meu pixel como coprodutor').waitFor();
+      expect(await page.getByText('Meu pixel como afiliado').count()).toBe(0);
+      expect(
+        await page.getByRole('heading', { name: 'Pixel da oferta' }).count(),
+      ).toBe(0);
+      await page.getByLabel('ID do pixel').fill('555555');
+      await page.getByLabel('Token da API de Conversões').fill(TOKEN);
+      await page.getByRole('button', { name: 'Salvar pixel' }).click();
+      await page.waitForFunction(() =>
+        document.body.innerText.includes('Pixel salvo'),
+      );
+      expect(calls).toEqual([
+        ['PUT', { version: 0, pixelId: '555555', capiToken: TOKEN }],
+      ]);
+      expect(await page.content()).not.toContain(TOKEN);
+      if (process.env.PIXELS_SCREENSHOT_CSS)
+        await page.screenshot({
+          path: `/tmp/pixels-offers-dialog-${viewport.width}.png`,
+          fullPage: true,
+        });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.stop(true);
+  }
+}, 180000);
+
+test('offer participation entry renders nothing without participations', async () => {
+  const { server, browser } = await serve();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    page.setDefaultTimeout(30000);
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname !== '127.0.0.1') return route.abort();
+      if (!url.pathname.startsWith('/api')) return route.continue();
+      const path = url.pathname.replace('/api', '');
+      if (path === '/auth/me') return route.fulfill({ json: me });
+      if (path === '/comissoes/rastreio/meus/ofertas')
+        return route.fulfill({ json: { data: { offers: [] } } });
+      return route.fulfill({ status: 404, json: { message: path } });
+    });
+    await page.goto(`${server.url.href}?mode=offers`);
+    await page.waitForResponse((r) => r.url().endsWith('/meus/ofertas'));
+    await page.waitForTimeout(300);
+    expect(await page.getByText('Ofertas em que participo').count()).toBe(0);
+    await page.close();
+  } finally {
+    await browser.close();
+    server.stop(true);
+  }
+}, 60000);

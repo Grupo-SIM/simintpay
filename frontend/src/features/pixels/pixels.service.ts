@@ -1,6 +1,12 @@
 import type { ApiClient } from '@/services/api/api.client';
 import { parsePixel } from './pixels';
-import type { Pixel, PixelRoles, PixelSaveInput } from './types';
+import type {
+  ParticipatingOffer,
+  Pixel,
+  PixelRole,
+  PixelRoles,
+  PixelSaveInput,
+} from './types';
 
 export async function getPixel(api: ApiClient, path: string): Promise<Pixel> {
   const response = await api.get<{ data: unknown }>(path, {
@@ -55,4 +61,27 @@ export async function getPixelRoles(
       ? { pixel: parsePixel(data.coproducer.pixel) }
       : null,
   };
+}
+
+/** Ofertas em que o usuário é afiliado e/ou coprodutor pela lista ou acordo da própria oferta. */
+export async function getParticipatingOffers(
+  api: ApiClient,
+  path: string,
+): Promise<ParticipatingOffer[]> {
+  const response = await api.get<{
+    data?: {
+      offers?: { offerId?: unknown; name?: unknown; roles?: unknown }[];
+    };
+  }>(path, { cache: 'no-store' });
+  return (response?.data?.offers ?? []).flatMap((offer) => {
+    const roles = (Array.isArray(offer.roles) ? offer.roles : []).filter(
+      (role): role is PixelRole =>
+        role === 'affiliate' || role === 'coproducer',
+    );
+    return typeof offer.offerId === 'string' &&
+      typeof offer.name === 'string' &&
+      roles.length
+      ? [{ offerId: offer.offerId, name: offer.name, roles }]
+      : [];
+  });
 }

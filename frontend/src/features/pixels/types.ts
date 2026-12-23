@@ -19,3 +19,10 @@ export type PixelRoles = {
   affiliate: { pixel: Pixel } | null;
   coproducer: { pixel: Pixel } | null;
 };
+
+/** Oferta em que o usuário participa (somente leitura, sem dados de terceiros). */
+export type ParticipatingOffer = {
+  offerId: string;
+  name: string;
+  roles: PixelRole[];
+};

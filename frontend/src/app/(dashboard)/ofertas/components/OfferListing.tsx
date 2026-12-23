@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmActionButton } from '@/components/ui/ConfirmActionButton';
 import { useToast } from '@/components/ui/Toast';
 import { ParticipationsButton } from '@/components/participations';
-import { PixelButton } from '@/components/pixels';
+import { ParticipatingOffers, PixelButton } from '@/components/pixels';
 import { ActionButton } from '@/app/(dashboard)/relatorio/components/ActionButton';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { endpoints } from '@/services/api/endpoints';
@@ -321,6 +321,7 @@ export function OfferListing({
         theme={theme}
         onChange={onFiltersChange}
       />
+      <ParticipatingOffers />
       {!query.isPending && query.isError ? (
         <div
           role="alert"
