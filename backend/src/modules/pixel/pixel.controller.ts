@@ -24,7 +24,7 @@ import { PixelService } from './pixel.service';
 import { parseRemovalVersion, selfRoles, type SelfRole } from './pixel';
 
 /**
- * Meta pixels of a platform and an offer (owner/admin), and each affiliate's/coproducer's own. Session only: integration tokens never
+ * Meta pixels of a platform and an offer (owner/admin), each affiliate's/coproducer's own and, for the owner/admin, the pixel of each listed person of the level. Session only: integration tokens never
  * configure them. The path avoids "pixel", "afiliado" and "affiliate" on purpose (ad blockers such as
  * EasyList/EasyPrivacy block them with `net::ERR_BLOCKED_BY_CLIENT`); `rastreio` sits under `comissoes`.
  */
@@ -92,6 +92,127 @@ export class PixelController {
     return this.service.removeOffer(
       actor.sub,
       id,
+      parseRemovalVersion(version),
+    );
+  }
+
+  // People of a level (owner/admin manage the pixel of each listed affiliate/coproducer). `ref` is the
+  // opaque person reference (see `personRef`); `papel` is `indicacao` or `parceria`.
+  @Get('plataformas/:platformId/pessoas')
+  @Header('Cache-Control', 'no-store')
+  listPlatformPeople(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+  ) {
+    return this.service.listPeople(actor.sub, { platformId: id });
+  }
+
+  @Get('ofertas/:id/pessoas')
+  @Header('Cache-Control', 'no-store')
+  listOfferPeople(@CurrentUser() actor: JwtPayload, @Param('id') id: string) {
+    return this.service.listPeople(actor.sub, { offerId: id });
+  }
+
+  @Get('plataformas/:platformId/pessoas/:ref/:papel')
+  @Header('Cache-Control', 'no-store')
+  getPlatformPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+  ) {
+    return this.service.getPerson(
+      actor.sub,
+      { platformId: id },
+      selfRole(papel),
+      ref,
+    );
+  }
+
+  @Put('plataformas/:platformId/pessoas/:ref/:papel')
+  @Header('Cache-Control', 'no-store')
+  savePlatformPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.savePerson(
+      actor.sub,
+      { platformId: id },
+      selfRole(papel),
+      ref,
+      body,
+    );
+  }
+
+  @Delete('plataformas/:platformId/pessoas/:ref/:papel')
+  @Header('Cache-Control', 'no-store')
+  removePlatformPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+    @Query('version') version?: string,
+  ) {
+    return this.service.removePerson(
+      actor.sub,
+      { platformId: id },
+      selfRole(papel),
+      ref,
+      parseRemovalVersion(version),
+    );
+  }
+
+  @Get('ofertas/:id/pessoas/:ref/:papel')
+  @Header('Cache-Control', 'no-store')
+  getOfferPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+  ) {
+    return this.service.getPerson(
+      actor.sub,
+      { offerId: id },
+      selfRole(papel),
+      ref,
+    );
+  }
+
+  @Put('ofertas/:id/pessoas/:ref/:papel')
+  @Header('Cache-Control', 'no-store')
+  saveOfferPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.savePerson(
+      actor.sub,
+      { offerId: id },
+      selfRole(papel),
+      ref,
+      body,
+    );
+  }
+
+  @Delete('ofertas/:id/pessoas/:ref/:papel')
+  @Header('Cache-Control', 'no-store')
+  removeOfferPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+    @Query('version') version?: string,
+  ) {
+    return this.service.removePerson(
+      actor.sub,
+      { offerId: id },
+      selfRole(papel),
+      ref,
       parseRemovalVersion(version),
     );
   }

@@ -18,6 +18,8 @@ import {
   coproducerKey,
   coproducerOfferKey,
   offerKey,
+  PERSON_REF,
+  personRef,
   platformKey,
   presentPixel,
   tokenHint,
@@ -498,6 +500,169 @@ export class PixelService {
           : null,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * People of one level (platform or offer) that the owner/admin manages: owner scope plus the level's
+   * own affiliate list or OWN coproduction agreement (never inherited participation). A standalone
+   * offer has no platform to serve a pixel, so it has no manageable people.
+   */
+  private async peopleScope(tx: Tx, actorId: string, target: Target) {
+    if (target.offerId) {
+      const { platformId } = await this.offerScope(tx, actorId, target.offerId);
+      return platformId ? { platformId, offerId: target.offerId } : null;
+    }
+    await this.platformScope(tx, actorId, target.platformId!);
+    return { platformId: target.platformId!, offerId: undefined };
+  }
+
+  private async listedUsers(
+    tx: Tx,
+    scope: { platformId: string; offerId?: string },
+    role: SelfRole,
+  ) {
+    const product = scope.offerId ? 'ofertas' : 'plataformas';
+    const productId = scope.offerId ?? scope.platformId;
+    const key = { product_productId: { product, productId } };
+    const row =
+      role === 'affiliate'
+        ? await tx.affiliateAgreement.findUnique({ where: key })
+        : await tx.coproductionAgreement.findUnique({ where: key });
+    if (!row || ('mode' in row && row.mode !== 'OWN')) return [];
+    const list =
+      role === 'affiliate'
+        ? (row as { affiliates: unknown }).affiliates
+        : (row as { participants: unknown }).participants;
+    const ids = ((Array.isArray(list) ? list : []) as { userId?: string }[])
+      .map((p) => p.userId)
+      .filter((id): id is string => typeof id === 'string');
+    return tx.user.findMany({
+      where: { id: { in: ids }, isActive: true, isPurged: false },
+      select: { id: true, email: true },
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  /** Pixel state of every listed affiliate and coproducer of the level: no e-mail, no token. */
+  listPeople(actorId: string, target: Target) {
+    return this.prisma.$transaction(async (tx) => {
+      const scope = await this.peopleScope(tx, actorId, target);
+      if (!scope) return { data: { people: [] } };
+      const roles = ['affiliate', 'coproducer'] as const;
+      const listed = await Promise.all(
+        roles.map(async (role) => ({
+          role,
+          users: await this.listedUsers(tx, scope, role),
+        })),
+      );
+      const rows = await tx.pixelConfig.findMany({
+        where: {
+          scopeKey: {
+            in: listed.flatMap(({ role, users }) =>
+              users.map((u) => this.selfKey(role, scope, u.id)),
+            ),
+          },
+        },
+      });
+      const byKey = new Map(rows.map((r) => [r.scopeKey, r]));
+      return {
+        data: {
+          people: listed.flatMap(({ role, users }) =>
+            users.map((u) => {
+              const pixel = presentPixel(
+                byKey.get(this.selfKey(role, scope, u.id)) ?? null,
+              );
+              return {
+                ref: personRef(u.email),
+                role,
+                configured: pixel.configured,
+                pixelId: pixel.pixelId,
+                tokenHint: pixel.tokenHint,
+                version: pixel.version,
+              };
+            }),
+          ),
+        },
+      };
+    });
+  }
+
+  /** Resolves a listed person of the level by opaque reference; unlisted people are 404. */
+  private async listedPerson(
+    tx: Tx,
+    actorId: string,
+    target: Target,
+    role: SelfRole,
+    ref: string,
+  ) {
+    const scope = await this.peopleScope(tx, actorId, target);
+    if (!scope)
+      throw new NotFoundException(
+        'Oferta avulsa não tem pixel de participantes',
+      );
+    const user = PERSON_REF.test(ref)
+      ? (await this.listedUsers(tx, scope, role)).find(
+          (u) => personRef(u.email) === ref,
+        )
+      : undefined;
+    if (!user)
+      throw new NotFoundException('Pessoa não consta na lista deste nível');
+    return {
+      key: this.selfKey(role, scope, user.id),
+      meta: {
+        level: role,
+        platformId: scope.platformId,
+        offerId: scope.offerId,
+        userId: user.id,
+      } satisfies Meta,
+    };
+  }
+
+  /** Owner/admin reads one listed person's pixel (hint only, never the token). */
+  getPerson(actorId: string, target: Target, role: SelfRole, ref: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const { key } = await this.listedPerson(tx, actorId, target, role, ref);
+      return { data: await this.read(tx, key) };
+    });
+  }
+
+  /** Owner/admin sets or replaces a listed person's pixel; the revision records the owner/admin. */
+  savePerson(
+    actorId: string,
+    target: Target,
+    role: SelfRole,
+    ref: string,
+    body: unknown,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const { key, meta } = await this.listedPerson(
+        tx,
+        actorId,
+        target,
+        role,
+        ref,
+      );
+      return this.write(tx, key, meta, actorId, body);
+    });
+  }
+
+  removePerson(
+    actorId: string,
+    target: Target,
+    role: SelfRole,
+    ref: string,
+    version: number,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const { key, meta } = await this.listedPerson(
+        tx,
+        actorId,
+        target,
+        role,
+        ref,
+      );
+      return this.remove(tx, key, meta, actorId, version);
+    });
   }
 
   /** Platforms where the actor is an affiliate and/or coproducer, each role with the actor's own pixel. */

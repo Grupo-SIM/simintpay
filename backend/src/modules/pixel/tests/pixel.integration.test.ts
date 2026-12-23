@@ -1,5 +1,6 @@
 import { expect } from 'bun:test';
 import { PixelService } from '../pixel.service';
+import { personRef } from '../pixel';
 import { fixture, run } from '../../affiliate/tests/affiliate-fixture.test';
 
 process.env.PLATFORM_CONFIG_ENCRYPTION_KEY ??= 'ab'.repeat(32);
@@ -505,5 +506,263 @@ run(
       data: { isActive: false },
     });
     expect(await mine(co2.id)).toEqual([]);
+  },
+);
+
+run(
+  'pixel: owner/admin list and edit the pixel of each listed person, never read the token, only listed people',
+  async () => {
+    const f = await setup();
+    const { pixels, platform, offer, owner, admin, outsider, aff1, aff2, co1 } =
+      f;
+    const plat = { platformId: platform.id };
+    const off = { offerId: offer.id };
+    const refOf = (u: { email: string }) => personRef(u.email);
+
+    // listing: one entry per person and role, no e-mail, no user id, no token
+    const listed = await pixels.listPeople(owner.id, plat);
+    expect(listed.data.people).toEqual([
+      expect.objectContaining({
+        ref: refOf(aff1),
+        role: 'affiliate',
+        configured: false,
+        pixelId: null,
+      }),
+      expect.objectContaining({
+        ref: refOf(co1),
+        role: 'coproducer',
+        configured: false,
+      }),
+    ]);
+    const text = JSON.stringify(listed);
+    for (const secret of [aff1.email, co1.email, aff1.id, co1.id])
+      expect(text).not.toContain(secret);
+
+    // owner and admin configure; the revision records who changed, without the token
+    const saved = await pixels.savePerson(
+      owner.id,
+      plat,
+      'affiliate',
+      refOf(aff1),
+      input({ pixelId: '31313', capiToken: 'EAAB-dono-aff-1111' }),
+    );
+    expect(saved.data).toMatchObject({
+      version: 1,
+      pixelId: '31313',
+      tokenHint: '••••1111',
+    });
+    expect(JSON.stringify(saved)).not.toContain('EAAB');
+    const read = await pixels.getPerson(
+      admin.id,
+      plat,
+      'affiliate',
+      refOf(aff1),
+    );
+    expect(read.data).toMatchObject({
+      configured: true,
+      tokenHint: '••••1111',
+    });
+    expect(JSON.stringify(read)).not.toContain('EAAB-dono');
+    const after = await pixels.listPeople(admin.id, plat);
+    expect(after.data.people[0]).toMatchObject({
+      configured: true,
+      pixelId: '31313',
+      tokenHint: '••••1111',
+    });
+    // same row as the participant's own path: the optimistic version covers the conflict
+    const own = await pixels.getMine(aff1.id, 'affiliate', plat);
+    expect(own.data).toMatchObject({ version: 1, pixelId: '31313' });
+    await expect(
+      pixels.savePerson(
+        admin.id,
+        plat,
+        'affiliate',
+        refOf(aff1),
+        input({ version: 0, pixelId: '42424' }),
+      ),
+    ).rejects.toThrow('outra sessão');
+    await pixels.saveMine(
+      aff1.id,
+      'affiliate',
+      plat,
+      input({ version: 1, pixelId: '31314', capiToken: '' }),
+    );
+    const kept = await pixels.savePerson(
+      admin.id,
+      plat,
+      'affiliate',
+      refOf(aff1),
+      input({ version: 2, pixelId: '31315', capiToken: '' }),
+    );
+    expect(kept.data).toMatchObject({ version: 3, tokenHint: '••••1111' });
+    const revisions = await f.prisma.pixelConfigRevision.findMany({
+      where: { scopeKey: `affiliate:${platform.id}:${aff1.id}` },
+      orderBy: { version: 'asc' },
+    });
+    expect(
+      revisions.map((r) => [r.version, r.actorId, r.tokenChanged]),
+    ).toEqual([
+      [1, owner.id, true],
+      [2, aff1.id, false],
+      [3, admin.id, false],
+    ]);
+    expect(JSON.stringify(revisions)).not.toContain('EAAB');
+
+    // coproducer, and removal with the version seen
+    await pixels.savePerson(
+      owner.id,
+      plat,
+      'coproducer',
+      refOf(co1),
+      input({ pixelId: '51515', capiToken: 'EAAB-dono-co-2222' }),
+    );
+    await expect(
+      pixels.removePerson(owner.id, plat, 'coproducer', refOf(co1), 9),
+    ).rejects.toThrow('outra sessão');
+    expect(
+      (await pixels.removePerson(owner.id, plat, 'coproducer', refOf(co1), 1))
+        .data.configured,
+    ).toBe(false);
+    await expect(
+      pixels.removePerson(owner.id, plat, 'coproducer', refOf(co1), 1),
+    ).rejects.toThrow('não configurado');
+
+    // only people listed in that level and role; wrong role, strangers and bad refs are 404
+    await expect(
+      pixels.getPerson(owner.id, plat, 'coproducer', refOf(aff1)),
+    ).rejects.toThrow('não consta');
+    await expect(
+      pixels.savePerson(owner.id, plat, 'affiliate', refOf(outsider), input()),
+    ).rejects.toThrow('não consta');
+    await expect(
+      pixels.getPerson(owner.id, plat, 'affiliate', 'x'),
+    ).rejects.toThrow('não consta');
+    // aff2 is listed only on the offer, so the platform list does not include them
+    await expect(
+      pixels.getPerson(owner.id, plat, 'affiliate', refOf(aff2)),
+    ).rejects.toThrow('não consta');
+
+    // permissions: participants, strangers and other platform owners are refused
+    for (const who of [aff1, co1, outsider, f.buyer])
+      await expect(pixels.listPeople(who.id, plat)).rejects.toThrow(
+        'restritos',
+      );
+    await expect(
+      pixels.savePerson(aff1.id, plat, 'affiliate', refOf(aff1), input()),
+    ).rejects.toThrow('restritos');
+
+    // offer level: its own list only, independent keys from the platform ones
+    const offerList = await pixels.listPeople(owner.id, off);
+    expect(offerList.data.people).toEqual([
+      expect.objectContaining({ ref: refOf(aff2), role: 'affiliate' }),
+    ]);
+    await pixels.savePerson(
+      owner.id,
+      off,
+      'affiliate',
+      refOf(aff2),
+      input({ pixelId: '62626', capiToken: 'EAAB-oferta-aff-3333' }),
+    );
+    expect(
+      await f.prisma.pixelConfig.findUnique({
+        where: { scopeKey: `affiliate-offer:${offer.id}:${aff2.id}` },
+      }),
+    ).toMatchObject({ pixelId: '62626', actorId: owner.id });
+    expect(
+      (await pixels.listPeople(admin.id, plat)).data.people.some(
+        (p) => p.ref === refOf(aff2),
+      ),
+    ).toBe(false);
+    await expect(
+      pixels.getPerson(owner.id, off, 'affiliate', refOf(aff1)),
+    ).rejects.toThrow('não consta');
+    // coproduction of the offer counts only when it is its own (OWN) agreement
+    await f.copro.save(owner.id, 'ofertas', offer.id, {
+      basis: 'NET',
+      version: 0,
+      participants: [{ email: f.co2.email, percentageBps: 300 }],
+    });
+    expect(
+      (await pixels.listPeople(owner.id, off)).data.people.map((p) => p.role),
+    ).toEqual(['affiliate', 'coproducer']);
+    expect(
+      (
+        await pixels.savePerson(
+          owner.id,
+          off,
+          'coproducer',
+          refOf(f.co2),
+          input({ pixelId: '73737', capiToken: 'EAAB-oferta-co-4444' }),
+        )
+      ).data.version,
+    ).toBe(1);
+
+    // the offer owner manages the offer only; a platform owner of another platform is refused
+    const other = await f.prisma.offer.create({
+      data: {
+        ownerUserId: outsider.id,
+        createdByUserId: outsider.id,
+        code: crypto
+          .randomUUID()
+          .replaceAll('-', '')
+          .slice(0, 12)
+          .toUpperCase(),
+        name: 'Oferta de outro dono',
+        amountCents: 10000,
+        acceptedMethods: ['PIX'],
+        platformTag: platform.tag,
+      } as never,
+    });
+    expect(
+      (await pixels.listPeople(outsider.id, { offerId: other.id })).data.people,
+    ).toEqual([]);
+    await expect(pixels.listPeople(outsider.id, off)).rejects.toThrow(
+      'restritos',
+    );
+    await expect(pixels.listPeople(outsider.id, plat)).rejects.toThrow(
+      'restritos',
+    );
+    // the platform owner reaches any offer of the platform
+    expect(
+      (await pixels.listPeople(owner.id, { offerId: other.id })).data.people,
+    ).toEqual([]);
+
+    // standalone offer: nothing to manage
+    const standalone = await f.prisma.offer.create({
+      data: {
+        ownerUserId: outsider.id,
+        createdByUserId: outsider.id,
+        code: crypto
+          .randomUUID()
+          .replaceAll('-', '')
+          .slice(0, 12)
+          .toUpperCase(),
+        name: 'Avulsa',
+        amountCents: 10000,
+        acceptedMethods: ['PIX'],
+        platformTag: null,
+      } as never,
+    });
+    expect(
+      (await pixels.listPeople(outsider.id, { offerId: standalone.id })).data
+        .people,
+    ).toEqual([]);
+    await expect(
+      pixels.savePerson(
+        outsider.id,
+        { offerId: standalone.id },
+        'affiliate',
+        refOf(aff1),
+        input(),
+      ),
+    ).rejects.toThrow('avulsa');
+
+    // what the owner configured is served to the integrator like the participant's own pixel
+    const code1 = await f.codeOf(aff1.id);
+    expect(
+      (await pixels.applicable(platform.id, code1, undefined)).pixels.find(
+        (p) => p.level === 'affiliate',
+      ),
+    ).toMatchObject({ pixelId: '31315', capiToken: 'EAAB-dono-aff-1111' });
   },
 );

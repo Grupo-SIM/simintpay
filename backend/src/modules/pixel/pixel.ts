@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 
 export type PixelLevel = 'platform' | 'offer' | 'coproducer' | 'affiliate';
@@ -101,3 +102,15 @@ export const selfRoles = {
   parceria: 'coproducer',
 } as const;
 export type SelfRole = (typeof selfRoles)[keyof typeof selfRoles];
+
+/**
+ * Opaque reference of a person inside the owner's people list: base64url SHA-256 of
+ * `pessoa:<lowercase e-mail>`. The owner already sees those e-mails in the participations modal, so the
+ * client derives the same reference locally and no e-mail or user id ever travels in a pixel route.
+ */
+export const personRef = (email: string) =>
+  createHash('sha256')
+    .update(`pessoa:${email.trim().toLowerCase()}`)
+    .digest('base64url');
+
+export const PERSON_REF = /^[A-Za-z0-9_-]{43}$/;
