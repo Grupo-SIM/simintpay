@@ -758,6 +758,32 @@ export class OfferService {
     });
   }
 
+  /**
+   * Exclui a oferta quando ela nunca vendeu (sem transações, cobranças,
+   * assinaturas ou acessos); com histórico, apenas desativa.
+   */
+  async remove(
+    actor: OfferActor,
+    id: string,
+  ): Promise<{ deleted: boolean; offer?: Offer }> {
+    await this.owned(actor, id);
+    const history = { where: { offerId: id } };
+    const [transactions, charges, contracts, accesses] = await Promise.all([
+      this.prisma.transaction.count(history),
+      this.prisma.charge.count(history),
+      this.prisma.billingContract.count(history),
+      this.prisma.offerAccess.count(history),
+    ]);
+    if (transactions + charges + contracts + accesses > 0)
+      return { deleted: false, offer: await this.deactivate(actor, id) };
+    await this.prisma.$transaction([
+      this.prisma.pixelConfig.deleteMany(history),
+      this.prisma.offerCodeAlias.deleteMany(history),
+      this.prisma.offer.delete({ where: { id } }),
+    ]);
+    return { deleted: true };
+  }
+
   async previewPricing(actor: OfferActor, dto: OfferPreviewPricingDto) {
     const stored = dto.offerId ? await this.owned(actor, dto.offerId) : null;
     const destination: Pick<Offer, 'ownerUserId' | 'platformTag'> =

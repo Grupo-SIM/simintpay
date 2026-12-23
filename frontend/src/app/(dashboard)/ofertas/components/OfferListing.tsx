@@ -8,6 +8,7 @@ import {
   Plus,
   Power,
   RefreshCw,
+  Trash2,
   Ticket,
   Users,
 } from 'lucide-react';
@@ -112,12 +113,20 @@ export function OfferListing({
   const toggle = useMutation({
     mutationFn: (offer: Offer) =>
       offer.isActive
-        ? api.delete(endpoints.ofertas.deactivate(offer.id))
+        ? api.delete<{ deleted?: boolean } | null>(
+            endpoints.ofertas.deactivate(offer.id),
+          )
         : api.patch(endpoints.ofertas.update(offer.id), { isActive: true }),
-    onSuccess: (_response, offer) => {
+    onSuccess: (response, offer) => {
+      const deleted =
+        offer.isActive && (response as { deleted?: boolean } | null)?.deleted;
       toast({
         type: 'success',
-        title: offer.isActive ? 'Oferta desativada' : 'Oferta ativada',
+        title: deleted
+          ? 'Oferta excluída'
+          : offer.isActive
+            ? 'Oferta desativada'
+            : 'Oferta ativada',
       });
       void queryClient.invalidateQueries({ queryKey: [OFFERS_QUERY_KEY] });
     },
@@ -237,12 +246,20 @@ export function OfferListing({
               size="icon-sm"
               disabled={toggle.isPending}
               className="cursor-pointer disabled:cursor-not-allowed"
-              label="Desativar"
-              confirmation="Desativar esta oferta? Confirme em até 3 segundos."
+              label={row.usedCount === 0 ? 'Excluir' : 'Desativar'}
+              confirmation={
+                row.usedCount === 0
+                  ? 'Excluir esta oferta? Confirme em até 3 segundos.'
+                  : 'Desativar esta oferta? Confirme em até 3 segundos.'
+              }
               confirmContent={<Check aria-hidden className="h-4 w-4" />}
               onConfirm={() => toggle.mutate(row)}
             >
-              <Power aria-hidden className="h-4 w-4" />
+              {row.usedCount === 0 ? (
+                <Trash2 aria-hidden className="h-4 w-4" />
+              ) : (
+                <Power aria-hidden className="h-4 w-4" />
+              )}
             </ConfirmActionButton>
           ) : (
             <Button

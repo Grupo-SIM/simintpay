@@ -241,11 +241,10 @@ export class OfferController {
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Desativar oferta' })
-  deactivate(
-    @CurrentUser() user: JwtPayload | undefined,
-    @Param('id') id: string,
-  ) {
-    return this.offers.deactivate(actorOf(user), id);
+  @ApiOperation({
+    summary: 'Excluir oferta sem vendas ou desativar a que já vendeu',
+  })
+  remove(@CurrentUser() user: JwtPayload | undefined, @Param('id') id: string) {
+    return this.offers.remove(actorOf(user), id);
   }
 }
