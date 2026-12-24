@@ -455,3 +455,11 @@ Plataformas e titulares registram custos nomeados de cada venda (ex.: domínio o
 - Relatórios: o resumo do dono (`/relatorios/financeiro` e por plataforma) devolve `summary.saleCosts` (total, vendas com custo e soma por nome, nas vendas COMPLETED do período); o painel mostra "Custos por venda" e "Lucro líquido" = lucro bruto − custos. O consolidado admin (geral ou filtrado por plataforma) devolve `custosVendas`, com `lucroLiquidoPlataformasCents` = total de repasse − custos, na seção "Vendedores".
 
 Afiliado do Atlas tem carteira própria; a comissão é nativa (`AffiliateAgreement` da plataforma ATLAS, `tracking.aff` no pagamento) e cai direto na carteira dele, nunca na do Atlas. Saque do Atlas valida saldo (`max(0, saldo - bloqueado) >= bruto`) e reserva a carteira. Repasses da carteira do dono do Atlas (migração de saldos e venda de exclusividade) são transferências idempotentes por referência, com lançamento nos dois lados. Detalhes em [afiliados.md](afiliados.md).
+
+## Cancelamento de PIX pendente (integradores)
+
+- `POST /platforms/:tag/merchants/:merchant/payments/:paymentId/cancel` cancela um PIX `PENDING` com liquidação
+  `FINAL_NET` antes de o comprador trocar o meio de pagamento. O status é consultado na adquirente primeiro: PIX
+  já pago volta como `COMPLETED` e não é cancelado. O cancelado fica `FAILED`, com `canceledAt`.
+- A DOM não documenta cancelamento de PIX, então o QR continua pagável. Se for pago em até 48 h, o valor é
+  estornado automaticamente (`cancelRefundAt`), sem creditar a carteira do lojista.

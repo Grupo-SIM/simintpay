@@ -191,9 +191,10 @@ export class SyncDomTransactionsUseCase {
                         ...(tx.id ? [{ domTransactionId: tx.id }] : []),
                       ],
                     },
-                    select: { id: true, status: true },
+                    select: { id: true, status: true, canceledAt: true },
                   });
 
+                  if (existing?.canceledAt) return;
                   if (existing) {
                     const statusChangedAt =
                       this.parseDate(tx.updated_at) ?? new Date();
@@ -370,6 +371,7 @@ export class SyncDomTransactionsUseCase {
         select: {
           id: true,
           status: true,
+          canceledAt: true,
           description: true,
           platformTag: true,
           domPaymentId: true,
@@ -385,7 +387,7 @@ export class SyncDomTransactionsUseCase {
         ]
           .map((key) => (key ? byExternalId.get(key) : undefined))
           .find(Boolean);
-        if (!domTransaction) continue;
+        if (!domTransaction || local.canceledAt) continue;
         matched++;
 
         const tenantTag = tenantTagFromDomProduct(domTransaction.product_first);

@@ -229,6 +229,7 @@ export class PlatformSyncPersistenceService {
         const canonical = /^[a-f0-9]{64}$/.test(existing?.id ?? '');
         const grossWallet =
           platformSyncAdapter(platform.tag)?.grossWallet === true && !canonical;
+        if (existing?.canceledAt) return null;
         if (existing && !canSyncTransition(existing.status, status))
           return null;
         if (

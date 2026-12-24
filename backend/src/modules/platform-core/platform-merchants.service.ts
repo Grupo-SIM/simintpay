@@ -12,6 +12,7 @@ import { PlatformPaymentLookup } from '../unified-platform/payments/platform-pay
 import { IntegrationFinanceService } from '../integrations/integration-finance.service';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -219,6 +220,48 @@ export class PlatformMerchantsService {
       qrCode: payment.pixQrCode,
       pixExpire: payment.pixExpire,
     };
+  }
+  /**
+   * Cancels a pending PIX so the buyer can pay another way. The status is checked at the acquirer first: a PIX
+   * already paid is returned as COMPLETED and left alone.
+   */
+  async cancelPayment(
+    context: PlatformContext,
+    externalMerchantId: string,
+    paymentId: string,
+  ) {
+    const current = await this.payment(context, externalMerchantId, paymentId);
+    if (current.status !== 'PENDING') return current;
+    const canceled = await this.prisma.$transaction(async (tx) => {
+      // Status CAS: a settlement arriving in between wins.
+      const changed = await tx.transaction.updateMany({
+        where: {
+          id: current.transactionId,
+          status: 'PENDING',
+          paymentMethod: 'PIX',
+          settlementBasis: 'FINAL_NET',
+        },
+        data: {
+          status: 'FAILED',
+          previousStatus: 'PENDING',
+          canceledAt: new Date(),
+        },
+      });
+      if (changed.count)
+        await tx.transactionStatusHistory.create({
+          data: {
+            transactionId: current.transactionId,
+            fromStatus: 'PENDING',
+            toStatus: 'FAILED',
+            metadata: { reason: 'canceled-by-integrator' },
+          },
+        });
+      return changed.count === 1;
+    });
+    const result = await this.payment(context, externalMerchantId, paymentId);
+    if (!canceled && result.status === 'PENDING')
+      throw new ConflictException('Este pagamento não pode ser cancelado');
+    return result;
   }
   /** Partners' frozen share of the net amount; zero without coproduction or before the net is known. */
   private coproductionCents(payment: {

@@ -91,6 +91,17 @@ export class PlatformMerchantsController {
   ) {
     return this.merchants.payment(request.platformContext, id, paymentId);
   }
+  /** Cancels a pending PIX; answers the resulting payment, COMPLETED when it had already been paid. */
+  @Post('payments/:paymentId/cancel')
+  @HttpCode(200)
+  @Operation('payments:create')
+  cancel(
+    @Req() request: PlatformRequest,
+    @Param('externalMerchantId') id: string,
+    @Param('paymentId') paymentId: string,
+  ) {
+    return this.merchants.cancelPayment(request.platformContext, id, paymentId);
+  }
   @Get('finance/summary')
   @Operation('finance:read')
   summary(

@@ -244,6 +244,9 @@ model Transaction {
   pixExpire        DateTime?
   /// When the acquirer approved the payment (event time reported by the acquirer, or receipt time when it sent none).
   paidAt           DateTime?
+  /// Pending PIX cancelled by the integrator. DOM cannot void it, so a later payment is refunded (`cancelRefundAt`).
+  canceledAt       DateTime?
+  cancelRefundAt   DateTime?
   cardBrand        String?
   cardBin          String?
   cardCodeAuth     String?
