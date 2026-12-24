@@ -18,6 +18,7 @@ import { PlatformMerchantsController } from './platform-merchants.controller';
 import { PlatformMerchantsService } from './platform-merchants.service';
 import { WebhookModule } from '../../presentation/webhook.module';
 import { PlatformWebhookController } from './platform-webhook.controller';
+import { PlatformAffiliatesController } from '../affiliate/platform-affiliates.controller';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../infrastructure/database/prisma/prisma.module';
 import { ApiDomModule } from '../../infrastructure/http/api-dom.module';
@@ -53,6 +54,7 @@ import { PlatformEventsModule } from './platform-events.module';
     PlatformOperationsController,
     PlatformWebhookController,
     PlatformMerchantsController,
+    PlatformAffiliatesController,
   ],
   providers: [
     EbookReceiptOutboxService,
