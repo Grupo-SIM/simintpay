@@ -46,7 +46,6 @@ const ADMIN_ITEMS = [
   { href: '/admin/taxas', icon: Percent, label: 'Taxas' },
   { href: '/admin/saques', icon: Landmark, label: 'Saques' },
   { href: '/admin/maquinetas', icon: Smartphone, label: 'Maquinetas' },
-  { href: '/plataformas', icon: Package, label: 'Plataformas' },
 ];
 
 const W_OPEN = 200;

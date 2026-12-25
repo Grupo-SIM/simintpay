@@ -11,6 +11,9 @@ import { FinancialPolicyEditor } from '@/components/platforms/FinancialPolicyEdi
 import { CashbackDomSection } from '@/components/platforms/CashbackDomSection';
 import { TaxaScopeToggle } from '@/components/platforms/TaxaScopeToggle';
 import { WithdrawalSection } from '@/components/platforms/WithdrawalSection';
+import { PlatformSettingsModal } from '@/components/platforms/PlatformSettingsModal';
+import { Button } from '@/components/ui/Button';
+import { Settings } from 'lucide-react';
 import { PlatformSelectionHeader } from '@/components/platforms/PlatformSelectionHeader';
 import type { Platform } from '@/components/platforms/types';
 
@@ -20,6 +23,7 @@ export default function AdminTaxasPlataformasPage() {
   const api = useClienteApi();
   const [tag, setTag] = useState('GLOBAL');
   const [userLabel, setUserLabel] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const isUser = tag.startsWith('USER:');
   const platforms = useQuery({
     queryKey: ['admin-platforms', user?.id],
@@ -101,6 +105,14 @@ export default function AdminTaxasPlataformasPage() {
           />
           <PixelButton product="plataformas" productId={selectedPlatform.id} />
         </div>
+      )}
+      {settingsOpen && selectedPlatform?.id && (
+        <PlatformSettingsModal
+          key={selectedPlatform.id}
+          platformId={selectedPlatform.id}
+          name={selectedPlatform.name}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
       {tag === 'GLOBAL' ? (
         sections

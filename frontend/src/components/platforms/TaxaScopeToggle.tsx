@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClienteApi } from '@/app/(dashboard)/cliente/_shared';
 import { Button } from '@/components/ui/Button';
+import { FormSwitch } from '@/components/ui/FormSwitch';
 import { useToast } from '@/components/ui/Toast';
 import type { FinancialConfiguration } from './financial-types';
 import { panel } from './types';
@@ -44,7 +45,10 @@ export function TaxaScopeToggle({
   const reset = useMutation({
     mutationFn: async () => {
       const canonical = tag.toUpperCase();
-      const keys = Object.keys(settings.data?.data[canonical] ?? {});
+      // Cashback opt-in is a platform choice, not a custom fee: resetting to globals keeps it.
+      const keys = Object.keys(settings.data?.data[canonical] ?? {}).filter(
+        (key) => key !== 'CASHBACK_DOM_ATIVO',
+      );
       const current = await api.get<{ data: FinancialConfiguration }>(
         policyPath,
       );
@@ -73,6 +77,26 @@ export function TaxaScopeToggle({
       toast({
         type: 'error',
         title: 'Falha ao aplicar configurações globais',
+        description: error.message,
+      }),
+  });
+  const cashback = useMutation({
+    mutationFn: (cashbackActive: boolean) =>
+      api.patch(policyPath, {
+        version: policy.data!.data.version,
+        cashbackActive,
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        policy.refetch(),
+        client.invalidateQueries({ queryKey: ['financial-policy'] }),
+      ]);
+      toast({ type: 'success', title: 'Cashback DOM salvo' });
+    },
+    onError: (error: Error) =>
+      toast({
+        type: 'error',
+        title: 'Falha ao salvar cashback DOM',
         description: error.message,
       }),
   });
@@ -118,10 +142,10 @@ export function TaxaScopeToggle({
   return (
     <>
       <section className={panel} aria-label="Escopo das taxas">
-        <h2 className="mb-1 font-semibold">Configurações</h2>
+        <h2 className="mb-1 font-semibold">Geral</h2>
         <p className="mb-3 text-sm opacity-70">
           {custom
-            ? 'Taxas, saque e cashback personalizados para esta conta.'
+            ? 'Taxas e saque personalizados para esta conta.'
             : 'Esta conta usa as configurações globais.'}
         </p>
         <div role="radiogroup" aria-label="Escopo" className="flex gap-2">
@@ -144,6 +168,22 @@ export function TaxaScopeToggle({
             </button>
           ))}
         </div>
+        {configuration.cashbackActive !== undefined && (
+          <div className="mt-4 flex max-w-xl items-center justify-between gap-3 rounded-xl border border-zinc-200/80 p-4 dark:border-white/10">
+            <div>
+              <p className="font-medium">Cashback DOM</p>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                Ativado, o vendedor paga o custo fixo do cashback além das
+                taxas. Desativado por padrão.
+              </p>
+            </div>
+            <FormSwitch
+              aria-label="Cashback DOM"
+              checked={configuration.cashbackActive}
+              onChange={(on) => cashback.mutate(on)}
+            />
+          </div>
+        )}
         {confirming && (
           <div role="alert" className="mt-3 rounded border p-3 text-sm">
             <p className="mb-3">
