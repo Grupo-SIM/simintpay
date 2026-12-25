@@ -61,8 +61,8 @@ const ownMovementSql = Prisma.sql`(${withdrawalMovementSql} OR bl.action LIKE 'A
 
 /**
  * Logs that enter a bucket: product credits, plus any other movement (withdrawals included) that carries its own
- * platformTag (the tag takes precedence over the movement kind). A withdrawal share taken from "Outros" is marked
- * `metadata.allocation = 'unidentified'`. Untagged RECONCILIATION adjustments (ledger gap corrections) belong to "Outros"
+ * platformTag (the tag takes precedence over the movement kind). A withdrawal share taken from "Transferências" is marked
+ * `metadata.allocation = 'unidentified'`. Untagged RECONCILIATION adjustments (ledger gap corrections) belong to "Transferências"
  * so the buckets keep adding up to the wallet. Other untagged own movements (legacy withdrawals included) stay in no bucket.
  */
 const bucketedLogSql = Prisma.sql`(CASE WHEN ${withdrawalMovementSql}
@@ -245,7 +245,7 @@ type BucketRow = {
 /**
  * Per (user, platform) buckets computed entirely in SQL; the single place where the attribution rules live
  * (the per-user and the per-platform views both read it): product credits by the log's own tag, SimIntPay
- * margin and policy contexts in the SimIntPay pseudo-platform, unattributed credits in "Outros". Withdrawals are
+ * margin and policy contexts in the SimIntPay pseudo-platform, unattributed credits in "Transferências". Withdrawals are
  * ledger movements distributed per platform (WITHDRAW_* logs); other untagged movements are in no bucket.
  */
 function bucketsCte(range: Range, usersWhere: Prisma.Sql) {
@@ -268,7 +268,7 @@ function bucketsCte(range: Range, usersWhere: Prisma.Sql) {
       GROUP BY 1, 2
     ), buckets AS (
       -- Ledger movements of the platform (credits and its share of every withdrawal): its share of the wallet.
-      -- Logs without a platform stay in "Outros" (the sentinel key) only when attributed to it explicitly.
+      -- Logs without a platform stay in "Transferências" (the sentinel key) only when attributed to it explicitly.
       SELECT uid, coalesce(key, ${NONE}) AS key,
         sum(balance) AS balance, sum(locked) AS locked, sum(received) AS received,
         sum(withdrawn) AS withdrawn, sum(pending_all) AS pending_all
@@ -311,7 +311,7 @@ const toBucket = (row: BucketRow): WalletBucket => {
     tag: kind === 'platform' ? row.key : null,
     name:
       kind === 'unidentified'
-        ? 'Outros'
+        ? 'Transferências'
         : kind === 'simintpay'
           ? 'SimIntPay'
           : (row.platformName ?? row.key),
@@ -326,7 +326,7 @@ const toBucket = (row: BucketRow): WalletBucket => {
 
 /**
  * Platform-first view, paginated in the database: the per-person buckets are summed per platform
- * (including the SimIntPay pseudo-platform and "Outros") with GROUP BY, searched, ordered and paged in SQL.
+ * (including the SimIntPay pseudo-platform and "Transferências") with GROUP BY, searched, ordered and paged in SQL.
  */
 export async function walletBalanceByPlatform(
   db: Db,
@@ -338,7 +338,7 @@ export async function walletBalanceByPlatform(
   },
 ) {
   const { search, pagination } = input;
-  const label = Prisma.sql`(CASE b.key WHEN ${NONE} THEN 'Outros' WHEN ${SIMINTPAY} THEN 'SimIntPay' ELSE coalesce(pn.name, b.key) END)`;
+  const label = Prisma.sql`(CASE b.key WHEN ${NONE} THEN 'Transferências' WHEN ${SIMINTPAY} THEN 'SimIntPay' ELSE coalesce(pn.name, b.key) END)`;
   const rows = await db.$queryRaw<
     (BucketRow & { usersCount: bigint; total: bigint })[]
   >(
