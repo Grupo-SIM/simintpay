@@ -38,6 +38,12 @@ export function allocateCents(
     .map(({ id, cents }) => ({ id, cents }));
 }
 
+const toShare = (part: { id: string; cents: number }): WithdrawalShare => ({
+  platformTag: part.id === WALLET_UNIDENTIFIED_KEY ? null : part.id,
+  unidentified: part.id === WALLET_UNIDENTIFIED_KEY,
+  amount: new Prisma.Decimal(part.cents).div(100),
+});
+
 /** How a withdrawal without an explicit platform is spread over the platforms the person holds balance in. */
 export async function distributeWithdrawal(
   client: Client,
@@ -55,11 +61,44 @@ export async function distributeWithdrawal(
   );
   if (!parts.length)
     return [{ platformTag: null, unidentified: false, amount: grossAmount }];
-  return parts.map((part) => ({
-    platformTag: part.id === WALLET_UNIDENTIFIED_KEY ? null : part.id,
-    unidentified: part.id === WALLET_UNIDENTIFIED_KEY,
-    amount: new Prisma.Decimal(part.cents).div(100),
-  }));
+  return parts.map(toShare);
+}
+
+/**
+ * Splits an administrative debit without a platform like a general withdrawal, but only up to the balance the
+ * platforms have: a debit may leave the account negative, and that excess belongs to no platform ("Outros").
+ */
+export function allocateDebitCents(
+  debitCents: number,
+  shares: { id: string; availableCents: number }[],
+): { id: string; cents: number }[] {
+  const available = shares.reduce(
+    (sum, share) => sum + Math.max(share.availableCents, 0),
+    0,
+  );
+  const parts = allocateCents(Math.min(debitCents, available), shares);
+  const excess = debitCents - available;
+  if (excess <= 0) return parts;
+  const others = parts.find((part) => part.id === WALLET_UNIDENTIFIED_KEY);
+  if (others) others.cents += excess;
+  else parts.push({ id: WALLET_UNIDENTIFIED_KEY, cents: excess });
+  return parts;
+}
+
+/** Platform shares of an administrative debit without a platform. The caller holds the wallet ledger lock. */
+export async function distributeDebit(
+  client: Client,
+  userId: string,
+  amount: Prisma.Decimal.Value,
+): Promise<WithdrawalShare[]> {
+  const buckets = await walletUserBuckets(client, userId);
+  return allocateDebitCents(
+    new Prisma.Decimal(amount).mul(100).toDecimalPlaces(0).toNumber(),
+    buckets.map((bucket) => ({
+      id: bucket.key,
+      availableCents: bucket.availableCents,
+    })),
+  ).map(toShare);
 }
 
 /**

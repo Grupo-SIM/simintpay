@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { allocateCents } from './withdrawal-distribution';
+import { allocateCents, allocateDebitCents } from './withdrawal-distribution';
 
 const sum = (parts: { cents: number }[]) =>
   parts.reduce((total, part) => total + part.cents, 0);
@@ -34,4 +34,18 @@ test('puts the rounding remainder on the largest bucket', () => {
   ]);
   expect(sum(parts)).toBe(100);
   expect(parts.find((part) => part.id === 'A')?.cents).toBe(34);
+});
+
+test('a debit takes at most the platform balances and leaves the excess unattributed', () => {
+  const buckets = [
+    { id: 'A', availableCents: 42_300 },
+    { id: '__NONE__', availableCents: -100 },
+  ];
+  expect(allocateDebitCents(30_000, buckets)).toEqual([
+    { id: 'A', cents: 30_000 },
+  ]);
+  expect(allocateDebitCents(50_000, buckets)).toEqual([
+    { id: 'A', cents: 42_300 },
+    { id: '__NONE__', cents: 7_700 },
+  ]);
 });

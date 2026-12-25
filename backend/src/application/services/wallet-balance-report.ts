@@ -12,7 +12,6 @@ export type WalletBucket = {
   balanceCents: number;
   lockedCents: number;
   availableCents: number;
-  periodReceivedCents: number;
   periodWithdrawnCents: number;
   /** Requested and not yet decided, any platform acquirer. */
   pendingWithdrawalsCents: number;
@@ -29,7 +28,6 @@ export type WalletPerson = {
   /** All-time figures, never filtered by period. */
   totals: {
     availableCents: number;
-    receivedCents: number;
     withdrawnCents: number;
     pendingWithdrawalsCents: number;
   };
@@ -54,7 +52,7 @@ const withdrawalMovementSql = Prisma.sql`(bl.action LIKE 'WITHDRAW\\_%' OR coale
 
 /**
  * Ledger movements that are not product credits: withdrawals, adjustments, reconciliations and manual/administrative
- * entries. They are never "received" (Faturado) and never move the locked balance.
+ * entries. They never move the locked balance.
  */
 const ownMovementSql = Prisma.sql`(${withdrawalMovementSql} OR bl.action LIKE 'ADMIN\\_%'
   OR bl.action IN ('ADJUSTMENT', 'WALLET_RECALCULATE', 'ATLAS_WALLET_ZERO', 'MAQUINETA_CORRECTION')
@@ -163,14 +161,13 @@ async function walletPeople(
   const rows = await db.$queryRaw<
     (Partial<BucketRow> & {
       uid: string;
-      product: Prisma.Decimal;
       allWd: Prisma.Decimal;
       pendingWd: Prisma.Decimal;
       periodWd: Prisma.Decimal;
     })[]
   >(
     Prisma.sql`${bucketsCte(range, Prisma.sql`u.id IN (${Prisma.join(users.map((user) => user.id))})`)}
-      SELECT t.uid, t.product, t.all_wd AS "allWd", t.pending_wd AS "pendingWd", t.period_wd AS "periodWd",
+      SELECT t.uid, t.all_wd AS "allWd", t.pending_wd AS "pendingWd", t.period_wd AS "periodWd",
         b.key, b.balance, b.locked, b.received, b.withdrawn, b.pending_all AS "pendingAll",
         pn.name AS "platformName", pn."isActive" AS "isActive"
       FROM person_totals t LEFT JOIN buckets b ON b.uid = t.uid LEFT JOIN platform_names pn ON pn.key = b.key
@@ -190,7 +187,6 @@ async function walletPeople(
       periodWithdrawnCents: cents(totals?.periodWd),
       totals: {
         availableCents: cents(available),
-        receivedCents: cents(totals?.product),
         withdrawnCents: cents(totals?.allWd),
         pendingWithdrawalsCents: cents(totals?.pendingWd),
       },
@@ -203,7 +199,7 @@ async function walletPeople(
 
 /**
  * Totals of every listed wallet (same population as the list), never filtered by search. The available balance and
- * pending withdrawals are current; received (Faturado) and withdrawn (Saque) follow the period when one is given.
+ * pending withdrawals are current; withdrawn follows the period when one is given.
  */
 export async function walletBalanceTotals(
   db: Db,
@@ -215,13 +211,9 @@ export async function walletBalanceTotals(
   const scope = Prisma.sql`SELECT w."userId" FROM "Wallet" w JOIN "User" u ON u.id = w."userId"
     WHERE (w.balance <> 0 OR w."lockedBalance" <> 0)
     ${onlyUserId ? Prisma.sql`AND u.id = ${onlyUserId}` : Prisma.sql`AND u.role <> 'ADMIN'`}`;
-  const [wallets, received, withdrawals] = await Promise.all([
+  const [wallets, withdrawals] = await Promise.all([
     db.$queryRaw<{ available: Prisma.Decimal }[]>(
       Prisma.sql`SELECT coalesce(sum(balance - "lockedBalance"), 0) AS available FROM "Wallet" WHERE "userId" IN (${scope})`,
-    ),
-    db.$queryRaw<{ received: Prisma.Decimal }[]>(
-      Prisma.sql`SELECT coalesce(sum("balanceDelta"), 0) AS received FROM "BalanceLog" bl
-        WHERE "userId" IN (${scope}) AND NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}`,
     ),
     db.$queryRaw<{ withdrawn: Prisma.Decimal; pending: Prisma.Decimal }[]>(
       Prisma.sql`SELECT coalesce(sum("grossAmount") FILTER (WHERE status IN ('APPROVED', 'COMPLETED') AND ${inPeriod('"createdAt"')}), 0) AS withdrawn,
@@ -232,7 +224,6 @@ export async function walletBalanceTotals(
   return {
     unit: 'cents' as const,
     availableCents: cents(wallets[0].available),
-    receivedCents: cents(received[0].received),
     withdrawnCents: cents(withdrawals[0].withdrawn),
     pendingWithdrawalsCents: cents(withdrawals[0].pending),
   };
@@ -268,7 +259,6 @@ function bucketsCte(range: Range, usersWhere: Prisma.Sql) {
     ), cr AS (
       SELECT bl."userId" AS uid, ${ledgerKey} AS key,
         sum(bl."balanceDelta") AS balance,
-        coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql}), 0) AS product,
         coalesce(sum(bl."lockedDelta") FILTER (WHERE NOT ${ownMovementSql} OR ${withdrawalMovementSql}), 0) AS locked,
         coalesce(sum(bl."balanceDelta") FILTER (WHERE NOT ${ownMovementSql} AND ${inPeriod('bl."createdAt"')}), 0) AS period,
         coalesce(-sum(bl."balanceDelta") FILTER (WHERE bl.action = 'WITHDRAW_APPROVED' AND ${inPeriod('bl."createdAt"')}), 0) AS withdrawn,
@@ -295,7 +285,7 @@ function bucketsCte(range: Range, usersWhere: Prisma.Sql) {
       FROM "WithdrawRequest" WHERE "userId" IN (SELECT id FROM users)
       GROUP BY 1
     ), person_totals AS (
-      SELECT u.id AS uid, coalesce((SELECT sum(c.product) FROM cr c WHERE c.uid = u.id), 0) AS product,
+      SELECT u.id AS uid,
         coalesce(wr.all_wd, 0) AS all_wd, coalesce(wr.pending_wd, 0) AS pending_wd, coalesce(wr.period_wd, 0) AS period_wd
       FROM users u LEFT JOIN wr ON wr.uid = u.id
     ), platform_names AS (
@@ -329,7 +319,6 @@ const toBucket = (row: BucketRow): WalletBucket => {
     balanceCents: cents(row.balance),
     lockedCents: cents(row.locked),
     availableCents: cents(new Prisma.Decimal(row.balance).minus(row.locked)),
-    periodReceivedCents: cents(row.received),
     periodWithdrawnCents: cents(row.withdrawn),
     pendingWithdrawalsCents: cents(row.pendingAll),
   };

@@ -127,7 +127,10 @@ import {
   lockWalletLedger,
   assertWalletLedgerConsistency,
 } from '../../modules/wallet-ledger/wallet-ledger';
-import { settleWithdrawal } from '../../modules/wallet-ledger/withdrawal-distribution';
+import {
+  distributeDebit,
+  settleWithdrawal,
+} from '../../modules/wallet-ledger/withdrawal-distribution';
 import { computeUserNetBalance } from '../../application/helpers/user-platform-net-balance.helper';
 import { PlatformTaxasService } from '../../application/services/platform-taxas.service';
 import {
@@ -6681,27 +6684,38 @@ export class AdminController {
           const signed = credit ? amount : -amount;
           const after = Number((Number(wallet.balance) + signed).toFixed(2));
           const ficouNegativo = !credit && after - locked < 0;
-          await tx.balanceLog.create({
-            data: {
-              userId: item.userId,
-              action: credit ? 'COBRANCA_CREDIT' : 'COBRANCA_DEBIT',
-
-              balanceDelta: new Prisma.Decimal(after).sub(wallet.balance),
-
-              lockedDelta: 0,
-
-              source: 'MASTER_COBRANCA',
-              ...(platformTag ? { platformTag } : {}),
-              ...(createdAt ? { createdAt } : {}),
-              description: descricao,
-              metadata: {
-                via: credit
-                  ? 'admin/cobrancas/creditar'
-                  : 'admin/cobrancas/debitar',
-                masterId,
+          // Débito sem plataforma é rateado entre as que têm saldo, como o saque geral.
+          const shares =
+            credit || platformTag
+              ? [
+                  {
+                    platformTag: platformTag ?? null,
+                    unidentified: false,
+                    amount: new Prisma.Decimal(after).sub(wallet.balance).abs(),
+                  },
+                ]
+              : await distributeDebit(tx, item.userId, amount);
+          for (const share of shares) {
+            await tx.balanceLog.create({
+              data: {
+                userId: item.userId,
+                action: credit ? 'COBRANCA_CREDIT' : 'COBRANCA_DEBIT',
+                balanceDelta: credit ? share.amount : share.amount.neg(),
+                lockedDelta: 0,
+                source: 'MASTER_COBRANCA',
+                platformTag: share.platformTag,
+                ...(createdAt ? { createdAt } : {}),
+                description: descricao,
+                metadata: {
+                  via: credit
+                    ? 'admin/cobrancas/creditar'
+                    : 'admin/cobrancas/debitar',
+                  masterId,
+                  ...(share.unidentified ? { allocation: 'unidentified' } : {}),
+                },
               },
-            },
-          });
+            });
+          }
           await tx.cobranca.create({
             data: {
               userId: item.userId,
