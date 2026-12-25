@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { MyParticipationButton } from '@/components/participations/MyParticipationButton';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { getParticipatingOffers } from '@/features/pixels/pixels.service';
 import type { PixelRole } from '@/features/pixels/types';
@@ -52,7 +53,7 @@ export function ParticipatingOffers() {
         <h2 className="text-base font-semibold">Ofertas em que participo</h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           Ofertas de outros donos em que você é afiliado ou coprodutor. Aqui
-          você só edita o seu pixel.
+          você vê a sua participação, copia seus links e edita o seu pixel.
         </p>
       </div>
       <ul className="divide-y divide-zinc-200 dark:divide-white/10">
@@ -74,11 +75,17 @@ export function ParticipatingOffers() {
                 ))}
               </span>
             </span>
-            <PixelButton
-              product="ofertas"
-              productId={offer.offerId}
-              mode="participant"
-            />
+            <span className="flex flex-wrap gap-2">
+              <MyParticipationButton
+                product="ofertas"
+                productId={offer.offerId}
+              />
+              <PixelButton
+                product="ofertas"
+                productId={offer.offerId}
+                mode="participant"
+              />
+            </span>
           </li>
         ))}
       </ul>

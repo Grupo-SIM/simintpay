@@ -50,6 +50,19 @@ export class AffiliateController {
       paymentMethod,
     });
   }
+  @Get('minhas/plataformas/:platformId')
+  @Header('Cache-Control', 'no-store')
+  minePlatform(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') platformId: string,
+  ) {
+    return this.service.mine(actor.sub, 'plataformas', platformId);
+  }
+  @Get('minhas/ofertas/:id')
+  @Header('Cache-Control', 'no-store')
+  mineOffer(@CurrentUser() actor: JwtPayload, @Param('id') id: string) {
+    return this.service.mine(actor.sub, 'ofertas', id);
+  }
   @Get('plataformas/:platformId')
   @Header('Cache-Control', 'no-store')
   getPlatform(

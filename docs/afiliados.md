@@ -212,6 +212,14 @@ Somente leitura e sem dados de terceiros; espelha a visibilidade da co-produçã
 - Os recebimentos de afiliado (`/afiliados/recebimentos`) recebem do relatório os mesmos filtros de
   período, plataforma e meio de pagamento que os recebimentos de coprodução.
 
+## Minhas participações
+
+Quem participa sem ser dono vê, no botão “Participações” da plataforma (tela Plataformas) e de cada item em “Ofertas em
+que participo”, os próprios percentuais (coprodução, afiliação e partes SimIntPay), o código `aff` e os links: os links
+base da plataforma e, nas ofertas em que consta nas listas próprias, o checkout com `aff`. Somente leitura, sem dados de
+outros participantes. Endpoints (sessão de cliente aprovado): `GET /comissoes/minhas/plataformas/:platformId` e
+`/comissoes/minhas/ofertas/:id`.
+
 ## Pixel do afiliado
 
 Cada afiliado pode ter o próprio pixel Meta (ID + token da CAPI cifrado), por plataforma e, nas ofertas em que

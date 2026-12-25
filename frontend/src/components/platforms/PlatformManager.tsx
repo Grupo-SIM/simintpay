@@ -1,6 +1,9 @@
 'use client';
 
-import { ParticipationsButton } from '@/components/participations';
+import {
+  MyParticipationButton,
+  ParticipationsButton,
+} from '@/components/participations';
 import { PixelButton } from '@/components/pixels';
 
 import { Settings } from 'lucide-react';
@@ -64,11 +67,14 @@ export function PlatformManager({
       ? selected
       : null;
   const actions = participant ? (
-    <PixelButton
-      product="plataformas"
-      productId={participant.id}
-      mode="participant"
-    />
+    <>
+      <MyParticipationButton product="plataformas" productId={participant.id} />
+      <PixelButton
+        product="plataformas"
+        productId={participant.id}
+        mode="participant"
+      />
+    </>
   ) : selected?.id &&
     !selected.coproducao?.readOnly &&
     !selected.afiliacao?.readOnly &&

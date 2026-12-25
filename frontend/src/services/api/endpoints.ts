@@ -6,6 +6,9 @@ export const endpoints = {
     marginConfiguration: (product: 'plataformas' | 'ofertas', id: string) =>
       `/comissoes/margem/${product}/${encodeURIComponent(id)}`,
     receipts: '/comissoes/recebimentos',
+    /** As próprias participações (percentuais e links) em plataforma ou oferta de outro dono. */
+    mine: (product: 'plataformas' | 'ofertas', id: string) =>
+      `/comissoes/minhas/${product}/${encodeURIComponent(id)}`,
   },
   pixels: {
     // Caminho neutro (sem "pixel"/"afiliado"): bloqueadores de anúncio barram esses termos.

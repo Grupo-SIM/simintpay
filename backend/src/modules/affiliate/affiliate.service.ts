@@ -24,6 +24,7 @@ import {
 import { assertJointLimit } from './affiliate-limit';
 import { platformIdOfOffer, readAffiliateConfig } from './affiliate-capture';
 import { ensureAffiliateCode } from './affiliate-code';
+import { myParticipation } from './my-participation';
 
 type Tx = Prisma.TransactionClient;
 type Scope = {
@@ -43,6 +44,13 @@ export class AffiliateService {
 
   accounts(actorId: string, search?: string, page?: string) {
     return this.coproduction.accounts(actorId, search, page);
+  }
+
+  /** The session user's own shares and link data on a platform or offer of someone else. */
+  mine(actorId: string, product: AffiliateProduct, id: string) {
+    return this.prisma.$transaction((tx) =>
+      myParticipation(tx, actorId, product, id),
+    );
   }
 
   /** Same security as the coproduction: approved owner or active admin of the product. */

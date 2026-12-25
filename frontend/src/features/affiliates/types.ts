@@ -80,3 +80,20 @@ export type AffiliateReceipts = {
   page: number;
   pageSize: number;
 };
+
+/** As participações do próprio usuário; percentuais em basis points, null sem aquele papel. */
+export type MyParticipation = {
+  code: string | null;
+  linkBaseUrls: string[];
+  shares: {
+    product: AffiliateProduct;
+    id: string;
+    name: string;
+    offerCode: string | null;
+    coproducerBps: number | null;
+    affiliateBps: number | null;
+    marginCoproducerBps: number | null;
+    marginAffiliateBps: number | null;
+    paidOnOwnLink: 'affiliate' | 'coproducer' | null;
+  }[];
+};

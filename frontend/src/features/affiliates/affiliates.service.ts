@@ -6,6 +6,7 @@ import type {
   AffiliateProduct,
   AffiliateReceipts,
   AffiliateSaveInput,
+  MyParticipation,
 } from './types';
 
 export class AffiliateConfirmationError extends Error {}
@@ -28,6 +29,18 @@ export function getAffiliateReceipts(
     query: { startDate, endDate, platform, paymentMethod, page },
     cache: 'no-store',
   });
+}
+
+export async function getMyParticipation(
+  api: ApiClient,
+  product: AffiliateProduct,
+  id: string,
+) {
+  const response = await api.get<{ data: MyParticipation }>(
+    endpoints.affiliates.mine(product, id),
+    { cache: 'no-store' },
+  );
+  return response.data;
 }
 
 export async function getAffiliates(
