@@ -40,10 +40,10 @@ Explicar ao comprador como gerar e pagar o PIX no checkout da SimIntPay (endere�
 
 ## Passo a passo
 
-O checkout tem 3 etapas no celular (Pedido, Dados, Pagamento). No computador tudo aparece numa tela só.
+O checkout é uma tela só. No celular, role a página para passar pelo pedido, pelos dados e pelo pagamento; no computador o resumo fica ao lado.
 
 1. Abra o link que o vendedor enviou. A tela mostra "Carregando a oferta…" e depois o resumo do pedido (nome do produto, preço, "Pagamento único" ou a frequência da assinatura).
-2. No celular, toque em **Continuar**. Em seguida preencha os campos: **Nome completo**, **CPF / CNPJ**, **Celular** (prefixo +55) e **E-mail**. Toque em **Continuar para pagamento**.
+2. No bloco **Seus dados**, preencha os campos: **Nome completo**, **CPF / CNPJ**, **Celular** (prefixo +55) e **E-mail**.
 3. Em **Forma de pagamento**, escolha **PIX**. A tela mostra o aviso: "Preencha seus dados e clique em **Efetuar pagamento**. O código PIX será gerado automaticamente."
 4. Toque em **Efetuar pagamento**. A tela mostra o QR Code (imagem "QR Code PIX"), o código copia e cola e o botão **Copiar código PIX**.
 5. No banco, siga os 3 passos exibidos na tela:

@@ -7,8 +7,6 @@ export { Logo } from './Logo';
 export { ProtectedPill } from './ProtectedPill';
 export { CheckDot } from './CheckDot';
 export { DesktopHeader } from './DesktopHeader';
-export { MobileTopBar } from './MobileTopBar';
-export { MobileProgress } from './MobileProgress';
 export { CtaButton } from './CtaButton';
 export { Spinner } from './Spinner';
 export { Field } from './Field';

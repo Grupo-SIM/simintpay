@@ -776,7 +776,7 @@ export default function OfferCheckout({
               LG_GLASS,
             )}
           >
-            <div className="hidden items-center gap-3 lg:flex">
+            <div className="flex items-center gap-3">
               <StepNumber n={3} />
               <div>
                 <div className="text-xl font-medium">

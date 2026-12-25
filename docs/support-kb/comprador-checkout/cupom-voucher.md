@@ -35,7 +35,7 @@ Mostrar onde digitar o cupom, como o desconto é aplicado e por que um cupom pod
 
 ## Passo a passo
 
-1. No checkout, vá até a etapa **Pagamento** (no computador, o bloco de pagamento).
+1. No checkout, vá até o bloco **Pagamento**.
 2. No topo, localize **"Cupom de desconto"** com o campo **"Tem um cupom?"**.
 3. Digite o código e toque em **Aplicar** (durante a validação o botão mostra "...").
 4. Se válido, o campo fica com borda verde e aparece **"Cupom aplicado com sucesso!"**. No resumo do pedido aparece a linha **"Cupom CÓDIGO"** com o valor `- R$ X` e os preços (PIX, cartão, parcelas) são recalculados já com o desconto.
@@ -77,7 +77,7 @@ Mostrar onde digitar o cupom, como o desconto é aplicado e por que um cupom pod
 ## Perguntas frequentes
 
 **Pergunta:** Onde eu digito o cupom?
-**Resposta:** Na etapa de pagamento, no campo "Tem um cupom?" logo acima das formas de pagamento. Toque em Aplicar.
+**Resposta:** No bloco de pagamento, no campo "Tem um cupom?" logo acima das formas de pagamento. Toque em Aplicar.
 
 **Pergunta:** Meu cupom diz que é inválido, mas acabei de receber.
 **Resposta:** Confira se digitou igual (maiúsculas, sem espaços) e se está usando o link da oferta certa. A mensagem exibida indica o motivo (expirado, limite, oferta diferente, valor mínimo).

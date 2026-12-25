@@ -32,7 +32,7 @@ Explicar o bloco "Adicione ao seu pedido": o que é, como adicionar/remover e qu
 
 ## Passo a passo
 
-1. Na tela do checkout, depois da forma de pagamento (etapa 3 no computador), aparece o bloco **"Adicione ao seu pedido"** com o subtítulo **"Condições disponíveis só nesta compra"**.
+1. Na tela do checkout, depois da forma de pagamento, aparece o bloco **"Adicione ao seu pedido"** com o subtítulo **"Condições disponíveis só nesta compra"**.
 2. Cada item aparece num cartão com o selo **"Oferta especial"**, nome, descrição, imagem e preço (`+ R$ X`). Se há preço original maior, ele aparece riscado e um selo de desconto como **"−67%"**.
 3. Toque em **+ Adicionar** para incluir. O botão muda para **✓ Adicionado** e a moldura do cartão fica destacada.
 4. O total e o resumo do pedido são recalculados (linha `+ Nome do item`), e o contador de itens passa a mostrar "2 itens" (ou mais).

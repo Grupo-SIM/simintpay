@@ -129,9 +129,9 @@ Os fundos de tela são radiais lilás `rgba(124,106,232,…)` e cobre `rgba(201,
 ### Tipografia
 
 - Fonte: **Outfit** (300–700).
-- Títulos de etapa: 24 (desktop) e 20 (mobile topbar).
+- Títulos de bloco: 24 (desktop) e 20 (mobile).
 - Headline do funil: 36 (desktop) e 26 (mobile).
-- Total: 32 (aside), 26 (mobile pedido) e 34/40 (PIX).
+- Total: 32 (aside), 26 (mobile) e 34/40 (PIX).
 
 ### Alturas
 
@@ -153,7 +153,7 @@ Os fundos de tela são radiais lilás `rgba(124,106,232,…)` e cobre `rgba(201,
 | Validade em um campo só (`MM/AA`)                                  | Ela é dividida em `cardMonth` / `cardYear`, como antes, para não mudar o payload.                                                                                                                                                                                                            |
 | Mensagens de validação por campo e caixa de erro genérica          | O design não tem estado de erro de campo nem de API. Usei a mesma paleta de erro da tela 3d.                                                                                                                                                                                                 |
 | Telas de carregamento e "link não encontrado"                      | Não existem no design. Seguem o padrão das telas 3b (spinner) e 3d (erro).                                                                                                                                                                                                                   |
-| Variante 1a/1b (checkout em página única)                          | Não foi implementada. Segui o fluxo em etapas (seções 4/5), que é o fluxo completo do design.                                                                                                                                                                                                |
+| Variante 1a/1b (checkout em página única)                          | Checkout em tela única no mobile e no desktop; o fluxo em etapas (seções 4/5) foi removido a pedido.                                                                                                                                                                                         |
 
 ## Pendências para validar
 

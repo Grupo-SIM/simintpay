@@ -732,7 +732,7 @@ const CheckoutForm = () => {
         status={<CheckoutStatusCard error={error} items={statusItems} />}
         validateDados={validateStep1}
         onSubmit={handleSubmit}
-        onStepChange={() => setError('')}
+        onBeforeSubmit={() => setError('')}
         finalLabel="Finalizar Pagamento"
         loading={loading}
         error={error}
