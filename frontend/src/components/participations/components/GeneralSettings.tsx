@@ -113,27 +113,6 @@ export function GeneralSettings({
               />
             )}
           </div>
-          {agreements.aff.ownerCode && (
-            <div className="space-y-1">
-              <label
-                htmlFor="affiliate-owner-code"
-                className="text-sm font-medium"
-              >
-                Seu código de afiliado
-              </label>
-              <input
-                id="affiliate-owner-code"
-                readOnly
-                value={agreements.aff.ownerCode}
-                onFocus={(event) => event.currentTarget.select()}
-                className="w-full rounded-md border border-zinc-200 bg-transparent px-3 py-2 font-mono text-sm dark:border-white/10"
-              />
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Use este código (aff) nos links dos seus anúncios para ficar com
-                a atribuição do último clique. Não gera comissão.
-              </p>
-            </div>
-          )}
           <RenewalsField
             label="Comissão nas renovações"
             platform={platform}

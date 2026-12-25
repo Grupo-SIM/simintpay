@@ -56,8 +56,8 @@ cadastro, `AffiliateCommission`) e da co-produção. Código e implementação: 
 
 ## Código padrão do dono
 
-O dono da plataforma tem um `AffiliateCode` próprio (criado na primeira leitura do acordo de afiliados,
-`ownerCode` no GET/PUT de plataforma e oferta). Serve para os anúncios dele: com `aff=<ownerCode>` o
+O dono da plataforma tem um `AffiliateCode` próprio (migration de backfill para as plataformas existentes; senão criado na primeira leitura do acordo de afiliados,
+`ownerCode` no GET/PUT de plataforma e oferta, visível ao dono e ao admin fora de "Configurações gerais"). Serve para os anúncios dele: com `aff=<ownerCode>` o
 Rastrewin atribui o último clique ao dono em vez de um afiliado anterior. Não gera comissão (dono como
 afiliado continua sem comissão) e o código resolve o nome do dono em `GET /platforms/:tag/affiliates`.
 
