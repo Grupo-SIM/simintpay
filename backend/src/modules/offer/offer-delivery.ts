@@ -23,6 +23,8 @@ export type LinkDelivery = {
   title: string;
   body: string | null;
   redirectUrl: string | null;
+  /** Todos os acessos configurados, um por produto (sem repetir URL). Com mais de um, o e-mail traz um botão para cada. */
+  redirects?: { title: string; url: string }[];
   files: { fileName: string; fileUrl: string }[];
   items: PurchasedItem[];
 };
@@ -60,13 +62,15 @@ export async function sendLinkDelivery(
   const attachments = await loadDeliveryAttachments(deps.storage, d.files);
   const customerName = to.name ?? 'Cliente';
 
-  if (d.body || d.kind === 'OFFER') {
+  const multiRedirect = (d.redirects?.length ?? 0) > 1;
+  if (d.body || d.kind === 'OFFER' || multiRedirect) {
     await deps.email.sendEbookAccessEmail({
       to: to.email,
       customerName,
       title: d.title,
       body: d.body ?? DEFAULT_BODY,
       redirectUrl: d.redirectUrl,
+      ...(multiRedirect ? { redirectLinks: d.redirects } : {}),
       attachments,
     });
   } else if (attachments.length > 0) {

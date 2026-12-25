@@ -209,6 +209,32 @@ describe('OfferFulfillmentService', () => {
     );
     await k.service.deliver({ transactionId: 'tx-1', kind: 'PAID' });
     expect(k.emails[0][1].redirectUrl).toBe('https://x.test/bump');
+
+    const m = setup(full, {
+      extraOffers: [
+        {
+          ...bump,
+          fulfillment: {
+            ...bump.fulfillment,
+            redirectUrl: 'https://x.test/bump',
+          },
+        },
+      ],
+      items: [
+        {
+          role: 'MAIN',
+          offerId: 'offer-1',
+          title: 'Curso',
+          amountCents: 10000,
+        },
+        { role: 'BUMP', offerId: 'bump-1', title: 'Bônus', amountCents: 2000 },
+      ],
+    });
+    await m.service.deliver({ transactionId: 'tx-1', kind: 'PAID' });
+    expect(m.emails[0][1].redirectLinks).toEqual([
+      { title: 'Curso', url: 'https://example.com/ok' },
+      { title: 'Bônus', url: 'https://x.test/bump' },
+    ]);
   });
 
   test('without fulfillment nothing is sent', async () => {

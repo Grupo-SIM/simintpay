@@ -45,6 +45,7 @@ export class EmailService {
     title: string;
     body: string;
     redirectUrl?: string | null;
+    redirectLinks?: { title: string; url: string }[];
     attachments?: { filename: string; content: Buffer }[];
   }): Promise<void> {
     if (
@@ -66,6 +67,7 @@ export class EmailService {
       title: input.title,
       body: input.body,
       redirectUrl: input.redirectUrl,
+      redirectLinks: input.redirectLinks,
       attachmentNames: attachments.map((a) => a.filename),
       logoSrc: `cid:${SIMINTPAY_EMAIL_LOGO_CID}`,
     });

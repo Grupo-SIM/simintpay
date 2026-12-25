@@ -633,6 +633,9 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
         title: funnel.title,
         body: m.body,
         redirectUrl: m.redirectUrl,
+        redirects: m.redirectUrl
+          ? [{ title: funnel.title, url: m.redirectUrl }]
+          : [],
         files: m.files,
         items: [purchased(funnel)],
       };
@@ -659,9 +662,12 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
         index === 0 && sold.length === 1 ? body : `— ${item.title} —\n${body}`,
       );
     }
-    const redirectUrl =
-      [...sold, ...bumps].map((i) => materialOf(i).redirectUrl).find(Boolean) ??
-      null;
+    const redirects: { title: string; url: string }[] = [];
+    for (const item of [...sold, ...bumps]) {
+      const url = materialOf(item).redirectUrl;
+      if (url && !redirects.some((r) => r.url === url))
+        redirects.push({ title: item.title, url });
+    }
     const extras = [...sold.slice(1), ...bumps];
     return {
       kind: 'MAIN',
@@ -669,7 +675,8 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
         ? `${main.name} + ${extras.map((b) => b.title).join(' + ')}`
         : main.name,
       body: sections.join('\n\n') || null,
-      redirectUrl,
+      redirectUrl: redirects[0]?.url ?? null,
+      redirects,
       files: [...sold, ...bumps].flatMap((i) => materialOf(i).files),
       items: [...sold, ...bumps].map(purchased),
     };

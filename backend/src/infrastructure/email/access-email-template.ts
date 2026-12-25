@@ -41,6 +41,8 @@ export type AccessEmailInput = {
   title: string;
   body: string;
   redirectUrl?: string | null;
+  /** Vários acessos (um por produto): um botão para cada, identificado pelo título. */
+  redirectLinks?: { title: string; url: string }[];
   attachmentNames?: string[];
   /** `cid:` no envio real; data URL na pré-visualização. */
   logoSrc: string;
@@ -52,15 +54,27 @@ export function renderAccessEmail(input: AccessEmailInput): {
 } {
   const bodyHtml = renderPlainTextToHtml(input.body);
 
-  const accessButton = input.redirectUrl
-    ? `<div style="margin-top: 8px;">
+  const buttonStyle = `display: inline-block; background: #6d28d9; color: #fff; text-decoration: none;
+                     padding: 12px 28px; border-radius: 8px; font-weight: bold;`;
+  const links = input.redirectLinks ?? [];
+  const accessButton =
+    links.length > 1
+      ? links
+          .map(
+            (l) => `<div style="margin-top: 8px;">
+           <a href="${l.url}" style="${buttonStyle}">Acessar: ${l.title}</a>
+         </div>`,
+          )
+          .join('')
+      : input.redirectUrl
+        ? `<div style="margin-top: 8px;">
            <a href="${input.redirectUrl}"
               style="display: inline-block; background: #6d28d9; color: #fff; text-decoration: none;
                      padding: 12px 28px; border-radius: 8px; font-weight: bold;">
              Acessar conteúdo
            </a>
          </div>`
-    : '';
+        : '';
 
   const names = input.attachmentNames ?? [];
   const fileList =
