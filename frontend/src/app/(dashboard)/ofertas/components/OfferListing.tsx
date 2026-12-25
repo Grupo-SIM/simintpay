@@ -6,6 +6,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Play,
   Power,
   RefreshCw,
   Trash2,
@@ -271,7 +272,7 @@ export function OfferListing({
               title="Ativar"
               onClick={() => toggle.mutate(row)}
             >
-              <Power aria-hidden className="h-4 w-4" />
+              <Play aria-hidden className="h-4 w-4" />
             </Button>
           )}
         </div>
