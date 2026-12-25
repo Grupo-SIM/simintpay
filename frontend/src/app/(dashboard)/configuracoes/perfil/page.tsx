@@ -10,6 +10,7 @@ import { Settings, UserCircle, Save, Key, Lock, Gift } from 'lucide-react';
 import { FormSwitch } from '@/components/ui/FormSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { useCurrentUser } from '@/hooks/use-current-user';
+import { formatBRL } from '@/lib/utils';
 
 function makeApi() {
   return createApiClient({
@@ -58,14 +59,19 @@ export default function MeuPerfilPage() {
   const [passwordLoading, setPasswordLoading] = useState(false);
 
   const [cashback, setCashback] = useState<boolean | null>(null);
+  const [cashbackCostCents, setCashbackCostCents] = useState(0);
   const [cashbackSaving, setCashbackSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     makeApi()
-      .get<{ data: { active: boolean } }>(endpoints.configuracoes.cashback)
+      .get<{ data: { active: boolean; costCents: number } }>(
+        endpoints.configuracoes.cashback,
+      )
       .then((res) => {
-        if (!cancelled) setCashback(res.data.active);
+        if (cancelled) return;
+        setCashback(res.data.active);
+        setCashbackCostCents(res.data.costCents);
       })
       .catch(() => {
         if (!cancelled) setCashback(false);
@@ -79,11 +85,11 @@ export default function MeuPerfilPage() {
     if (cashbackSaving) return;
     setCashbackSaving(true);
     try {
-      const res = await makeApi().put<{ data: { active: boolean } }>(
-        endpoints.configuracoes.cashback,
-        { active },
-      );
+      const res = await makeApi().put<{
+        data: { active: boolean; costCents: number };
+      }>(endpoints.configuracoes.cashback, { active });
       setCashback(res.data.active);
+      setCashbackCostCents(res.data.costCents);
       toast({
         type: 'success',
         title: active ? 'Cashback DOM ativado' : 'Cashback DOM desativado',
@@ -296,9 +302,9 @@ export default function MeuPerfilPage() {
                     Cashback DOM
                   </h2>
                   <p className="text-xs text-zinc-500">
-                    Vale para vendas sem plataforma (links e cobranças avulsas).
-                    Quando ativo, o custo do cashback é descontado de cada
-                    venda.
+                    O vendedor paga as taxas normais além do custo fixo do
+                    cashback ({formatBRL(cashbackCostCents / 100)} por venda).
+                    Máximo de R$ 250 por compra.
                   </p>
                 </div>
               </div>
