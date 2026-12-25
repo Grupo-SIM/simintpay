@@ -246,16 +246,16 @@ export function OfferListing({
               size="icon-sm"
               disabled={toggle.isPending}
               className="cursor-pointer disabled:cursor-not-allowed"
-              label={row.usedCount === 0 ? 'Excluir' : 'Desativar'}
+              label={row.deletable ? 'Excluir' : 'Desativar'}
               confirmation={
-                row.usedCount === 0
+                row.deletable
                   ? 'Excluir esta oferta? Confirme em até 3 segundos.'
                   : 'Desativar esta oferta? Confirme em até 3 segundos.'
               }
               confirmContent={<Check aria-hidden className="h-4 w-4" />}
               onConfirm={() => toggle.mutate(row)}
             >
-              {row.usedCount === 0 ? (
+              {row.deletable ? (
                 <Trash2 aria-hidden className="h-4 w-4" />
               ) : (
                 <Power aria-hidden className="h-4 w-4" />

@@ -681,7 +681,10 @@ export class OfferService {
     const orderBy = buildOfferListOrder(query.sort);
     const paging = offerListPaging(query);
     // Sem page/pageSize a resposta segue sendo a lista completa (compatibilidade).
-    if (!paging) return this.prisma.offer.findMany({ where, orderBy, include });
+    if (!paging)
+      return this.withDeletable(
+        await this.prisma.offer.findMany({ where, orderBy, include }),
+      );
     const [data, total] = await Promise.all([
       this.prisma.offer.findMany({
         where,
@@ -693,7 +696,7 @@ export class OfferService {
       this.prisma.offer.count({ where }),
     ]);
     return {
-      data,
+      data: await this.withDeletable(data),
       meta: {
         page: paging.page,
         pageSize: paging.pageSize,
@@ -758,6 +761,29 @@ export class OfferService {
     });
   }
 
+  /** Ids, entre `ids`, de ofertas com transações, cobranças, assinaturas ou acessos. */
+  private async idsWithHistory(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const query = {
+      where: { offerId: { in: ids } },
+      select: { offerId: true },
+      distinct: ['offerId' as const],
+    };
+    const found = await Promise.all([
+      this.prisma.transaction.findMany(query),
+      this.prisma.charge.findMany(query),
+      this.prisma.billingContract.findMany(query),
+      this.prisma.offerAccess.findMany(query),
+    ]);
+    return new Set(found.flat().map((row) => row.offerId as string));
+  }
+
+  /** `deletable`: sem histórico, logo `DELETE` exclui em vez de desativar. */
+  private async withDeletable<T extends { id: string }>(offers: T[]) {
+    const used = await this.idsWithHistory(offers.map((o) => o.id));
+    return offers.map((o) => ({ ...o, deletable: !used.has(o.id) }));
+  }
+
   /**
    * Exclui a oferta quando ela nunca vendeu (sem transações, cobranças,
    * assinaturas ou acessos); com histórico, apenas desativa.
@@ -768,13 +794,7 @@ export class OfferService {
   ): Promise<{ deleted: boolean; offer?: Offer }> {
     await this.owned(actor, id);
     const history = { where: { offerId: id } };
-    const [transactions, charges, contracts, accesses] = await Promise.all([
-      this.prisma.transaction.count(history),
-      this.prisma.charge.count(history),
-      this.prisma.billingContract.count(history),
-      this.prisma.offerAccess.count(history),
-    ]);
-    if (transactions + charges + contracts + accesses > 0)
+    if ((await this.idsWithHistory([id])).size > 0)
       return { deleted: false, offer: await this.deactivate(actor, id) };
     await this.prisma.$transaction([
       this.prisma.pixelConfig.deleteMany(history),

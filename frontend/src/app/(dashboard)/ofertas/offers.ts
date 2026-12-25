@@ -32,6 +32,8 @@ export type Offer = {
   description: string | null;
   amountCents: number;
   isActive: boolean;
+  /** Só na listagem: sem vendas nem histórico, o botão exclui em vez de desativar. */
+  deletable?: boolean;
   platformTag: string | null;
   acceptedMethods: OfferMethod[];
   maxInstallments: number;
