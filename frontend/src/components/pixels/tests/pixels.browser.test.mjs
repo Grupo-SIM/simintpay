@@ -194,6 +194,8 @@ test('participant edits only their own pixels (affiliate and coproducer), never 
         );
         if (match) {
           const key = match[1];
+          // the role listing already carries each pixel: no per-form read
+          if (method === 'GET') calls.push([method, key]);
           if (method === 'PUT') {
             const body = route.request().postDataJSON();
             calls.push([method, key, body]);
@@ -212,6 +214,7 @@ test('participant edits only their own pixels (affiliate and coproducer), never 
       await page.getByText('Meu pixel como afiliado').waitFor();
       await page.getByText('Meu pixel como coprodutor').waitFor();
       expect(await page.getByLabel('ID do pixel').count()).toBe(2);
+      expect(calls).toEqual([]);
       expect(await page.getByText('Pixel da plataforma').count()).toBe(0);
       await page.getByLabel('ID do pixel').nth(1).fill('777777');
       await page.getByLabel('Token da API de Conversões').nth(1).fill(TOKEN);
@@ -219,7 +222,7 @@ test('participant edits only their own pixels (affiliate and coproducer), never 
       await page.waitForFunction(() =>
         document.body.innerText.includes('Pixel salvo'),
       );
-      expect(calls).toEqual([
+      expect(calls.filter(([method]) => method !== 'GET')).toEqual([
         [
           'PUT',
           'parceria',
@@ -239,7 +242,11 @@ test('participant edits only their own pixels (affiliate and coproducer), never 
       await page.waitForFunction(() =>
         document.body.innerText.includes('Pixel removido'),
       );
-      expect(calls[1]).toEqual(['DELETE', 'parceria', '?version=1']);
+      expect(calls.filter(([method]) => method !== 'GET')[1]).toEqual([
+        'DELETE',
+        'parceria',
+        '?version=1',
+      ]);
       await page.close();
     }
   } finally {
@@ -286,6 +293,7 @@ test('offer participation entry lists only own offers (also offer-only coproduce
           /^\/comissoes\/rastreio\/meus\/ofertas\/o8\/parceria$/,
         );
         if (match) {
+          if (method === 'GET') calls.push([method]);
           if (method === 'PUT') {
             const body = route.request().postDataJSON();
             calls.push([method, body]);
@@ -315,6 +323,7 @@ test('offer participation entry lists only own offers (also offer-only coproduce
         .click();
       await page.getByText('Meu pixel como coprodutor').waitFor();
       expect(await page.getByText('Meu pixel como afiliado').count()).toBe(0);
+      expect(calls).toEqual([]);
       expect(
         await page.getByRole('heading', { name: 'Pixel da oferta' }).count(),
       ).toBe(0);
@@ -324,7 +333,7 @@ test('offer participation entry lists only own offers (also offer-only coproduce
       await page.waitForFunction(() =>
         document.body.innerText.includes('Pixel salvo'),
       );
-      expect(calls).toEqual([
+      expect(calls.filter(([method]) => method !== 'GET')).toEqual([
         ['PUT', { version: 0, pixelId: '555555', capiToken: TOKEN }],
       ]);
       expect(await page.content()).not.toContain(TOKEN);

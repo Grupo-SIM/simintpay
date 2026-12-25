@@ -110,6 +110,7 @@ function ParticipantPixels({
               }
               queryKey={['pixel-self', user?.id, product, productId, role]}
               label={ROLES[role].title.toLowerCase()}
+              initialPixel={roles.data[role]?.pixel}
             />
           </section>
         ))}

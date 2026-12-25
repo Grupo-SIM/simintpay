@@ -27,12 +27,15 @@ export function PixelForm({
   path,
   queryKey,
   label,
+  initialPixel,
   onSaved,
 }: {
   path: string;
   queryKey: readonly unknown[];
   /** Nome do nível, para os rótulos de acessibilidade. */
   label: string;
+  /** Estado já lido por quem renderiza; dispensa a leitura e o carregamento próprios. */
+  initialPixel?: Pixel;
   onSaved?: (pixel: Pixel) => void;
 }) {
   const api = createApiClient({
@@ -47,7 +50,8 @@ export function PixelForm({
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    refetchOnMount: 'always',
+    initialData: initialPixel,
+    refetchOnMount: initialPixel ? false : 'always',
   });
   const [draft, setDraft] = useState<PixelSaveInput | null>(null);
   const pixel = query.data;
