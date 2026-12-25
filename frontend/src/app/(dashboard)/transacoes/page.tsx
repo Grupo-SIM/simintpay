@@ -490,41 +490,80 @@ function TransacoesContent() {
         return;
       }
 
-      // Headers CSV
-      const headers = [
-        'ID',
-        'Comprador',
-        'Documento',
-        'E-mail',
-        'Status',
-        'Valor Bruto',
-        'Lucro/Prejuízo',
-        'Custos',
-        'Lucro líquido',
-        'Data',
+      // O CSV espelha as colunas da tabela (mesmas regras por perfil).
+      const money = (value: number) => value.toFixed(2).replace('.', ',');
+      const csvColumns: Array<{
+        header: string;
+        value: (t: Transacao) => string;
+      }> = [
+        { header: 'ID', value: (t) => t.id },
+        {
+          header: 'Comprador',
+          value: (t) => `"${(t.customerName || '').replace(/"/g, '""')}"`,
+        },
+        {
+          header: 'Documento',
+          value: (t) => formatDocument(t.customerDocument),
+        },
+        { header: 'E-mail', value: (t) => t.customerEmail || '' },
+        { header: 'Status', value: (t) => mapStatusLabel(t.status) },
+        { header: 'Valor bruto', value: (t) => money(Number(t.amount ?? 0)) },
+        ...(isAdmin
+          ? [
+              {
+                header: 'Custo da adquirente',
+                value: (t: Transacao) => money(Number(t.acquirerFee ?? 0)),
+              },
+              {
+                header: 'Participações',
+                value: (t: Transacao) =>
+                  money((t.marginParticipationCents ?? 0) / 100),
+              },
+              {
+                header: 'Lucro líquido',
+                value: (t: Transacao) => money(platformMargin(t)),
+              },
+              {
+                header: 'Repasse',
+                value: (t: Transacao) => money(Number(t.netAmount ?? 0)),
+              },
+            ]
+          : [
+              {
+                header: 'Taxas',
+                value: (t: Transacao) => money(Number(t.totalFee ?? 0)),
+              },
+              {
+                header: 'Custos',
+                value: (t: Transacao) =>
+                  money((t.saleCosts?.costsCents ?? 0) / 100),
+              },
+              {
+                header: 'Participação',
+                value: (t: Transacao) => {
+                  const participation = participationCell(t);
+                  return participation == null
+                    ? ''
+                    : money(participation.cents / 100);
+                },
+              },
+              {
+                header: 'Lucro líquido',
+                value: (t: Transacao) =>
+                  t.saleCosts?.netProfitCents == null
+                    ? ''
+                    : money(t.saleCosts.netProfitCents / 100),
+              },
+            ]),
+        {
+          // Remove a vírgula para não quebrar o CSV
+          header: 'Data',
+          value: (t) => formatDateTime(t.createdAt).replace(',', ''),
+        },
       ];
-      const csvRows = [headers.join(',')];
-
+      const csvRows = [csvColumns.map((c) => c.header).join(',')];
       for (const t of res.data) {
-        const bruto = t.amount ?? 0;
-        const lucroPrejuizo =
-          t.lucroMaster ?? t.valorLiquidoVendedor ?? t.netAmount ?? 0;
-
-        const row = [
-          t.id,
-          `"${(t.customerName || '').replace(/"/g, '""')}"`,
-          formatDocument(t.customerDocument),
-          t.customerEmail || '',
-          mapStatusLabel(t.status),
-          bruto.toString().replace('.', ','),
-          lucroPrejuizo.toString().replace('.', ','),
-          ((t.saleCosts?.costsCents ?? 0) / 100).toFixed(2).replace('.', ','),
-          t.saleCosts?.netProfitCents == null
-            ? ''
-            : (t.saleCosts.netProfitCents / 100).toFixed(2).replace('.', ','),
-          formatDateTime(t.createdAt).replace(',', ''), // Remove comma to not break CSV
-        ];
-        csvRows.push(row.join(','));
+        csvRows.push(csvColumns.map((c) => c.value(t)).join(','));
       }
 
       const csvContent = '\uFEFF' + csvRows.join('\n'); // UTF-8 BOM for Excel
@@ -819,11 +858,7 @@ function TransacoesContent() {
               headerClassName: 'text-right',
               render: (row: Transacao) => {
                 // Margem real: negativa quando a SimIntPay absorve custo acima da taxa alvo.
-                const margin =
-                  Number(row.totalFee ?? 0) -
-                  Number(row.acquirerFee ?? 0) -
-                  Number(row.cashbackFee ?? 0) -
-                  (row.marginParticipationCents ?? 0) / 100;
+                const margin = platformMargin(row);
                 return (
                   <MoneyCell
                     value={margin}
@@ -1327,6 +1362,15 @@ function TransacoesContent() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+function platformMargin(row: Transacao) {
+  return (
+    Number(row.totalFee ?? 0) -
+    Number(row.acquirerFee ?? 0) -
+    Number(row.cashbackFee ?? 0) -
+    (row.marginParticipationCents ?? 0) / 100
   );
 }
 
