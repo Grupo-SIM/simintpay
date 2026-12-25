@@ -24,5 +24,6 @@ da carteira. O BalanceLog é detalhamento da `Wallet`; `WithdrawRequest.platform
 - [x] Aprovação/rejeição/aprovação em massa usam `settleWithdrawal`.
 - [x] `wallet-balance-report.ts` lê `WITHDRAW_*` do ledger.
 - [x] `docs/business-rules.md` atualizado.
-- [ ] Pendente (não executado, exige banco): backfill dos saques gerais já existentes (linhas `WITHDRAW_*` sem tag).
-      Enquanto não houver, a soma dos buckets continua maior que a carteira para esses históricos.
+- [x] Backfill dos saques gerais anteriores (2026-12-25), com `backend/scripts/backfill-withdrawal-platform-tags.ts`:
+      só um saque estava sem tag (R$ 633,00, reserva e aprovação), atribuído a SimIntPay. Depois, nenhuma carteira com
+      saque diverge da soma dos buckets e a conciliação carteira x `BalanceLog` não aponta diferenças.

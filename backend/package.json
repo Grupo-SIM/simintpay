@@ -19,6 +19,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register ../node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "bun prisma/seed.ts",
+    "backfill:withdrawal-tags": "bun --env-file=.env scripts/backfill-withdrawal-platform-tags.ts",
     "replicate:dom-transactions": "bun scripts/replicate-dom-transactions.ts",
     "dev": "nest start --watch --path tsconfig.watch.json",
     "check": "bun ../scripts/check.ts --only=backend",
