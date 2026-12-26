@@ -37,7 +37,7 @@ export class PixelController {
     private readonly tracking: CheckoutTrackingService,
   ) {}
 
-  /** Checkout tracking of the platform (on/off, events, consent mode). */
+  /** Checkout tracking of the platform (events and consent mode; it is always on). */
   @Get('plataformas/:platformId/checkout')
   @Header('Cache-Control', 'no-store')
   getCheckout(
@@ -65,6 +65,12 @@ export class PixelController {
     @Param('platformId') id: string,
   ) {
     return this.tracking.deliveries(actor.sub, id);
+  }
+
+  @Get('ofertas/:id/checkout/entregas')
+  @Header('Cache-Control', 'no-store')
+  offerDeliveries(@CurrentUser() actor: JwtPayload, @Param('id') id: string) {
+    return this.tracking.offerDeliveries(actor.sub, id);
   }
 
   @Get('plataformas/:platformId')

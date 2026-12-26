@@ -72,6 +72,7 @@ import { PlatformEventsModule } from './platform-events.module';
     PlatformMachineService,
   ],
   exports: [
+    PlatformSalesEventsService,
     PlatformContextService,
     PlatformPaymentsService,
     PlatformSyncService,

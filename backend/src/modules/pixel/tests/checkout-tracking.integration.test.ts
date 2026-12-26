@@ -4,10 +4,12 @@ import { fixture, run } from '../../affiliate/tests/affiliate-fixture.test';
 import { recordCheckoutContext } from '../checkout-context';
 import { CheckoutTrackingService } from '../checkout-tracking.service';
 import { PixelEventWorker } from '../pixel-event.worker';
+import { PlatformSalesEventsService } from '../../platform-core/platform-sales-events.service';
+import { metaDeliveries } from '../meta-delivery';
 import { PixelService } from '../pixel.service';
 
 process.env.PLATFORM_CONFIG_ENCRYPTION_KEY ??= 'ab'.repeat(32);
-process.env.CHECKOUT_BASE_URL = 'https://checkout.local.test';
+process.env.SIMPAY_CHECKOUT_URL = 'https://checkout.local.test';
 const TOKEN = 'EAABsbCS1iHgBO0123456789abcdefWXYZ';
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 Test' };
@@ -44,17 +46,21 @@ async function setup(config: Record<string, unknown> = {}) {
   const f = await fixture();
   const pixels = new PixelService(f.prisma as never);
   const tracking = new CheckoutTrackingService(f.prisma as never, pixels);
-  const worker = new PixelEventWorker(f.prisma as never, tracking);
+  const worker = new PixelEventWorker(
+    f.prisma as never,
+    tracking,
+    new PlatformSalesEventsService(f.prisma as never),
+  );
   await f.savePlatform({
     defaultPercentageBps: 500,
     affiliates: [{ email: f.aff1.email, percentageBps: null }],
   });
-  const current = (await tracking.getConfig(f.owner.id, f.platform.id)).data;
-  await tracking.saveConfig(f.owner.id, f.platform.id, {
-    ...current,
-    enabled: true,
-    ...config,
-  });
+  // Nothing is saved unless the scenario changes it: the defaults are what every platform gets.
+  if (Object.keys(config).length)
+    await tracking.saveConfig(f.owner.id, f.platform.id, {
+      ...(await tracking.getConfig(f.owner.id, f.platform.id)).data,
+      ...config,
+    });
   /** A sale as the public checkout leaves it, already accepted by the acquirer. */
   const checkout = async (
     opts: {
@@ -215,58 +221,170 @@ run(
   },
 );
 
+run('tracking: consent, test mode and renewals', async () => {
+  const f = await setup({ consentMode: 'granted-only' });
+  await f.pixels.savePlatform(f.owner.id, f.platform.id, pixel('11111'));
+  const sent = meta();
+  const silent = await f.checkout({ tracking: { consent: '' } });
+  const rejected = await f.checkout({ tracking: { consent: 'rejected' } });
+  const testing = await f.checkout({ tracking: { test: '1' } });
+  // a renewal never goes through the checkout, so it has no context
+  const renewal = (await f.sale(undefined)).row.id;
+  await f.pay(renewal);
+  await f.worker.run();
+  const state = async (id: string) => [
+    ...new Set((await f.events(id)).map((e) => `${e.status}:${e.payload}`)),
+  ];
+  expect(await state(silent)).toEqual(['no_consent:null']);
+  expect(await state(rejected)).toEqual(['no_consent:null']);
+  expect(await state(testing)).toEqual(['test:null']);
+  expect(await state(renewal)).toEqual([]);
+  // `unless-rejected`: silence sends, refusal still does not
+  const config = (await f.tracking.getConfig(f.owner.id, f.platform.id)).data;
+  await f.tracking.saveConfig(f.owner.id, f.platform.id, {
+    ...config,
+    consentMode: 'unless-rejected',
+  });
+  const quiet = await f.checkout({ tracking: { consent: '' } });
+  const refused = await f.checkout({ tracking: { consent: 'rejected' } });
+  await f.worker.run();
+  expect((await f.events(quiet)).every((e) => e.status === 'delivered')).toBe(
+    true,
+  );
+  expect(await state(refused)).toEqual(['no_consent:null']);
+  const ids = [silent, rejected, testing, renewal, refused];
+  expect(
+    sent.some((s) => ids.some((id) => s.data[0].event_id.endsWith(id))),
+  ).toBe(false);
+  // an existing customer of the integrator is not a new sale
+  const customer = await f.checkout({ tracking: { renewal: '1' } });
+  await f.worker.run();
+  expect(await state(customer)).toEqual([]);
+});
+
 run(
-  'tracking: consent, test mode, disabled platform and renewals',
+  'tracking: always on where a pixel applies, and nothing is kept without one',
+  async () => {
+    const f = await setup();
+    meta();
+    const context = (id: string) =>
+      f.prisma.checkoutTrackingContext.findUnique({
+        where: { transactionId: id },
+      });
+    expect(await context(await f.checkout())).toBeNull();
+    // only the offer has a pixel
+    await f.pixels.saveOffer(f.owner.id, f.offer.id, pixel('22222'));
+    const id = await f.checkout({ tracking: { consent: '' } });
+    await f.worker.run();
+    expect((await f.events(id)).map((e) => [e.pixelId, e.status])).toEqual([
+      ['22222', 'delivered'],
+      ['22222', 'delivered'],
+    ]);
+    // an offer outside any platform works with its own pixel
+    const alone = await f.prisma.offer.create({
+      data: {
+        ownerUserId: f.outsider.id,
+        createdByUserId: f.outsider.id,
+        code: crypto
+          .randomUUID()
+          .replaceAll('-', '')
+          .slice(0, 12)
+          .toUpperCase(),
+        name: 'Avulsa',
+        amountCents: 5000,
+        acceptedMethods: ['PIX'],
+      } as never,
+    });
+    await f.pixels.saveOffer(f.outsider.id, alone.id, pixel('77777'));
+    const settings = (await f.tracking.publicSettings(alone.code)).data;
+    expect(settings).toMatchObject({
+      pixels: [{ pixelId: '77777' }],
+      consentMode: 'unless-rejected',
+    });
+    expect(settings.events).toHaveLength(9);
+    const { row } = await f.sale(undefined);
+    await f.prisma.transaction.update({
+      where: { id: row.id },
+      data: { offerId: alone.id, paymentMethod: 'PIX' },
+    });
+    await recordCheckoutContext(f.prisma, {
+      transactionId: row.id,
+      offerId: alone.id,
+      client,
+    });
+    await f.worker.run();
+    expect(
+      (await f.events(row.id)).map((e) => [e.pixelId, e.platformId, e.status]),
+    ).toEqual([
+      ['77777', null, 'delivered'],
+      ['77777', null, 'delivered'],
+    ]);
+    expect(
+      (await f.tracking.offerDeliveries(f.outsider.id, alone.id)).data.events,
+    ).toHaveLength(2);
+    await expect(
+      f.tracking.offerDeliveries(f.aff1.id, alone.id),
+    ).rejects.toThrow('restritos');
+  },
+);
+
+run(
+  'tracking: the sales webhook lists what the checkout already sent to Meta',
   async () => {
     const f = await setup();
     await f.pixels.savePlatform(f.owner.id, f.platform.id, pixel('11111'));
-    const sent = meta();
-    const silent = await f.checkout({ tracking: { consent: '' } });
-    const rejected = await f.checkout({ tracking: { consent: 'rejected' } });
-    const testing = await f.checkout({ tracking: { test: '1' } });
-    // a renewal never goes through the checkout, so it has no context
-    const renewal = (await f.sale(undefined)).row.id;
-    await f.pay(renewal);
-    await f.worker.run();
-    const state = async (id: string) => [
-      ...new Set((await f.events(id)).map((e) => `${e.status}:${e.payload}`)),
-    ];
-    expect(await state(silent)).toEqual(['no_consent:null']);
-    expect(await state(rejected)).toEqual(['no_consent:null']);
-    expect(await state(testing)).toEqual(['test:null']);
-    expect(await state(renewal)).toEqual([]);
-    // `unless-rejected`: silence sends, refusal still does not
-    const config = (await f.tracking.getConfig(f.owner.id, f.platform.id)).data;
-    await f.tracking.saveConfig(f.owner.id, f.platform.id, {
-      ...config,
-      consentMode: 'unless-rejected',
+    await f.pixels.saveMine(
+      f.aff1.id,
+      'affiliate',
+      { platformId: f.platform.id },
+      pixel('33333'),
+    );
+    const { encryptPlatformSecret } =
+      await import('../../platform-integrations/platform-secrets');
+    await f.prisma.platformIntegration.createMany({
+      data: [
+        {
+          platformId: f.platform.id,
+          key: 'WEBHOOK_SECRET',
+          encryptedValue: encryptPlatformSecret('segredo-teste'),
+        },
+        {
+          platformId: f.platform.id,
+          key: 'WEBHOOK_URL',
+          url: 'https://integrador.local.test/hook',
+        },
+      ] as never,
     });
-    const quiet = await f.checkout({ tracking: { consent: '' } });
+    const byAffiliate = await f.checkout({ aff: await f.codeOf(f.aff1.id) });
+    const direct = await f.checkout();
     const refused = await f.checkout({ tracking: { consent: 'rejected' } });
-    await f.worker.run();
-    expect((await f.events(quiet)).every((e) => e.status === 'delivered')).toBe(
-      true,
-    );
-    expect(await state(refused)).toEqual(['no_consent:null']);
-    const ids = [silent, rejected, testing, renewal, refused];
-    expect(
-      sent.some((s) => ids.some((id) => s.data[0].event_id.endsWith(id))),
-    ).toBe(false);
-    // off: neither the buyer's IP nor any event is kept, and nothing is announced to the page
-    await f.tracking.saveConfig(f.owner.id, f.platform.id, {
-      ...config,
-      version: 2,
-      enabled: false,
+    for (const id of [byAffiliate, direct, refused]) await f.pay(id);
+    meta();
+    const sales = new PlatformSalesEventsService(f.prisma as never);
+    new PixelEventWorker(f.prisma as never, f.tracking, sales).onModuleInit();
+    await sales.run();
+    const rows = await f.prisma.platformSalesEvent.findMany({
+      where: { platformId: f.platform.id },
     });
-    const off = await f.checkout();
-    expect(
-      await f.prisma.checkoutTrackingContext.findUnique({
-        where: { transactionId: off },
-      }),
-    ).toBeNull();
-    expect((await f.tracking.publicSettings(f.offer.code)).data.pixels).toEqual(
-      [],
-    );
+    const sentOf = (id: string) => {
+      const payload = rows
+        .map((r) => r.payload as any)
+        .find((p) => p.orderId === id && p.event === 'purchase_approved');
+      expect(payload).toBeDefined();
+      return payload.metaDelivery;
+    };
+    expect(sentOf(byAffiliate)).toContainEqual({
+      event: 'Purchase',
+      level: 'affiliate',
+      pixelIds: ['33333'],
+    });
+    expect(sentOf(direct)).toContainEqual({
+      event: 'Purchase',
+      level: 'platform',
+      pixelIds: ['11111'],
+    });
+    expect(sentOf(refused)).toBeUndefined();
+    expect((await metaDeliveries(f.prisma as never, [])).size).toBe(0);
   },
 );
 
@@ -457,7 +575,22 @@ run(
     expect(
       await send({ name: 'PixCopiado', transactionId: crypto.randomUUID() }),
     ).toBeNull();
-    expect(await send({ name: 'PageView', tracking: {} })).toBeNull();
+    expect((await send({ name: 'PageView', tracking: {} }))?.status).toBe(
+      'pending',
+    );
+    expect(
+      await send({ name: 'PageView', tracking: { consent: 'rejected' } }),
+    ).toBeNull();
+    expect(
+      await send({ name: 'PageView', tracking: { renewal: '1' } }),
+    ).toBeNull();
+    // the integrator already reported the checkout of this visit
+    expect(
+      await send({ name: 'InitiateCheckout', tracking: { ic: '1' } }),
+    ).toBeNull();
+    expect(
+      await send({ name: 'PageView', tracking: { ic: '1' } }),
+    ).not.toBeNull();
     await expect(send({ name: 'Purchase' })).rejects.toThrow('Evento inválido');
     await expect(send({ name: 'PageView', eventId: 'x' })).rejects.toThrow(
       'Identificador',
@@ -468,9 +601,9 @@ run(
 run('tracking: configuration permissions, validation and version', async () => {
   const f = await setup();
   const config = (await f.tracking.getConfig(f.admin.id, f.platform.id)).data;
-  expect(config).toMatchObject({ version: 1, consentMode: 'granted-only' });
-  expect(config.events).not.toContain('InitiateCheckout');
-  expect(config.events).not.toContain('PixCopiado');
+  expect(config).toMatchObject({ version: 0, consentMode: 'unless-rejected' });
+  expect(config.events).toHaveLength(9);
+  await f.tracking.saveConfig(f.owner.id, f.platform.id, config);
   await expect(f.tracking.getConfig(f.aff1.id, f.platform.id)).rejects.toThrow(
     'restritos',
   );

@@ -28,6 +28,7 @@ function fixture() {
     customerName: 'Maria',
     customerDocument: '52998224725',
     statusHistory: [],
+    refunds: [],
   };
   const prisma = {
     platform: {
@@ -58,6 +59,7 @@ function fixture() {
       findUnique: mock(async () => ({ encryptedValue: secret })),
     },
     charge: { findMany: mock(async (): Promise<any[]> => []) },
+    pixelEventOutbox: { findMany: mock(async (): Promise<any[]> => []) },
     $executeRaw: mock(async (parts: TemplateStringsArray, ...values: any[]) => {
       const sql = parts.join('?');
       if (sql.startsWith('INSERT')) {

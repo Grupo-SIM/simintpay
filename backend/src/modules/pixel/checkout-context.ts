@@ -20,8 +20,8 @@ const logger = new Logger('CheckoutTracking');
 
 /**
  * Remembers who is paying a checkout charge, so the server can later report its payment events. One
- * statement that writes nothing unless the offer's platform has tracking on (no IP is kept
- * otherwise). Never throws: tracking must not get in the way of a payment.
+ * statement that writes nothing unless the offer or its platform has a pixel of any level (no IP is
+ * kept otherwise). Never throws: tracking must not get in the way of a payment.
  */
 export async function recordCheckoutContext(
   prisma: Pick<PrismaService, '$executeRaw'>,
@@ -32,13 +32,16 @@ export async function recordCheckoutContext(
     client?: CheckoutClient;
   },
 ): Promise<void> {
-  const { consent, isTest, contentId } = checkoutSignals(input.tracking);
+  const { consent, isTest, contentId, isRenewal } = checkoutSignals(
+    input.tracking,
+  );
+  if (isRenewal) return;
   try {
     await prisma.$executeRaw`INSERT INTO "CheckoutTrackingContext" ("transactionId", "platformId", "clientIp", "clientUserAgent", consent, "isTest", "contentId")
       SELECT ${input.transactionId}, p.id, ${input.client?.ip ?? null}, ${input.client?.userAgent ?? null}, ${consent}, ${isTest}, ${contentId}
       FROM "Offer" o JOIN "User" u ON u.id = o."ownerUserId" LEFT JOIN "Platform" fallback ON fallback.id = u."platformId"
-      JOIN "Platform" p ON p.tag = upper(coalesce(o."platformTag", fallback.tag))
-      WHERE o.id = ${input.offerId} AND p."isActive" AND p.tag NOT IN ('GLOBAL', 'SIMINTPAY') AND p."checkoutTracking"->>'enabled' = 'true'
+      LEFT JOIN "Platform" p ON p.tag = upper(coalesce(o."platformTag", fallback.tag)) AND p."isActive" AND p.tag NOT IN ('GLOBAL', 'SIMINTPAY')
+      WHERE o.id = ${input.offerId} AND EXISTS (SELECT 1 FROM "PixelConfig" c WHERE c."offerId" = o.id OR c."platformId" = p.id)
       ON CONFLICT DO NOTHING`;
   } catch (error) {
     logger.warn(

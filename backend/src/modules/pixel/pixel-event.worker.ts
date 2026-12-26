@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression, Interval } from '@nestjs/schedule';
 import type { PixelEventOutbox } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { decryptPlatformSecret } from '../platform-integrations/platform-secrets';
-import { nextAttemptAt, readTrackingConfig } from './checkout-tracking';
+import { nextAttemptAt } from './checkout-tracking';
+import { PlatformSalesEventsService } from '../platform-core/platform-sales-events.service';
 import { CheckoutTrackingService } from './checkout-tracking.service';
 import { sendCapiEvent } from './meta-capi';
 
@@ -12,13 +13,18 @@ const DAY = 24 * 60 * 60_000;
 
 /** Drains the Conversions API queue. Each pixel is its own row, so one failing never holds another. */
 @Injectable()
-export class PixelEventWorker {
+export class PixelEventWorker implements OnModuleInit {
   private running = false;
   private readonly logger = new Logger(PixelEventWorker.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly tracking: CheckoutTrackingService,
+    private readonly sales: PlatformSalesEventsService,
   ) {}
+
+  onModuleInit() {
+    this.sales.beforeCapture = () => this.tracking.capture();
+  }
 
   @Interval(10_000)
   async run() {
@@ -53,17 +59,17 @@ export class PixelEventWorker {
         where: { scopeKey: { in: [...new Set(rows.map((r) => r.scopeKey))] } },
       }),
       this.prisma.platform.findMany({
-        where: { id: { in: [...new Set(rows.map((r) => r.platformId))] } },
-        select: { id: true, isActive: true, checkoutTracking: true },
+        where: {
+          id: {
+            in: [...new Set(rows.flatMap((r) => r.platformId ?? []))],
+          },
+        },
+        select: { id: true, isActive: true },
       }),
     ]);
     const byKey = new Map(configs.map((c) => [c.scopeKey, c]));
     const active = new Set(
-      platforms
-        .filter(
-          (p) => p.isActive && readTrackingConfig(p.checkoutTracking).enabled,
-        )
-        .map((p) => p.id),
+      platforms.filter((p) => p.isActive).map((p) => p.id),
     );
     for (let i = 0; i < rows.length; i += CONCURRENCY)
       await Promise.all(
@@ -72,7 +78,8 @@ export class PixelEventWorker {
           return this.deliver(
             row,
             // Pixel removed or replaced: the event dies here, it never falls to a less specific level.
-            active.has(row.platformId) && config?.pixelId === row.pixelId
+            (!row.platformId || active.has(row.platformId)) &&
+              config?.pixelId === row.pixelId
               ? config.tokenCipher
               : null,
             retryAfterMs,
@@ -92,7 +99,7 @@ export class PixelEventWorker {
         where: { id: row.id },
         data: {
           status: 'cancelled',
-          lastError: 'Pixel removido ou rastreio desligado',
+          lastError: 'Pixel removido ou plataforma inativa',
         },
       });
       return;

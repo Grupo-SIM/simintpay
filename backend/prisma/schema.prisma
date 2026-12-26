@@ -884,7 +884,7 @@ enum PlatformFeeMode {
 
 model Platform {
   affiliateCodes AffiliateCode[]
-  /// Meta tracking of the checkout: `{ version, enabled, events, consentMode, actorId, updatedAt }`. Null means off.
+  /// Meta tracking of the checkout: `{ version, events, consentMode, actorId, updatedAt }`. Null means the defaults; it is always on where a pixel applies.
   checkoutTracking Json?
   checkoutTrackingContexts CheckoutTrackingContext[]
   pixelEvents PixelEventOutbox[]
@@ -1239,6 +1239,7 @@ model ExternalRef {
 /// What is sold: price, accepted methods, validity and recurrence. Acquirer-agnostic;
 /// the former link, plan and boleto products are presets of this model.
 model Offer {
+  pixelEvents PixelEventOutbox[]
   pixelConfigs PixelConfig[]
   id              String              @id @default(uuid())
   /// Financial owner (seller); never the admin who created it.
@@ -1723,12 +1724,13 @@ model PixelConfigRevision {
   @@id([scopeKey, version])
 }
 
-/// Browser facts of a first-time checkout charge, kept only while its platform has tracking on. Renewals never get one.
+/// Browser facts of a first-time checkout charge, kept only where a Meta pixel is configured. Renewals never get one.
 model CheckoutTrackingContext {
   transactionId String @id
   transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
-  platformId String
-  platform Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  /// Null for an offer outside any active platform.
+  platformId String?
+  platform Platform? @relation(fields: [platformId], references: [id], onDelete: Cascade)
   clientIp String?
   clientUserAgent String?
   /// `granted`, `rejected` or null (not informed by the link).
@@ -1753,8 +1755,10 @@ model PixelEventOutbox {
   /// `PixelConfig.scopeKey` chosen when the event was born; the token is read from it at send time.
   scopeKey String
   level String
-  platformId String
-  platform Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  platformId String?
+  platform Platform? @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  offerId String?
+  offer Offer? @relation(fields: [offerId], references: [id], onDelete: Cascade)
   transactionId String?
   /// `pending`, `delivered`, `failed`, `cancelled`, `test` or `no_consent`.
   status String @default("pending")
@@ -1769,5 +1773,7 @@ model PixelEventOutbox {
   @@unique([eventId, eventName, pixelId])
   @@index([status, nextAttemptAt])
   @@index([platformId, id])
+  @@index([offerId, id])
+  @@index([transactionId])
   @@index([createdAt])
 }

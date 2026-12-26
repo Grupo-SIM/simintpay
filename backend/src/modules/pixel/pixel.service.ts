@@ -171,7 +171,7 @@ export class PixelService {
   }
 
   /** Offer owner, active admin or approved owner of the offer's platform. The offer may be standalone. */
-  private async offerScope(tx: Tx, actorId: string, offerId: string) {
+  async offerScope(tx: Tx, actorId: string, offerId: string) {
     const offer = await tx.offer.findUnique({
       where: { id: offerId },
       select: { id: true, ownerUserId: true, platformTag: true },
@@ -845,6 +845,23 @@ export class PixelService {
         capiToken: decryptPlatformSecret(t.tokenCipher),
       })),
     };
+  }
+
+  /** Only pixel of an offer outside any platform: there are no participants there. */
+  async standaloneTargets(offerId: string): Promise<PixelTarget[]> {
+    const row = await this.prisma.pixelConfig.findUnique({
+      where: { scopeKey: offerKey(offerId) },
+    });
+    return row
+      ? [
+          {
+            level: 'offer',
+            scopeKey: row.scopeKey,
+            pixelId: row.pixelId,
+            tokenCipher: row.tokenCipher,
+          },
+        ]
+      : [];
   }
 
   /** Pixel of each level that applies, general to specific, token still encrypted. May repeat a pixel id. */

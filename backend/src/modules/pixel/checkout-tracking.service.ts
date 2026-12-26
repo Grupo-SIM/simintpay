@@ -44,7 +44,7 @@ const paymentEventId = (name: PaymentEvent, transactionId: string) =>
   `${name.toLowerCase()}_${transactionId}`;
 
 const offerPageUrl = (code: string) => {
-  const base = process.env.CHECKOUT_BASE_URL ?? process.env.SIMPAY_CHECKOUT_URL;
+  const base = process.env.SIMPAY_CHECKOUT_URL;
   return base
     ? `${base.replace(/\/+$/, '')}/?oferta=${encodeURIComponent(code)}`
     : undefined;
@@ -178,27 +178,41 @@ export class CheckoutTrackingService {
   async deliveries(actorId: string, platformId: string) {
     return this.prisma.$transaction(async (tx) => {
       await this.pixels.platformScope(tx, actorId, platformId);
-      const rows = await tx.pixelEventOutbox.findMany({
-        where: { platformId },
-        orderBy: { id: 'desc' },
-        take: 30,
-        select: {
-          id: true,
-          eventName: true,
-          level: true,
-          pixelId: true,
-          transactionId: true,
-          status: true,
-          attempts: true,
-          lastError: true,
-          eventAt: true,
-          deliveredAt: true,
-        },
-      });
-      return {
-        data: { events: rows.map((r) => ({ ...r, id: String(r.id) })) },
-      };
+      return this.recent(tx, { platformId });
     });
+  }
+
+  async offerDeliveries(actorId: string, offerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.pixels.offerScope(tx, actorId, offerId);
+      return this.recent(tx, { offerId });
+    });
+  }
+
+  private async recent(
+    tx: Prisma.TransactionClient,
+    where: { platformId: string } | { offerId: string },
+  ) {
+    const rows = await tx.pixelEventOutbox.findMany({
+      where,
+      orderBy: { id: 'desc' },
+      take: 30,
+      select: {
+        id: true,
+        eventName: true,
+        level: true,
+        pixelId: true,
+        transactionId: true,
+        status: true,
+        attempts: true,
+        lastError: true,
+        eventAt: true,
+        deliveredAt: true,
+      },
+    });
+    return {
+      data: { events: rows.map((r) => ({ ...r, id: String(r.id) })) },
+    };
   }
 
   // ── Checkout page ─────────────────────────────────────────────────────────
@@ -211,21 +225,27 @@ export class CheckoutTrackingService {
       offer.id,
       offer.platformTag ?? undefined,
     );
-    if (!platformId) return null;
-    const platform = await this.prisma.platform.findUnique({
-      where: { id: platformId },
-      select: { checkoutTracking: true },
-    });
+    const platform = platformId
+      ? await this.prisma.platform.findUnique({
+          where: { id: platformId },
+          select: { checkoutTracking: true },
+        })
+      : null;
+    // An offer outside any platform uses the defaults and only its own pixel.
     const config = readTrackingConfig(platform?.checkoutTracking);
-    return config.enabled ? { offer, platformId, config } : null;
+    return { offer, platformId, config };
   }
 
   private async destinations(
-    platformId: string,
+    platformId: string | null,
     aff: string | undefined,
     offerId: string,
   ) {
-    return selectPixels(await this.pixels.targets(platformId, aff, offerId));
+    return selectPixels(
+      platformId
+        ? await this.pixels.targets(platformId, aff, offerId)
+        : await this.pixels.standaloneTargets(offerId),
+    );
   }
 
   async publicSettings(code: string, aff?: string) {
@@ -237,7 +257,7 @@ export class CheckoutTrackingService {
       data: {
         pixels: pixels.map((p) => ({ pixelId: p.pixelId })),
         events: pixels.length ? scope!.config.events : [],
-        consentMode: scope?.config.consentMode ?? 'granted-only',
+        consentMode: scope?.config.consentMode ?? 'unless-rejected',
       },
     };
   }
@@ -257,6 +277,8 @@ export class CheckoutTrackingService {
     if (!scope || !scope.config.events.includes(name)) return;
     const signals = checkoutSignals(input.tracking);
     if (!consentAllows(scope.config.consentMode, signals.consent)) return;
+    if (signals.isRenewal) return;
+    if (name === 'InitiateCheckout' && signals.checkoutReported) return;
     const data = await this.browserData(name, input, scope.offer, signals);
     if (data === null) return;
     const tracking = paymentTracking(input.tracking);
@@ -267,6 +289,7 @@ export class CheckoutTrackingService {
     );
     await this.enqueue(this.prisma, targets, {
       platformId: scope.platformId,
+      offerId: scope.offer.id,
       name,
       eventId: input.eventId.toLowerCase(),
       at: new Date(),
@@ -350,7 +373,7 @@ export class CheckoutTrackingService {
 
   private async captureSale(context: TrackedContext) {
     const { transaction: sale, platform } = context;
-    const config = readTrackingConfig(platform.checkoutTracking);
+    const config = readTrackingConfig(platform?.checkoutTracking);
     // An event already born keeps its destination: a pixel saved later never receives it again.
     const born = new Set(
       (
@@ -370,9 +393,9 @@ export class CheckoutTrackingService {
         !born.has(paymentEventId(e.name, sale.id)),
     );
     const targets =
-      config.enabled && sale.offer && events.length
+      sale.offer && events.length
         ? await this.destinations(
-            platform.id,
+            context.platformId,
             saleAffiliateCode(sale),
             sale.offer.id,
           )
@@ -392,7 +415,8 @@ export class CheckoutTrackingService {
         };
         for (const event of events)
           await this.enqueue(tx, targets, {
-            platformId: platform.id,
+            platformId: context.platformId,
+            offerId: sale.offer!.id,
             transactionId: sale.id,
             name: event.name,
             eventId: paymentEventId(event.name, sale.id),
@@ -428,7 +452,8 @@ export class CheckoutTrackingService {
     db: Pick<Prisma.TransactionClient, 'pixelEventOutbox'>,
     targets: readonly PixelTarget[],
     input: {
-      platformId: string;
+      platformId: string | null;
+      offerId: string;
       transactionId?: string;
       name: CheckoutEvent;
       eventId: string;
@@ -458,6 +483,7 @@ export class CheckoutTrackingService {
         scopeKey: t.scopeKey,
         level: t.level,
         platformId: input.platformId,
+        offerId: input.offerId,
         transactionId: input.transactionId ?? null,
         status: input.outcome,
         // Test and refused events are only counted: no personal data is kept.

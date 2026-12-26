@@ -21,17 +21,10 @@ export const CHECKOUT_EVENTS: readonly CheckoutEvent[] = [
   ...BROWSER_EVENTS,
   ...PAYMENT_EVENTS,
 ];
-/** Off by default: noisy, or already sent by the integrator under another event id. */
-const OFF_BY_DEFAULT: readonly CheckoutEvent[] = [
-  'InitiateCheckout',
-  'PixCopiado',
-];
-
 export type ConsentMode = 'granted-only' | 'unless-rejected';
 export type Consent = 'granted' | 'rejected' | null;
 export type CheckoutTrackingConfig = {
   version: number;
-  enabled: boolean;
   events: CheckoutEvent[];
   consentMode: ConsentMode;
 };
@@ -39,21 +32,18 @@ export type CheckoutTrackingConfig = {
 const isEvent = (value: unknown): value is CheckoutEvent =>
   CHECKOUT_EVENTS.includes(value as CheckoutEvent);
 
-/** Stored `Platform.checkoutTracking`; anything missing or malformed reads as off. */
+/** Stored `Platform.checkoutTracking`; anything missing or malformed reads as the default (every event). */
 export function readTrackingConfig(value: unknown): CheckoutTrackingConfig {
   const row = (
     value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   ) as Record<string, unknown>;
   return {
     version: Number.isSafeInteger(row.version) ? (row.version as number) : 0,
-    enabled: row.enabled === true,
     events: Array.isArray(row.events)
       ? CHECKOUT_EVENTS.filter((e) => (row.events as unknown[]).includes(e))
-      : CHECKOUT_EVENTS.filter((e) => !OFF_BY_DEFAULT.includes(e)),
+      : [...CHECKOUT_EVENTS],
     consentMode:
-      row.consentMode === 'unless-rejected'
-        ? 'unless-rejected'
-        : 'granted-only',
+      row.consentMode === 'granted-only' ? 'granted-only' : 'unless-rejected',
   };
 }
 
@@ -63,8 +53,6 @@ export function validateTrackingConfig(body: unknown): CheckoutTrackingConfig {
   const row = body as Record<string, unknown>;
   if (!Number.isSafeInteger(row.version) || (row.version as number) < 0)
     throw new BadRequestException('Versão inválida');
-  if (typeof row.enabled !== 'boolean')
-    throw new BadRequestException('Informe se o rastreio está ligado');
   if (!Array.isArray(row.events) || !row.events.every(isEvent))
     throw new BadRequestException('Lista de eventos inválida');
   if (
@@ -84,6 +72,10 @@ export function checkoutSignals(tracking: unknown): {
   consent: Consent;
   isTest: boolean;
   contentId: string | null;
+  /** The buyer is already a customer of the integrator: nothing here is a new sale. */
+  isRenewal: boolean;
+  /** The integrator already reported `InitiateCheckout` for this visit. */
+  checkoutReported: boolean;
 } {
   const row = (
     tracking && typeof tracking === 'object' ? tracking : {}
@@ -94,6 +86,8 @@ export function checkoutSignals(tracking: unknown): {
         ? row.consent
         : null,
     isTest: row.test === '1',
+    isRenewal: row.renewal === '1',
+    checkoutReported: row.ic === '1',
     contentId:
       typeof row.cid === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(row.cid)
         ? row.cid

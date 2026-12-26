@@ -1,4 +1,5 @@
 import { saleAffiliateEvent } from '../affiliate/affiliate-event';
+import { metaDeliveries, type MetaDelivery } from '../pixel/meta-delivery';
 import { whereTransactionPlatform } from './transaction-platform';
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
@@ -113,6 +114,8 @@ function legacyTokenHeader(
 @Injectable()
 export class PlatformSalesEventsService {
   private running = false;
+  /** Set by the checkout tracking: queues the Meta events first, so the payload can list them. */
+  beforeCapture?: () => Promise<unknown>;
   private readonly logger = new Logger(PlatformSalesEventsService.name);
   constructor(private readonly prisma: PrismaService) {}
   async history(c: PlatformContext, cursor: string) {
@@ -130,6 +133,9 @@ export class PlatformSalesEventsService {
     if (this.running) return;
     this.running = true;
     try {
+      await this.beforeCapture?.().catch(() =>
+        this.logger.warn('Rastreio do checkout não lido antes dos webhooks'),
+      );
       await this.capture();
       const rows = await this.prisma.$queryRaw<Stored[]>`WITH pending AS (
         SELECT sequence FROM "PlatformSalesEvent" WHERE ("deliveredAt" IS NULL OR (payload->>'event' = 'purchase_approved' AND "emailDeliveredAt" IS NULL))
@@ -175,6 +181,14 @@ export class PlatformSalesEventsService {
           this.prisma,
           transactions.map((t) => t.id),
         );
+        const metaSent = await metaDeliveries(
+          this.prisma,
+          transactions.map((t) => t.id),
+        ).catch(() => {
+          // Tracking never holds a sale notice; Meta deduplicates by event id if both sides send.
+          this.logger.warn('Envios do checkout à Meta não lidos');
+          return new Map<string, MetaDelivery[]>();
+        });
         for (const tx of transactions) {
           const url = p.integrations.find((i) => i.key === 'WEBHOOK_URL')?.url;
           if (!url) continue;
@@ -248,6 +262,12 @@ export class PlatformSalesEventsService {
               customerEmail: tx.customerEmail,
               customerName: tx.customerName,
               tracking: tx.tracking ?? {},
+              ...(metaSent.has(tx.id) &&
+              ['purchase_approved', 'pix_generated', 'card_declined'].includes(
+                event,
+              )
+                ? { metaDelivery: metaSent.get(tx.id) }
+                : {}),
               ...(['purchase_refunded', 'chargeback'].includes(event)
                 ? refundCentsFields(closingRefundAmounts(tx, tx.refunds))
                 : {}),
