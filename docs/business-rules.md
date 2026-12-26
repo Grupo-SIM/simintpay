@@ -467,3 +467,11 @@ Afiliado do Atlas tem carteira própria; a comissão é nativa (`AffiliateAgreem
   já pago volta como `COMPLETED` e não é cancelado. O cancelado fica `FAILED`, com `canceledAt`.
 - A DOM não documenta cancelamento de PIX, então o QR continua pagável. Se for pago em até 48 h, o valor é
   estornado automaticamente (`cancelRefundAt`), sem creditar a carteira do lojista.
+
+## Estorno por integradores (Delivery)
+
+- `POST /platforms/:tag/merchants/:merchant/payments/:paymentId/refund` estorna na DOM um pagamento `COMPLETED` do
+  Delivery. `amountCents` é opcional: ausente ou igual ao saldo restante, estorna tudo o que falta. `reason` é opcional.
+- A rota não altera carteira nem status: a reversão financeira segue a notificação da DOM, como no estorno pelo painel.
+- Pagamento já estornado por inteiro responde sucesso, então repetir uma chamada que expirou não devolve o valor duas
+  vezes. Estorno parcial não tem essa garantia enquanto a DOM não notificar o anterior.

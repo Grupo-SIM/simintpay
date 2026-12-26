@@ -1,5 +1,6 @@
 import { Optional } from '@nestjs/common';
 import { ReconcilePendingTransactionsUseCase } from '../../application/use-cases/webhook/reconcile-pending-transactions.use-case';
+import { ApiDomClient } from '../../infrastructure/http/api-dom.client';
 import { deliveryProfile } from './delivery-profile';
 import {
   PlatformMerchantProvisioning,
@@ -39,14 +40,22 @@ import {
 } from './platform-merchant-balance';
 import type { PlatformContext } from './platform-context.service';
 
+/** DOM statuses of a charge whose whole amount was already returned to the buyer. */
+const REFUNDED_AT_DOM = new Set(['refunded', 'pending_refund']);
+
 @Injectable()
 export class PlatformMerchantsService {
+  /** DOM takes no idempotency key: simultaneous requests for one payment must not both refund. */
+  private readonly refunding = new Set<string>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PlatformPaymentsService,
     private readonly finance: PlatformFinanceService,
     @Optional()
     private readonly reconciler?: ReconcilePendingTransactionsUseCase,
+    @Optional()
+    private readonly dom?: ApiDomClient,
   ) {}
   private namespace(context: PlatformContext) {
     return `platform:${context.id}`;
@@ -262,6 +271,67 @@ export class PlatformMerchantsService {
     if (!canceled && result.status === 'PENDING')
       throw new ConflictException('Este pagamento não pode ser cancelado');
     return result;
+  }
+  /**
+   * Refunds a paid Delivery charge at DOM, in full or in part. Wallet and status are untouched here: the acquirer
+   * notification reverses them. A charge already refunded in full answers success, so a timed out request can be
+   * repeated.
+   */
+  async refundPayment(
+    context: PlatformContext,
+    externalMerchantId: string,
+    paymentId: string,
+    input: { amountCents?: number; reason?: string } = {},
+  ) {
+    const { amountCents } = input;
+    if (
+      amountCents !== undefined &&
+      (!Number.isSafeInteger(amountCents) || amountCents < 1)
+    )
+      throw new BadRequestException('Valor de estorno inválido');
+    const { token } = await deliveryProfile(this.prisma, context);
+    const merchant = await this.resolve(context, externalMerchantId);
+    const payment = await new PlatformPaymentLookup(this.prisma).find(
+      context,
+      paymentId,
+      merchant.userId,
+    );
+    if (!payment) throw new NotFoundException('Pagamento não encontrado');
+    const reference = payment.domPaymentId ?? payment.domTransactionId;
+    const result = { transactionId: payment.id, paymentId: reference };
+    if (payment.status === 'REFUNDED') return result;
+    if (payment.status !== 'COMPLETED')
+      throw new ConflictException(
+        'Só é possível estornar pagamentos aprovados',
+      );
+    if (!this.dom || !reference)
+      throw new UnprocessableEntityException(
+        'Pagamento sem identificação na adquirente',
+      );
+    const remainingCents = this.finance.cents(
+      payment.amount.sub(payment.refundedAmount),
+    );
+    if (this.refunding.has(payment.id))
+      throw new ConflictException('Já existe um estorno em andamento');
+    this.refunding.add(payment.id);
+    try {
+      const remote = (await this.dom.getDomTransactionDetail(
+        token,
+        reference,
+      )) as { order?: { type?: string } };
+      if (REFUNDED_AT_DOM.has(String(remote.order?.type).toLowerCase()))
+        return result;
+      if (amountCents !== undefined && amountCents > remainingCents)
+        throw new ConflictException('Valor acima do saldo estornável');
+      await this.dom.refundTransaction(token, reference, {
+        // Full refund: DOM returns whatever is left when the amount is omitted.
+        amountCents: amountCents === remainingCents ? undefined : amountCents,
+        message: input.reason?.trim() || undefined,
+      });
+      return result;
+    } finally {
+      this.refunding.delete(payment.id);
+    }
   }
   /** Partners' frozen share of the net amount; zero without coproduction or before the net is known. */
   private coproductionCents(payment: {

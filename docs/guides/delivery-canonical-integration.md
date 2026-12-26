@@ -77,6 +77,7 @@ merchants:manage e sync:run. Plataforma, perfil e titular precisam estar ativos.
 | POST /payments                        | contrato abaixo; PIX e CREDIT_CARD na mesma rota                                                                                   |
 | GET /payments/:reference              | referência da transação ou do adquirente; status após reconciliação necessária                                                     |
 | GET /payment-attempts/:key            | recupera resposta por chave idempotente sem nova cobrança                                                                          |
+| POST /payments/:reference/refund      | `{ amountCents?, reason? }`; estorna na DOM, sem valor devolve o saldo restante; repetir após estorno total responde sucesso       |
 | GET /finance/summary                  | saldo disponível, bloqueio, processamento; feePolicy.fixedCents e rate decimal                                                     |
 | POST /finance/withdrawals/quote       | `{ amountCents }` bruto → grossAmountCents, feeCents, netAmountCents                                                               |
 | POST /finance/withdrawals             | `{ amountCents, pixKey, idempotencyKey }` bruto; resposta amountCents é líquido, com requestId e timestamps                        |

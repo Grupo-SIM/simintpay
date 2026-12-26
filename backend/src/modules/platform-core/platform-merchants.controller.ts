@@ -102,6 +102,23 @@ export class PlatformMerchantsController {
   ) {
     return this.merchants.cancelPayment(request.platformContext, id, paymentId);
   }
+  /** Refunds a paid charge; without `amountCents`, everything not refunded yet. */
+  @Post('payments/:paymentId/refund')
+  @HttpCode(200)
+  @Operation('payments:create')
+  refund(
+    @Req() request: PlatformRequest,
+    @Param('externalMerchantId') id: string,
+    @Param('paymentId') paymentId: string,
+    @Body() body: { amountCents?: number; reason?: string },
+  ) {
+    return this.merchants.refundPayment(
+      request.platformContext,
+      id,
+      paymentId,
+      body,
+    );
+  }
   @Get('finance/summary')
   @Operation('finance:read')
   summary(
