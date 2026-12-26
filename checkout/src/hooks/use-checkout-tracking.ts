@@ -42,7 +42,7 @@ export type CheckoutTracking = {
 };
 
 /**
- * Meta events of the checkout page. Without a pixel, consent or an enabled platform nothing is loaded.
+ * Meta events of the checkout page. Without a pixel, or after a refusal, nothing is loaded.
  * Every failure is silent: tracking never gets in the way of a payment. The server reports the payment
  * events by itself with the same ids; page events are sent to it from here.
  */
@@ -91,7 +91,7 @@ export function useCheckoutTracking(
     if (preview || !offer || !code || active.current) return;
     active.current = (async () => {
       const tracking = browserCheckoutTracking();
-      if (tracking.consent === 'rejected') return null;
+      if (tracking.consent === 'rejected' || tracking.renewal) return null;
       const aff = tracking.aff
         ? `?aff=${encodeURIComponent(tracking.aff)}`
         : '';
@@ -108,7 +108,13 @@ export function useCheckoutTracking(
         if (clean) window.history.replaceState(window.history.state, '', clean);
         startPixels(pixelIds);
       }
-      return { pixelIds, events: settings.events, tracking };
+      return {
+        pixelIds,
+        events: settings.events.filter(
+          (e) => !(tracking.ic && e === 'InitiateCheckout'),
+        ),
+        tracking,
+      };
     })().catch(() => null);
     const page = uuid();
     send('PageView', page, undefined, {});

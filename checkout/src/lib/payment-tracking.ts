@@ -33,6 +33,9 @@ export function checkoutTracking(
   if (consent === 'granted' || consent === 'rejected')
     tracking.consent = consent;
   if (query.get('test') === '1') tracking.test = '1';
+  // Already a customer / checkout already reported by the site that sent the buyer here.
+  for (const flag of ['renewal', 'ic'])
+    if (query.get(flag) === '1') tracking[flag] = '1';
   const contentId = query.get('cid');
   if (contentId && /^[A-Za-z0-9_.:-]{1,100}$/.test(contentId))
     tracking.cid = contentId;

@@ -87,6 +87,12 @@ describe('checkout events', () => {
       test: '1',
       cid: 'pro',
     });
-    expect(checkoutTracking('?consent=sim&test=true&cid=a%20b')).toEqual({});
+    expect(checkoutTracking('?renewal=1&ic=1')).toEqual({
+      renewal: '1',
+      ic: '1',
+    });
+    expect(
+      checkoutTracking('?consent=sim&renewal=x&test=true&cid=a%20b'),
+    ).toEqual({});
   });
 });

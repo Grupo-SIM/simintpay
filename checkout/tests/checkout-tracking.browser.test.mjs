@@ -246,11 +246,12 @@ test('full PIX purchase: each event once in the browser, page events also to the
   await t.close();
 }, 30000);
 
-test('no consent, refusal and disabled platform load nothing; test mode only tells the server', async () => {
+test('no consent, refusal, no pixel and existing customer load nothing; test mode only tells the server', async () => {
   const off = { pixels: [], events: [], consentMode: 'granted-only' };
   for (const [query, settings] of [
     ['', undefined],
     ['consent=rejected', undefined],
+    ['consent=granted&renewal=1', undefined],
     ['consent=granted', off],
   ]) {
     const t = await open(query, { settings });
@@ -259,12 +260,11 @@ test('no consent, refusal and disabled platform load nothing; test mode only tel
     expect(t.seen.server).toEqual([]);
     await t.close();
   }
-  const t = await open('consent=granted&test=1');
+  const t = await open('consent=granted&test=1&ic=1');
   await addBump(t.page);
   expect(t.seen.scripts).toEqual([]);
   expect(t.seen.server.map((e) => [e.name, e.tracking.test])).toEqual([
     ['PageView', '1'],
-    ['InitiateCheckout', '1'],
     ['AddToCart', '1'],
   ]);
   await t.close();
