@@ -161,6 +161,10 @@ Diferenças em relação ao desenho original:
 - Não existia limpeza de 90 dias para reaproveitar; o worker da fila tem a sua, diária.
 - A leitura `GET /platforms/:tag/pixel-events` (item 5 do Rastrewin) fica para quando a virada começar.
 
+Mudanças de 26/12/2026, a pedido do dono do produto: sem chave de liga/desliga (sempre ligado onde houver pixel, inclusive
+em oferta avulsa); todos os eventos e `unless-rejected` como padrão; `ic=1` e `renewal=1` no link; `metaDelivery` no webhook,
+que substitui a virada manual evento a evento no Rastrewin. Estado atual em [eventos do checkout](../../docs/eventos-checkout.md).
+
 ## Passos
 
 - [x] `select-pixels.ts` na SimIntPay (porta de `selectPixels` + testes de precedência) e `?resolve=1` no endpoint.
@@ -172,7 +176,7 @@ Diferenças em relação ao desenho original:
 - [x] Testes de integração: precedência, consentimento, teste, renovação, deduplicação por `event_id`, token fora de log.
 - [ ] Teste real na Meta com "Test Events" no pixel da plataforma, sem afiliado e com afiliado, antes de ligar.
 - [x] `docs/pixels.md` e `docs/business-rules.md` atualizados (deixa de ser "só guarda e serve").
-- [ ] Plano do Rastrewin (itens 1 a 7 acima) e virada evento a evento.
+- [x] Adaptação do Rastrewin (link do checkout e envio à Meta sem repetição, por `metaDelivery`).
 
 ## Em aberto (decidir antes de ligar)
 

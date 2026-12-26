@@ -133,3 +133,6 @@ Implementação:
 - Assinado: o outbox lê `TransactionRefund` (um `purchase_partially_refunded` por estorno que não zera o saldo, `occurredAt` = data do estorno) e `GET /platforms/:tag/event-history` os lista com o mesmo corpo; o corpo não traz `affiliate` nem `planName`/`amountCharged`/`netAmount` legados. O `purchase_refunded` mantém o `eventId` e o `occurredAt` históricos e ganha os campos novos (venda estornada de uma vez: `refundSequence` 1; após estornos parciais: o restante, com o `refundSequence` do último).
 - Não assinado (oferta avulsa, `Offer.metadata.webhookUrl`): `purchase_partially_refunded` em reais, `amountCharged`/`netAmount` originais, um envio por Charge e `refundSequence`, com nova tentativa em falha transitória (fila em memória, como os demais avisos do link). Mesma deduplicação do canal assinado quando a URL é o `WEBHOOK_URL` da plataforma. Assinaturas (renovação) não avisam estorno parcial por este canal.
 - Estorno cujo total chega ao valor da venda é `purchase_refunded` (`fullyRefunded=true`). Sem alteração de DTO/OpenAPI: o histórico devolve o `payload` armazenado.
+
+`purchase_approved`, `pix_generated` e `card_declined` podem trazer `metaDelivery`: os eventos que o checkout já enviou à Meta,
+para o integrador não repetir. Contrato em [eventos do checkout](eventos-checkout.md#integrador-que-também-envia-à-meta).

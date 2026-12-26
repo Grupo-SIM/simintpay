@@ -391,10 +391,10 @@ Empresas reservam plataforma antes do primeiro dono; bootstrap autenticado concl
   Detalhes em [afiliados](afiliados.md).
 - **Pixels Meta** (plataforma, oferta, coprodutor e afiliado): a SimIntPay guarda o ID e o token da CAPI
   (cifrado, nunca devolvido em tela) e os serve ao integrador por `GET /platforms/:tag/pixels` (`pixels:read`).
-  Com o rastreio do checkout ligado na plataforma (padrão: desligado), o próprio checkout envia os eventos de página
+  Havendo pixel na plataforma, na oferta ou no afiliado, o próprio checkout sempre envia os eventos de página
   e de pagamento, pelo navegador e por uma fila no servidor com reenvio. Só o nível mais específico com pixel recebe
-  (afiliado > oferta > plataforma); o coprodutor acompanha a oferta ou a plataforma, nunca o afiliado. Sem
-  consentimento conforme o modo da plataforma, em modo teste ou em renovação, nada vai à Meta.
+  (afiliado > oferta > plataforma); o coprodutor acompanha a oferta ou a plataforma, nunca o afiliado. Com
+  recusa do visitante, em modo teste ou em renovação, nada vai à Meta. Ver [eventos do checkout](eventos-checkout.md).
   Admin edita o da plataforma e o da oferta; dono aprovado da plataforma, o dela e o de qualquer oferta dela;
   dono da oferta, o da oferta; afiliado e coprodutor editam o seu (por plataforma e por oferta em que constam).
   Admin e donos também configuram o pixel de cada afiliado e coprodutor listado no nível do modal
