@@ -14,6 +14,11 @@ export const endpoints = {
     // Caminho neutro (sem "pixel"/"afiliado"): bloqueadores de anúncio barram esses termos.
     platform: (platformId: string) =>
       `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}`,
+    /** Rastreio do checkout da plataforma: configuração e entregas recentes. */
+    checkout: (platformId: string) =>
+      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/checkout`,
+    checkoutDeliveries: (platformId: string) =>
+      `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/checkout/entregas`,
     offer: (offerId: string) =>
       `/comissoes/rastreio/ofertas/${encodeURIComponent(offerId)}`,
     /** Papéis do usuário (afiliado/coprodutor) na plataforma ou oferta. */

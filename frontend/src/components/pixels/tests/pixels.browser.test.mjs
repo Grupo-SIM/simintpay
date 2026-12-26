@@ -59,6 +59,13 @@ const none = {
 };
 const TOKEN = 'EAABsbCS1iHgBO0123456789abcdefWXYZ';
 
+const trackingOff = {
+  version: 0,
+  enabled: false,
+  events: ['PageView', 'AddPaymentInfo', 'Purchase'],
+  consentMode: 'granted-only',
+};
+
 const stamp = '2026-12-21T12:00:00.000Z';
 const saved = (body, previous) => ({
   version: previous.version + 1,
@@ -89,6 +96,8 @@ test('owner edits only the platform pixel (no toggle, no affiliate list); token 
         const method = route.request().method();
         const path = url.pathname.replace('/api', '');
         if (path === '/auth/me') return route.fulfill({ json: me });
+        if (path === '/comissoes/rastreio/plataformas/p1/checkout')
+          return route.fulfill({ json: { data: trackingOff } });
         if (path === '/comissoes/rastreio/plataformas/p1') {
           if (method === 'PUT') {
             const body = route.request().postDataJSON();
@@ -109,7 +118,11 @@ test('owner edits only the platform pixel (no toggle, no affiliate list); token 
       // only the level's own pixel: no affiliate list, no active toggle, no remove before it exists
       expect(await page.getByText('Pixel dos afiliados').count()).toBe(0);
       expect(await page.getByText('Ativo: recebe').count()).toBe(0);
-      expect(await page.getByRole('switch').count()).toBe(0);
+      const pixelSection = page.getByRole('region', {
+        name: 'Pixel',
+        exact: true,
+      });
+      expect(await pixelSection.getByRole('switch').count()).toBe(0);
       expect(
         await page.getByRole('button', { name: 'Remover pixel' }).count(),
       ).toBe(0);
@@ -151,7 +164,10 @@ test('owner edits only the platform pixel (no toggle, no affiliate list); token 
         document.body.innerText.includes('Pixel removido'),
       );
       expect(deletes).toEqual(['?version=2']);
-      expect(await page.getByLabel('ID do pixel').inputValue()).toBe('');
+      // the toast comes before the reread of the pixel ends
+      await page.waitForFunction(
+        () => document.querySelector('[name=meta-pixel-id]')?.value === '',
+      );
       await page.close();
     }
   } finally {
@@ -637,3 +653,102 @@ test('owner sees a pixel indicator per listed person and configures their pixel 
     server.stop(true);
   }
 }, 240000);
+
+test('platform owner turns the checkout tracking on, picks events and consent, sees deliveries', async () => {
+  const { server, browser } = await serve();
+  try {
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      const page = await browser.newPage({ viewport });
+      page.setDefaultTimeout(30000);
+      let config = trackingOff;
+      const puts = [];
+      const delivery = (id, over) => ({
+        id,
+        eventName: 'Purchase',
+        level: 'affiliate',
+        pixelId: '123456789012345',
+        status: 'delivered',
+        attempts: 1,
+        lastError: null,
+        eventAt: stamp,
+        ...over,
+      });
+      await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.hostname !== '127.0.0.1') return route.abort();
+        if (!url.pathname.startsWith('/api')) return route.continue();
+        const path = url.pathname.replace('/api', '');
+        if (path === '/auth/me') return route.fulfill({ json: me });
+        if (path === '/comissoes/rastreio/plataformas/p1')
+          return route.fulfill({ json: { data: none } });
+        if (path.endsWith('/checkout/entregas'))
+          return route.fulfill({
+            json: {
+              data: {
+                events: [
+                  delivery('2', {}),
+                  delivery('1', {
+                    eventName: 'PixGerado',
+                    status: 'pending',
+                    lastError: 'Meta HTTP 400 (código 190)',
+                  }),
+                ],
+              },
+            },
+          });
+        if (path.endsWith('/p1/checkout')) {
+          if (route.request().method() === 'PUT') {
+            const body = route.request().postDataJSON();
+            puts.push(body);
+            config = { ...body, version: body.version + 1 };
+          }
+          return route.fulfill({ json: { data: config } });
+        }
+        return route.fulfill({ status: 404, json: { message: path } });
+      });
+      await page.goto(server.url.href);
+      await page.getByRole('button', { name: 'Pixel', exact: true }).click();
+      const main = page.getByRole('switch', { name: 'Rastreio do checkout' });
+      await main.waitFor();
+      expect(await page.getByRole('switch').count()).toBe(1);
+      const save = page.getByRole('button', { name: 'Salvar rastreio' });
+      expect(await save.isDisabled()).toBe(true);
+      await main.click();
+      expect(await page.getByRole('switch').count()).toBe(10);
+      await page.getByRole('switch', { name: 'PIX gerado' }).click();
+      await page.getByRole('switch', { name: 'Abriu o checkout' }).click();
+      await page.getByRole('radio', { name: 'Salvo se recusado' }).check();
+      await save.click();
+      await page.getByText('Entregue', { exact: true }).waitFor();
+      await page.getByText('Tentando de novo').waitFor();
+      expect(puts).toEqual([
+        {
+          version: 0,
+          enabled: true,
+          events: ['AddPaymentInfo', 'Purchase', 'PixGerado'],
+          consentMode: 'unless-rejected',
+        },
+      ]);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      if (process.env.PIXELS_SCREENSHOT_CSS) {
+        await page.getByText('Entregas recentes').scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: `/tmp/tracking-panel-${viewport.width}.png`,
+        });
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.stop(true);
+  }
+}, 120000);
