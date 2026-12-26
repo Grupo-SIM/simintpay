@@ -10,7 +10,8 @@
     "start": "NEXT_TELEMETRY_DISABLED=1 next start --port 3000",
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
-    "test:unit": "bun --no-env-file test ./src/lib"
+    "test:unit": "bun --no-env-file test ./src/lib",
+    "test:browser": "NEXT_PUBLIC_SIM_API_URL=http://api.local.test bun run build && bun test ./tests"
   },
   "dependencies": {
     "crypto-js": "^4.2.0",
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.21",
     "eslint": "^9",
+    "playwright-core": "1.60.0",
     "eslint-config-next": "^16.1.1",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.0",

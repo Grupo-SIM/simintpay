@@ -28,6 +28,14 @@ export function checkoutTracking(
     /^[A-Za-z0-9_-]{3,40}$/.test(affiliate)
   )
     tracking.aff = affiliate;
+  // Signals of the link for the checkout events; anything outside the known values is dropped.
+  const consent = query.get('consent');
+  if (consent === 'granted' || consent === 'rejected')
+    tracking.consent = consent;
+  if (query.get('test') === '1') tracking.test = '1';
+  const contentId = query.get('cid');
+  if (contentId && /^[A-Za-z0-9_.:-]{1,100}$/.test(contentId))
+    tracking.cid = contentId;
   for (const key of ['fbc', 'fbp']) {
     if (tracking[key]) continue;
     const value = cookie

@@ -54,12 +54,14 @@ export function PixDisplay({
   pixExpire,
   amount,
   embedded,
+  onCopied,
 }: {
   pixContent: string | null;
   qrCode: string | null;
   pixExpire: string | null;
   amount?: number;
   embedded?: boolean;
+  onCopied?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const countdown = useCountdown(pixExpire);
@@ -69,6 +71,7 @@ export function PixDisplay({
     copyText(pixContent)
       .then(() => {
         setCopied(true);
+        onCopied?.();
         setTimeout(() => setCopied(false), 2500);
       })
       .catch(() => {

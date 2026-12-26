@@ -11,6 +11,12 @@ import { useEffect, useState } from 'react';
 import { SIM_API_URL } from '@/lib/api-config';
 import { cx } from '@/utils/cx';
 import { sanitizeCheckoutText } from '@/lib/text-utils';
+import type { CheckoutTracking } from '@/hooks/use-checkout-tracking';
+import {
+  funnelOrder,
+  isPaidStatus,
+  type TrackedOrder,
+} from '@/lib/checkout-events';
 import { browserCheckoutTracking } from '@/lib/payment-tracking';
 import { PixDisplay, usePixConfirmation } from './PixPayment';
 import { discountLabel } from './OrderBumpCard';
@@ -93,6 +99,7 @@ export function OfferFunnelScreen({
   parentChargeId,
   card,
   preview = false,
+  tracking,
   onAccepted,
   onDeclined,
 }: {
@@ -107,6 +114,7 @@ export function OfferFunnelScreen({
   card: TypedCard | null;
   /** Prévia sem cobrança nem chamadas ao backend. */
   preview?: boolean;
+  tracking?: CheckoutTracking;
   onAccepted: (accepted: AcceptedFunnelOffer) => void;
   onDeclined: () => void;
 }) {
@@ -114,12 +122,14 @@ export function OfferFunnelScreen({
   const [error, setError] = useState('');
   const [pix, setPix] = useState<FunnelPix | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [order, setOrder] = useState<TrackedOrder | null>(null);
 
   const price = funnelAmount(bump);
   const accepted = { code: bump.code, name: bump.name, amount: price };
 
   usePixConfirmation(pix?.id ?? null, confirmed, () => {
     setConfirmed(true);
+    if (order) tracking?.paid(order);
     onAccepted(accepted);
   });
 
@@ -167,6 +177,22 @@ export function OfferFunnelScreen({
         setError(data?.message ?? 'Erro ao processar pagamento');
         return;
       }
+      if (data.transactionId) {
+        const charged = funnelOrder(bump, stage, {
+          transactionId: data.transactionId,
+          method,
+          amount: Number(data.amount) || price,
+        });
+        setOrder(charged);
+        tracking?.charged(
+          charged,
+          isCard && isDeclined(data.status)
+            ? 'declined'
+            : isCard && isPaidStatus(data.status)
+              ? 'paid'
+              : 'pending',
+        );
+      }
       if (method === 'pix') {
         setPix({
           id: data.id,
@@ -204,6 +230,7 @@ export function OfferFunnelScreen({
       pix={pix}
       onAccept={accept}
       onDecline={onDeclined}
+      onPixCopied={() => order && tracking?.pixCopied(order)}
     />
   );
 }
@@ -223,6 +250,7 @@ export function OfferFunnelView({
   pix,
   onAccept,
   onDecline,
+  onPixCopied,
 }: {
   stage: 'upsell' | 'downsell';
   bump: PublicBump;
@@ -234,6 +262,7 @@ export function OfferFunnelView({
   pix: Pick<FunnelPix, 'content' | 'qrCode' | 'expire'> | null;
   onAccept: () => void;
   onDecline: () => void;
+  onPixCopied?: () => void;
 }) {
   const isDown = stage === 'downsell';
   const timer = useFunnelCountdown(bump.countdownSeconds);
@@ -297,6 +326,7 @@ export function OfferFunnelView({
   const action = pix ? (
     <PixDisplay
       embedded
+      onCopied={onPixCopied}
       pixContent={pix.content}
       qrCode={pix.qrCode}
       pixExpire={pix.expire}

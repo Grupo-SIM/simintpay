@@ -98,6 +98,12 @@ import {
   type SubscribeOutcome,
   type SubscribeResponse,
 } from '@/lib/offer-subscribe-model';
+import { useCheckoutTracking } from '@/hooks/use-checkout-tracking';
+import {
+  isPaidStatus,
+  mainOrder,
+  type TrackedOrder,
+} from '@/lib/checkout-events';
 import { fetchDomPublicKey } from '@/lib/dom-public-key';
 
 const Cards = dynamic(() => import('react-credit-cards-2'), {
@@ -206,6 +212,30 @@ export default function OfferCheckout({
     'number' | 'expiry' | 'cvc' | 'name' | ''
   >('');
 
+  const tracking = useCheckoutTracking(code, offer, Boolean(previewOffer));
+  /** Cobrança principal aceita, para os eventos de quem ainda vai pagar (PIX/boleto). */
+  const [order, setOrder] = useState<TrackedOrder | null>(null);
+
+  /** Registra a cobrança aceita pelo adquirente nos eventos do checkout. */
+  function trackCharge(
+    data: { transactionId?: string | null; amount?: unknown },
+    outcome: 'paid' | 'declined' | 'pending',
+  ) {
+    if (!offer || !data.transactionId) return;
+    const accepted = mainOrder(
+      offer,
+      orderBumpsOf(offer).filter((b) => selectedBumps.includes(b.code)),
+      {
+        transactionId: data.transactionId,
+        method,
+        amount: Number(data.amount) || offerAmount(offer),
+      },
+      browserCheckoutTracking().cid,
+    );
+    setOrder(accepted);
+    tracking.charged(accepted, outcome);
+  }
+
   useEffect(() => {
     if (previewOffer || !code) return;
     fetch(`${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}`)
@@ -260,11 +290,13 @@ export default function OfferCheckout({
   usePixConfirmation(
     pix?.id ?? boleto?.paymentId ?? null,
     paidAmount !== null || funnelStage !== null,
-    () =>
+    () => {
+      if (order) tracking.paid(order);
       confirmMainPayment(
         boleto?.amount ?? (offer ? offerAmount(offer) : 0),
         parentChargeId,
-      ),
+      );
+    },
   );
   const recurring = offer ? isRecurringOffer(offer) : false;
   const autoCharge =
@@ -377,11 +409,23 @@ export default function OfferCheckout({
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      // Só a recusa do cartão traz a transação.
+      trackCharge(data, 'declined');
       const failure = mapSubscribeError(res.status, data);
       setBlocked(!failure.retryable);
       setError(failure.message);
       return;
     }
+    // Assinatura que já existia não é cobrança nova.
+    if (!data.existing && data.chargeStatus !== 'TRIAL')
+      trackCharge(
+        data,
+        data.chargeStatus === 'PAID'
+          ? 'paid'
+          : data.chargeStatus === 'PENDING'
+            ? 'pending'
+            : 'declined',
+      );
     const outcome = mapSubscribeResponse(data as SubscribeResponse);
     if (outcome.kind === 'pix') {
       if (outcome.transactionId && (outcome.pixContent || outcome.qrCode))
@@ -439,6 +483,8 @@ export default function OfferCheckout({
       ? selectedBumps.filter((c) => c !== bumpCode)
       : [...selectedBumps, bumpCode];
     setSelectedBumps(next);
+    const added = offer?.bumps?.find((b) => b.code === bumpCode);
+    if (added && next.includes(bumpCode)) tracking.bumpAdded(added);
     if (previewOffer) {
       repricePreview(next);
       return;
@@ -541,6 +587,16 @@ export default function OfferCheckout({
         setError(data?.message ?? 'Erro ao processar pagamento');
         return;
       }
+      trackCharge(
+        data,
+        method === 'pix' || method === 'boleto'
+          ? 'pending'
+          : isDeclined(data.status)
+            ? 'declined'
+            : isPaidStatus(data.status)
+              ? 'paid'
+              : 'pending',
+      );
       if (method === 'boleto') {
         const issued = mapBoletoResponse(data);
         if (issued) setBoleto(issued);
@@ -630,6 +686,7 @@ export default function OfferCheckout({
       return (
         <OfferFunnelScreen
           offerCode={code ?? ''}
+          tracking={tracking}
           key={funnelBump.code}
           stage={funnelStage}
           bump={funnelBump}
@@ -1039,6 +1096,7 @@ export default function OfferCheckout({
             pix &&
             (pix.content || pix.qrCode) && (
               <PixDisplay
+                onCopied={() => order && tracking.pixCopied(order)}
                 pixContent={pix.content}
                 qrCode={pix.qrCode}
                 pixExpire={pix.expire}
