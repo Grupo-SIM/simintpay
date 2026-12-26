@@ -72,11 +72,12 @@ export class RefundCanceledPixService
   ) {
     const paymentId = row.domPaymentId!;
     try {
-      const remote = await this.gateway.getDomTransactionDetail(
+      // ApiDomClient normalizes the detail as `{ order: { type } }`, where `type` is the DOM status.
+      const remote = (await this.gateway.getDomTransactionDetail(
         token,
         paymentId,
-      );
-      const status = String(remote?.status ?? '').toLowerCase();
+      )) as { order?: { type?: string } };
+      const status = String(remote.order?.type ?? '').toLowerCase();
       if (!PAID.has(status)) {
         await this.prisma.transaction.update({
           where: { id: row.id },

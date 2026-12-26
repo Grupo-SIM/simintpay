@@ -26,7 +26,7 @@ function fixture(status: string) {
     },
   };
   const gateway = {
-    getDomTransactionDetail: mock(async () => ({ status })),
+    getDomTransactionDetail: mock(async () => ({ order: { type: status } })),
     refundTransaction: mock(async () => ({ accepted: true })),
   };
   return {
