@@ -20,6 +20,7 @@ import { JwtAuthGuard } from '../../infrastructure/security/guards/jwt-auth.guar
 import type { JwtPayload } from '../../infrastructure/security/strategies/jwt.strategy';
 import { PlatformAuthGuard } from '../platform-core/platform-auth.guard';
 import type { PlatformContext } from '../platform-core/platform-context.service';
+import { CheckoutTrackingService } from './checkout-tracking.service';
 import { PixelService } from './pixel.service';
 import { parseRemovalVersion, selfRoles, type SelfRole } from './pixel';
 
@@ -31,7 +32,40 @@ import { parseRemovalVersion, selfRoles, type SelfRole } from './pixel';
 @Controller('comissoes/rastreio')
 @UseGuards(JwtAuthGuard, CoproductionSessionGuard)
 export class PixelController {
-  constructor(private readonly service: PixelService) {}
+  constructor(
+    private readonly service: PixelService,
+    private readonly tracking: CheckoutTrackingService,
+  ) {}
+
+  /** Checkout tracking of the platform (on/off, events, consent mode). */
+  @Get('plataformas/:platformId/checkout')
+  @Header('Cache-Control', 'no-store')
+  getCheckout(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+  ) {
+    return this.tracking.getConfig(actor.sub, id);
+  }
+
+  @Put('plataformas/:platformId/checkout')
+  @Header('Cache-Control', 'no-store')
+  saveCheckout(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.tracking.saveConfig(actor.sub, id, body);
+  }
+
+  /** Latest events and their delivery state; never the payload. */
+  @Get('plataformas/:platformId/checkout/entregas')
+  @Header('Cache-Control', 'no-store')
+  checkoutDeliveries(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+  ) {
+    return this.tracking.deliveries(actor.sub, id);
+  }
 
   @Get('plataformas/:platformId')
   @Header('Cache-Control', 'no-store')
@@ -358,6 +392,7 @@ export class PlatformPixelsController {
     @Req() req: Request,
     @Query('aff') aff?: string,
     @Query('offer') offer?: string,
+    @Query('resolve') resolve?: string,
   ) {
     // The token leaves decrypted here: only the integration credential, never a browser session.
     if (
@@ -372,6 +407,7 @@ export class PlatformPixelsController {
         req.platformContext.id,
         typeof aff === 'string' ? aff : undefined,
         typeof offer === 'string' ? offer : undefined,
+        resolve === '1',
       ),
     };
   }

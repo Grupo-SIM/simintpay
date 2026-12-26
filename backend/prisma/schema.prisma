@@ -202,6 +202,7 @@ model BalanceLog {
 }
 
 model Transaction {
+  checkoutTrackingContext CheckoutTrackingContext?
   offerAccessesLast OfferAccess[] @relation("OfferAccessLastTransaction")
   voucherUsages VoucherUsage[]
   affiliateCommission AffiliateCommission?
@@ -883,6 +884,10 @@ enum PlatformFeeMode {
 
 model Platform {
   affiliateCodes AffiliateCode[]
+  /// Meta tracking of the checkout: `{ version, enabled, events, consentMode, actorId, updatedAt }`. Null means off.
+  checkoutTracking Json?
+  checkoutTrackingContexts CheckoutTrackingContext[]
+  pixelEvents PixelEventOutbox[]
   pixelConfigs PixelConfig[]
   id             String @id @default(uuid())
   tag            String @unique
@@ -1716,4 +1721,53 @@ model PixelConfigRevision {
   actorId String
   createdAt DateTime @default(now())
   @@id([scopeKey, version])
+}
+
+/// Browser facts of a first-time checkout charge, kept only while its platform has tracking on. Renewals never get one.
+model CheckoutTrackingContext {
+  transactionId String @id
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  platformId String
+  platform Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  clientIp String?
+  clientUserAgent String?
+  /// `granted`, `rejected` or null (not informed by the link).
+  consent String?
+  isTest Boolean @default(false)
+  /// `cid` of the link: content id of the main item.
+  contentId String?
+  /// Transaction status already turned into events.
+  seenStatus String?
+  closedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([closedAt, createdAt])
+  @@index([createdAt])
+}
+
+/// Conversions API queue: one row per event and pixel. Never holds the token.
+model PixelEventOutbox {
+  id BigInt @id @default(autoincrement())
+  eventId String
+  eventName String
+  pixelId String
+  /// `PixelConfig.scopeKey` chosen when the event was born; the token is read from it at send time.
+  scopeKey String
+  level String
+  platformId String
+  platform Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  transactionId String?
+  /// `pending`, `delivered`, `failed`, `cancelled`, `test` or `no_consent`.
+  status String @default("pending")
+  /// Hashed event; wiped after 14 days.
+  payload Json?
+  attempts Int @default(0)
+  eventAt DateTime
+  nextAttemptAt DateTime @default(now())
+  deliveredAt DateTime?
+  lastError String?
+  createdAt DateTime @default(now())
+  @@unique([eventId, eventName, pixelId])
+  @@index([status, nextAttemptAt])
+  @@index([platformId, id])
+  @@index([createdAt])
 }

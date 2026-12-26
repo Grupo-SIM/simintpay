@@ -28,8 +28,16 @@ import {
   type PixelView,
   type SelfRole,
 } from './pixel';
+import { selectPixels } from './select-pixels';
 
 type Tx = Prisma.TransactionClient;
+/** One destination that applies to a visit or sale. */
+export type PixelTarget = {
+  level: PixelLevel;
+  scopeKey: string;
+  pixelId: string;
+  tokenCipher: string;
+};
 type Meta = {
   level: PixelLevel;
   platformId: string | null;
@@ -146,7 +154,7 @@ export class PixelService {
   }
 
   /** Active admin, or approved owner of the platform (the platform's own pixel and its affiliates'). */
-  private async platformScope(tx: Tx, actorId: string, platformId: string) {
+  async platformScope(tx: Tx, actorId: string, platformId: string) {
     const platform = await tx.platform.findUnique({
       where: { id: platformId },
     });
@@ -815,16 +823,41 @@ export class PixelService {
 
   /**
    * Server-to-server read for the integrator: active pixels that apply to a visit or sale, in the
-   * order platform, offer, coproducer, affiliate, without repeating a pixel id. It returns every level that
-   * applies: which one wins is decided by the integrator (precedence affiliate > offer > platform). Unknown or invalid `aff`/`offer`
-   * never fail: they just contribute nothing. This is the only place the token leaves decrypted.
+   * order platform, offer, coproducer, affiliate, without repeating a pixel id. By default every level
+   * that applies is returned; with `resolve` only the winning set (see `selectPixels`). Unknown or
+   * invalid `aff`/`offer` never fail: they just contribute nothing.
    */
-  async applicable(platformId: string, aff?: string, offer?: string) {
+  async applicable(
+    platformId: string,
+    aff?: string,
+    offer?: string,
+    resolve = false,
+  ) {
+    const targets = await this.targets(platformId, aff, offer);
+    const seen = new Set<string>();
+    const all = targets.filter(
+      (t) => !seen.has(t.pixelId) && seen.add(t.pixelId),
+    );
+    return {
+      pixels: (resolve ? selectPixels(targets) : all).map((t) => ({
+        level: t.level,
+        pixelId: t.pixelId,
+        capiToken: decryptPlatformSecret(t.tokenCipher),
+      })),
+    };
+  }
+
+  /** Pixel of each level that applies, general to specific, token still encrypted. May repeat a pixel id. */
+  async targets(
+    platformId: string,
+    aff?: string,
+    offer?: string,
+  ): Promise<PixelTarget[]> {
     return this.prisma.$transaction(async (tx) => {
       const platform = await tx.platform.findUnique({
         where: { id: platformId },
       });
-      if (!platform) return { pixels: [] };
+      if (!platform) return [];
       // Each entry is one destination; `keys` lists its candidates, most specific first (a person's
       // pixel on the offer replaces their platform pixel; the offer/platform levels are separate).
       const entries: { level: PixelLevel; keys: string[] }[] = [
@@ -893,23 +926,19 @@ export class PixelService {
         where: { scopeKey: { in: entries.flatMap((e) => e.keys) } },
       });
       const byKey = new Map(rows.map((r) => [r.scopeKey, r]));
-      const seen = new Set<string>();
-      const pixels: {
-        level: PixelLevel;
-        pixelId: string;
-        capiToken: string;
-      }[] = [];
-      for (const { level, keys } of entries) {
+      return entries.flatMap(({ level, keys }) => {
         const row = keys.map((k) => byKey.get(k)).find(Boolean);
-        if (!row || seen.has(row.pixelId)) continue;
-        seen.add(row.pixelId);
-        pixels.push({
-          level,
-          pixelId: row.pixelId,
-          capiToken: decryptPlatformSecret(row.tokenCipher),
-        });
-      }
-      return { pixels };
+        return row
+          ? [
+              {
+                level,
+                scopeKey: row.scopeKey,
+                pixelId: row.pixelId,
+                tokenCipher: row.tokenCipher,
+              },
+            ]
+          : [];
+      });
     });
   }
 }

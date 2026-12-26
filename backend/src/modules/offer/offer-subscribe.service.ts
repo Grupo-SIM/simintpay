@@ -51,6 +51,10 @@ import {
   withCoproduction,
 } from '../coproduction/coproduction.service';
 import { captureAffiliate } from '../affiliate/affiliate-capture';
+import {
+  recordCheckoutContext,
+  type CheckoutClient,
+} from '../pixel/checkout-context';
 import { paymentTracking } from '../platform-core/payment-tracking';
 import { persistLinkCharge } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
@@ -212,7 +216,7 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
 
   async subscribe(
     code: string,
-    input: OfferSubscribeDto,
+    input: OfferSubscribeDto & { client?: CheckoutClient },
     now = new Date(),
   ): Promise<OfferSubscribeResult> {
     const offer = await findOfferByCodeOrId(this.prisma, code);
@@ -494,6 +498,13 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
       throw error;
     }
 
+    await recordCheckoutContext(this.prisma, {
+      transactionId: txId,
+      offerId: offer.id,
+      tracking: input.tracking,
+      client: input.client,
+    });
+
     const description = `${snapshot.description} [LINK_CHARGE:${txId}]`;
     const customer = {
       name: input.customerName,
@@ -623,6 +634,7 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
         message: 'Pagamento recusado',
         contractId: contract.id,
         chargeId: charge.id,
+        transactionId: txId,
       });
     }
     if (outcome === 'PAID') {

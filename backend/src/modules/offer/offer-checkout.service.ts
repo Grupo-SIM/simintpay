@@ -29,6 +29,10 @@ import {
 import { priceOfferCycle } from '../billing-core/cycle-pricing';
 import { isDomCashbackActive } from '../platform-taxas/platform-taxas.store';
 import { captureAffiliate } from '../affiliate/affiliate-capture';
+import {
+  recordCheckoutContext,
+  type CheckoutClient,
+} from '../pixel/checkout-context';
 import { paymentTracking } from '../platform-core/payment-tracking';
 import { persistLinkCharge } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
@@ -110,7 +114,7 @@ export class OfferCheckoutService {
 
   async charge(
     code: string,
-    input: OfferChargeDto,
+    input: OfferChargeDto & { client?: CheckoutClient },
     now = new Date(),
   ): Promise<OfferChargeResult> {
     const offer = await this.findCheckoutOffer(code, now);
@@ -355,6 +359,13 @@ export class OfferCheckoutService {
           },
         },
       });
+    });
+
+    await recordCheckoutContext(this.prisma, {
+      transactionId: txId,
+      offerId: offer.id,
+      tracking: input.tracking,
+      client: input.client,
     });
 
     // Rejeição definitiva do adquirente: descarta rascunho, Charge e devolve a reserva de uso.

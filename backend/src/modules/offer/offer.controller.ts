@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -34,6 +35,7 @@ import { OfferRenewDto } from './offer-renewal.dto';
 import { OfferRenewalService } from './offer-renewal.service';
 import { OfferCardCustomerDto, OfferSubscribeDto } from './offer-subscribe.dto';
 import { OfferSubscribeService } from './offer-subscribe.service';
+import { requestClient, type ClientRequest } from '../pixel/checkout-context';
 import { OfferService, type OfferActor } from './offer.service';
 
 const actorOf = (user: JwtPayload | undefined): OfferActor => ({
@@ -112,10 +114,12 @@ export class OfferController {
     @Param('code') code: string,
     @Body() body: OfferChargeDto,
     @Query() query: Record<string, string>,
+    @Req() req: ClientRequest,
   ) {
     return this.checkout.charge(code, {
       ...body,
       tracking: { ...query, ...body.tracking },
+      client: requestClient(req),
     });
   }
 
@@ -170,10 +174,12 @@ export class OfferController {
     @Param('code') code: string,
     @Body() body: OfferSubscribeDto,
     @Query() query: Record<string, string>,
+    @Req() req: ClientRequest,
   ) {
     return this.subscriptions.subscribe(code, {
       ...body,
       tracking: { ...query, ...body.tracking },
+      client: requestClient(req),
     });
   }
 
