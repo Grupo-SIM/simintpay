@@ -42,7 +42,7 @@ const TONE: Partial<Record<TrackingDelivery['status'], string>> = {
   failed: 'text-red-600 dark:text-red-400',
 };
 
-/** Rastreio do checkout da plataforma: liga/desliga, eventos, consentimento e entregas recentes. */
+/** Rastreio do checkout da plataforma: eventos, consentimento e entregas recentes. */
 export function CheckoutTrackingSection({
   platformId,
 }: {
@@ -107,75 +107,64 @@ export function CheckoutTrackingSection({
       aria-label="Rastreio do checkout"
       className="space-y-4 border-t border-zinc-200 pt-5 dark:border-white/10"
     >
-      <div className="flex items-start justify-between gap-4">
+      <div>
         <div className="space-y-1">
-          <h3 id={`${id}-title`} className="text-sm font-semibold">
-            Rastreio do checkout
-          </h3>
+          <h3 className="text-sm font-semibold">Rastreio do checkout</h3>
           <p className={muted}>
-            O checkout envia os eventos à Meta pelo navegador e pelo servidor.
-            Só o pixel mais específico recebe: afiliado, depois oferta, depois
-            plataforma.
+            Sempre ligado: havendo pixel, o checkout envia os eventos à Meta
+            pelo navegador e pelo servidor. Só o pixel mais específico recebe:
+            afiliado, depois oferta, depois plataforma.
           </p>
         </div>
-        <FormSwitch
-          aria-labelledby={`${id}-title`}
-          checked={current.enabled}
-          onChange={(enabled) => patch({ enabled })}
-        />
       </div>
-      {current.enabled && (
-        <>
-          <ul className="space-y-3">
-            {CHECKOUT_EVENTS.map((event) => (
-              <li
-                key={event.name}
-                className="flex items-center justify-between gap-4"
-              >
-                <div>
-                  <span id={`${id}-${event.name}`} className="text-sm">
-                    {event.label}
-                  </span>{' '}
-                  <span className={muted}>{event.name}</span>
-                  {'hint' in event && <p className={muted}>{event.hint}</p>}
-                </div>
-                <FormSwitch
-                  aria-labelledby={`${id}-${event.name}`}
-                  checked={current.events.includes(event.name)}
-                  onChange={(on) =>
-                    patch({
-                      events: on
-                        ? [...current.events, event.name]
-                        : current.events.filter((e) => e !== event.name),
-                    })
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-          <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-medium">Consentimento</legend>
-            {CONSENT_MODES.map((mode) => (
-              <label
-                key={mode.value}
-                className="flex cursor-pointer items-start gap-3"
-              >
-                <input
-                  type="radio"
-                  name={`${id}-consent`}
-                  className="mt-1 accent-[#7c3aed]"
-                  checked={current.consentMode === mode.value}
-                  onChange={() => patch({ consentMode: mode.value })}
-                />
-                <span>
-                  <span className="block text-sm">{mode.label}</span>
-                  <span className={muted}>{mode.text}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        </>
-      )}
+      <ul className="space-y-3">
+        {CHECKOUT_EVENTS.map((event) => (
+          <li
+            key={event.name}
+            className="flex items-center justify-between gap-4"
+          >
+            <div>
+              <span id={`${id}-${event.name}`} className="text-sm">
+                {event.label}
+              </span>{' '}
+              <span className={muted}>{event.name}</span>
+              {'hint' in event && <p className={muted}>{event.hint}</p>}
+            </div>
+            <FormSwitch
+              aria-labelledby={`${id}-${event.name}`}
+              checked={current.events.includes(event.name)}
+              onChange={(on) =>
+                patch({
+                  events: on
+                    ? [...current.events, event.name]
+                    : current.events.filter((e) => e !== event.name),
+                })
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-medium">Consentimento</legend>
+        {CONSENT_MODES.map((mode) => (
+          <label
+            key={mode.value}
+            className="flex cursor-pointer items-start gap-3"
+          >
+            <input
+              type="radio"
+              name={`${id}-consent`}
+              className="mt-1 accent-[#7c3aed]"
+              checked={current.consentMode === mode.value}
+              onChange={() => patch({ consentMode: mode.value })}
+            />
+            <span>
+              <span className="block text-sm">{mode.label}</span>
+              <span className={muted}>{mode.text}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
       {save.isError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {conflict
@@ -207,23 +196,22 @@ export function CheckoutTrackingSection({
           {save.isPending ? 'Salvando...' : 'Salvar rastreio'}
         </Button>
       </div>
-      {query.data?.enabled && <Deliveries platformId={platformId} />}
+      <TrackingDeliveries
+        path={endpoints.pixels.checkoutDeliveries(platformId)}
+      />
     </section>
   );
 }
 
-function Deliveries({ platformId }: { platformId: string }) {
+/** Últimos eventos enviados e o estado de cada entrega, da plataforma ou da oferta. */
+export function TrackingDeliveries({ path }: { path: string }) {
   const api = createApiClient({
     baseUrl: getDefaultApiBaseUrl(),
     getToken: () => localStorage.getItem('access_token'),
   });
   const query = useQuery({
-    queryKey: ['checkout-tracking-deliveries', platformId],
-    queryFn: () =>
-      getTrackingDeliveries(
-        api,
-        endpoints.pixels.checkoutDeliveries(platformId),
-      ),
+    queryKey: ['checkout-tracking-deliveries', path],
+    queryFn: () => getTrackingDeliveries(api, path),
     retry: false,
     gcTime: 0,
   });

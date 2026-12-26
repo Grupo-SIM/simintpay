@@ -19,6 +19,8 @@ export const endpoints = {
       `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/checkout`,
     checkoutDeliveries: (platformId: string) =>
       `/comissoes/rastreio/plataformas/${encodeURIComponent(platformId)}/checkout/entregas`,
+    offerDeliveries: (offerId: string) =>
+      `/comissoes/rastreio/ofertas/${encodeURIComponent(offerId)}/checkout/entregas`,
     offer: (offerId: string) =>
       `/comissoes/rastreio/ofertas/${encodeURIComponent(offerId)}`,
     /** Papéis do usuário (afiliado/coprodutor) na plataforma ou oferta. */

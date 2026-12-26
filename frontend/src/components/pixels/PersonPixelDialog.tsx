@@ -59,7 +59,7 @@ export function PersonPixelDialog({
     >
       <CoproductionDialogContent
         title={`Pixel Meta de ${label}`}
-        description={`Pixel desta pessoa na ${level}. Recebe os eventos da integração e, com o rastreio da plataforma ligado, os do checkout. Você vê só o ID e o final do token, e a pessoa também pode editar o dela.`}
+        description={`Pixel desta pessoa na ${level}. Recebe os eventos da integração e os do checkout. Você vê só o ID e o final do token, e a pessoa também pode editar o dela.`}
         onClose={close}
       >
         <div className="space-y-6">

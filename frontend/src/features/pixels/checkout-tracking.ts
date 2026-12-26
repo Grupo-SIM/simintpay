@@ -6,7 +6,7 @@ export const CHECKOUT_EVENTS = [
   {
     name: 'InitiateCheckout',
     label: 'Início do checkout',
-    hint: 'Deixe desligado se a sua integração já envia este evento: seria contado em dobro.',
+    hint: 'Se a sua integração já envia este evento, acrescente ic=1 ao link do checkout para não contar em dobro.',
   },
   { name: 'AddToCart', label: 'Marcou um order bump' },
   { name: 'PixCopiado', label: 'Copiou o código PIX' },
@@ -20,7 +20,6 @@ export const CHECKOUT_EVENTS = [
 export type ConsentMode = 'granted-only' | 'unless-rejected';
 export type CheckoutTrackingConfig = {
   version: number;
-  enabled: boolean;
   events: string[];
   consentMode: ConsentMode;
 };
@@ -69,21 +68,13 @@ export function deliveryLabel(
 
 function parseConfig(value: unknown): CheckoutTrackingConfig {
   const row = value as Partial<CheckoutTrackingConfig> | null;
-  if (
-    !row ||
-    !Number.isSafeInteger(row.version) ||
-    typeof row.enabled !== 'boolean' ||
-    !Array.isArray(row.events)
-  )
+  if (!row || !Number.isSafeInteger(row.version) || !Array.isArray(row.events))
     throw new Error('Resposta de rastreio inválida');
   return {
     version: row.version as number,
-    enabled: row.enabled,
     events: row.events,
     consentMode:
-      row.consentMode === 'unless-rejected'
-        ? 'unless-rejected'
-        : 'granted-only',
+      row.consentMode === 'granted-only' ? 'granted-only' : 'unless-rejected',
   };
 }
 

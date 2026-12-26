@@ -13,7 +13,10 @@ import {
   getDefaultApiBaseUrl,
 } from '@/services/api/api.client';
 import { endpoints } from '@/services/api/endpoints';
-import { CheckoutTrackingSection } from './CheckoutTrackingSection';
+import {
+  CheckoutTrackingSection,
+  TrackingDeliveries,
+} from './CheckoutTrackingSection';
 import { PixelForm } from './PixelForm';
 
 export type PixelProduct = 'plataformas' | 'ofertas';
@@ -22,9 +25,9 @@ export type PixelMode = 'owner' | 'participant';
 
 const DESCRIPTION = {
   plataformas:
-    'Pixel Meta da plataforma. Recebe os eventos da sua integração e, com o rastreio ligado abaixo, os do checkout. Vale quando a oferta ou o afiliado da venda não tem pixel próprio.',
+    'Pixel Meta da plataforma. Recebe os eventos da sua integração e os do checkout. Vale quando a oferta ou o afiliado da venda não tem pixel próprio.',
   ofertas:
-    'Pixel Meta desta oferta, independente do da plataforma. Também recebe os eventos do checkout quando a plataforma liga o rastreio. Por ser mais específico, tem prioridade sobre o da plataforma, e o do afiliado da venda tem prioridade sobre ambos. Também vale para oferta avulsa.',
+    'Pixel Meta desta oferta, independente do da plataforma. Também recebe os eventos do checkout. Por ser mais específico, tem prioridade sobre o da plataforma, e o do afiliado da venda tem prioridade sobre ambos. Também vale para oferta avulsa.',
 } as const;
 
 const ROLES: Record<PixelRole, { title: string; text: string }> = {
@@ -151,7 +154,7 @@ export function PixelDialog({
         description={
           mode === 'owner'
             ? DESCRIPTION[product]
-            : 'Seu pixel pessoal. Recebe os eventos da integração da plataforma e, quando ela liga o rastreio, os do checkout. Só você vê e edita estes dados.'
+            : 'Seu pixel pessoal. Recebe os eventos da integração da plataforma e os do checkout. Só você vê e edita estes dados.'
         }
         onClose={close}
       >
@@ -171,7 +174,13 @@ export function PixelDialog({
                 label={platform ? 'plataforma' : 'oferta'}
               />
             </section>
-            {platform && <CheckoutTrackingSection platformId={productId} />}
+            {platform ? (
+              <CheckoutTrackingSection platformId={productId} />
+            ) : (
+              <TrackingDeliveries
+                path={endpoints.pixels.offerDeliveries(productId)}
+              />
+            )}
           </div>
         ) : (
           <ParticipantPixels product={product} productId={productId} />
