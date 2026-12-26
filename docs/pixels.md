@@ -1,8 +1,8 @@
 # Pixels Meta por plataforma, oferta, coprodutor e afiliado
 
-A SimIntPay **só guarda e serve** pixels Meta (ID do pixel + token da API de Conversões, CAPI). Quem dispara
-os eventos (navegador e CAPI) é o integrador, hoje o Rastrewin; o token também será usado no futuro pelo
-rastreio do checkout. Código e implementação: `backend/src/modules/pixel/`.
+A SimIntPay guarda pixels Meta (ID do pixel + token da API de Conversões, CAPI), **dispara os eventos do
+próprio checkout** quando a plataforma liga o rastreio ([abaixo](#rastreio-do-checkout)) e serve os pixels ao
+integrador, hoje o Rastrewin, que dispara os eventos do site dele. Código: `backend/src/modules/pixel/`.
 
 ## Modelo
 
@@ -43,10 +43,11 @@ query do DELETE = versão salva, senão 409). Permissões (sessão; o token de i
   - No pixel **da oferta**, só quem consta na lista/acordo da própria oferta edita; participação herdada da
     plataforma continua usando o pixel da plataforma da pessoa e não cria pixel na oferta.
 
-## Precedência e união (decidida pelo track)
+## Precedência
 
-A SimIntPay **devolve todos os níveis que se aplicam** e não aplica regra de substituição entre eles. Quem
-decide o destino é o track, na ordem do mais para o menos específico:
+Uma só regra (`select-pixels.ts`), usada pelo checkout e por `GET /platforms/:tag/pixels?resolve=1`. Sem `resolve`,
+o endpoint do integrador continua devolvendo todos os níveis que se aplicam, e ele decide. Do mais para o menos
+específico:
 
 1. **afiliado** > **oferta** > **plataforma**: o nível mais específico existente vence e os menos específicos
    não recebem;
@@ -92,7 +93,8 @@ devolve o pixel vazio (`configured: false`).
 
 ## Endpoint servidor a servidor (contrato com o Rastrewin)
 
-`GET /platforms/:tag/pixels?aff=<code>&offer=<offerId>` (ambos opcionais), autenticado pelo token de
+`GET /platforms/:tag/pixels?aff=<code>&offer=<offerId>&resolve=1` (todos opcionais; `resolve=1` devolve só o
+conjunto vencedor da precedência), autenticado pelo token de
 integração da plataforma (`x-access-token`, o mesmo de `/platforms/:tag/payments`) com o escopo
 `pixels:read`. Sessão de usuário (inclusive do dono ou admin) e credencial delegada de Delivery recebem 403:
 o token da CAPI nunca sai para o navegador.
@@ -125,6 +127,39 @@ o token da CAPI nunca sai para o navegador.
   `INBOUND_OPERATIONS` explícito precisam que o admin acrescente `pixels:read` (a lista substitui os
   padrões).
 
+## Rastreio do checkout
+
+Só a rota `?oferta=`. Fora: `?renovar`, cobrança automática, pagamento direto dos sistemas vizinhos e prévia do painel.
+
+- **Configuração** (`Platform.checkoutTracking`, dono aprovado ou admin, versão otimista): `enabled` (padrão
+  **desligado**), `events` e `consentMode`. `InitiateCheckout` e `PixCopiado` nascem desligados.
+  `GET|PUT /comissoes/rastreio/plataformas/:platformId/checkout`; últimas 30 entregas em `.../checkout/entregas`,
+  sem o corpo do evento.
+- **Eventos**: página (`PageView`, `InitiateCheckout`, `AddToCart`, `PixCopiado`) e pagamento (`AddPaymentInfo`,
+  `PixGerado`, `CartaoRecusado`, `BoletoGerado`, `Purchase`). Saem pelo Pixel do navegador e pela CAPI com o mesmo
+  `event_id`, e a Meta conta uma vez. Pagamento usa `<evento em minúsculas>_<id da transação>`, igual ao Rastrewin.
+- **Sinais do link**: `consent=granted|rejected`, `test=1` e `cid` (id do item principal em `content_ids`). Ficam
+  fora de `Transaction.tracking`. `granted-only` exige `granted`; `unless-rejected` envia salvo recusa; recusa nunca
+  envia. `test=1` só registra.
+- **Afiliado**: na página, o `aff` do link; no pagamento, o afiliado gravado na venda (o da comissão).
+- **Navegador**: `GET /ofertas/public/:code/rastreio?aff=` devolve só IDs de pixel, eventos e modo. Antes de carregar
+  o script da Meta, o checkout tira da URL `name`, `email`, `document` e `phone` (o script envia o endereço inteiro), e
+  os eventos automáticos da Meta ficam desligados. `POST .../rastreio/eventos` recebe só o nome, o UUID e o item: preço,
+  itens e endereço da página vêm do servidor.
+- **Contexto** (`CheckoutTrackingContext`): IP, navegador e sinais de cada cobrança nova, gravados só se a plataforma
+  tem rastreio ligado; falha ali nunca impede o pagamento. Renovação não tem contexto, logo não gera evento.
+- **Fila** (`PixelEventOutbox`, uma linha por evento e pixel): `PixelEventWorker` roda a cada 10 s, lê as vendas que
+  mudaram de estado e envia o que venceu. O pixel é escolhido quando o evento nasce e não muda depois; o token é lido
+  no envio. Pixel removido ou rastreio desligado cancela o que está na fila, sem cair para outro nível. Falha de rede
+  repete uma vez em 1,5 s; depois +5, +15 e +30 min, +1, +2, +4, +8 e +12 h e a cada 12 h até 6,5 dias. Um pixel com
+  falha não segura os outros.
+- **Dados pessoais**: contato só com SHA-256; CPF e dados de cartão nunca. O token não é gravado na fila nem no log (o
+  erro guarda só os códigos, porque a mensagem da Meta pode repetir o token). O corpo do evento some em 14 dias e o
+  IP/navegador em 90.
+- **Requer** `CHECKOUT_BASE_URL` ou `SIMPAY_CHECKOUT_URL` no backend (endereço da página no evento).
+
+Pendências antes de ligar em produção: texto de privacidade e base legal (advogado) e um teste real com "Test Events".
+
 ## Interface
 
 Botão "Pixel" em plataforma e oferta, com dois modos no mesmo diálogo "Pixel Meta":
@@ -147,6 +182,7 @@ Botão "Pixel" em plataforma e oferta, com dois modos no mesmo diálogo "Pixel M
 
 ## Publicação
 
-Aplicar `20261221150000_pixel_configs` e `20261222120000_pixel_coproducer_and_removal` (aditivas) antes do
-backend; depois o frontend. Garantir `PLATFORM_CONFIG_ENCRYPTION_KEY` (já exigida pelas integrações) e liberar
+Aplicar `20261221150000_pixel_configs`, `20261222120000_pixel_coproducer_and_removal` e
+`20261225180000_checkout_tracking` (aditivas) antes do
+backend; depois o frontend e o checkout. Garantir `PLATFORM_CONFIG_ENCRYPTION_KEY` (já exigida pelas integrações) e liberar
 `pixels:read` ao Rastrewin se a plataforma dele tiver `INBOUND_OPERATIONS` configurado.

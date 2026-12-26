@@ -144,17 +144,34 @@ Adaptar:
 Não precisa mudar: captura do visitante (`t.js`), eventos de landing e VSL, `CompleteRegistration`, `InitiateCheckout`
 (enquanto a chave estiver desligada), painel de analytics, GA4, modo teste e consentimento do site.
 
+## Situação
+
+Código da SimIntPay completo em 25/12/2026. Pendente, fora deste repositório ou dependente de pessoas: teste real na
+Meta, texto de privacidade (advogado), plano e virada do Rastrewin.
+
+Diferenças em relação ao desenho original:
+
+- O contexto da cobrança (IP, navegador, consentimento, teste, `cid`) ficou na tabela `CheckoutTrackingContext`, não em
+  colunas da `Charge`: é gravado só com o rastreio ligado, é apagado em 90 dias e deixa a renovação de fora por
+  construção. `cid`, `consent` e `test` não entram em `Transaction.tracking` (nem nos webhooks do integrador).
+- O navegador não manda URL, preço nem itens no evento: o servidor os deriva. A URL da página perde os dados do comprador
+  antes de o script da Meta carregar.
+- `Purchase` e os demais eventos de pagamento são lidos pela fila a cada 10 s, em vez de chamados nos fluxos financeiros.
+- O checkout não tem Content-Security-Policy de script na rota de venda, então não houve o que liberar.
+- Não existia limpeza de 90 dias para reaproveitar; o worker da fila tem a sua, diária.
+- A leitura `GET /platforms/:tag/pixel-events` (item 5 do Rastrewin) fica para quando a virada começar.
+
 ## Passos
 
-- [ ] `select-pixels.ts` na SimIntPay (porta de `selectPixels` + testes de precedência) e `?resolve=1` no endpoint.
-- [ ] Migration + `Platform.checkoutTracking` + colunas da cobrança + `PixelEventOutbox`; allowlist `cid`/`consent`/`test`.
-- [ ] `CheckoutTrackingService` + worker de envio + reenvio + retenção.
-- [ ] Endpoints públicos `/rastreio` e `/rastreio/eventos` (com taxa e validação) + eventos de servidor 5 a 9.
-- [ ] Hook e disparos no `checkout/` (eventos 1 a 4 e pagamento), CSP, prévia sem disparo.
-- [ ] Painel: configuração por plataforma e estado de entrega.
-- [ ] Testes de integração: precedência, consentimento, teste, renovação, deduplicação por `event_id`, token fora de log.
+- [x] `select-pixels.ts` na SimIntPay (porta de `selectPixels` + testes de precedência) e `?resolve=1` no endpoint.
+- [x] Migration + `Platform.checkoutTracking` + colunas da cobrança + `PixelEventOutbox`; allowlist `cid`/`consent`/`test`.
+- [x] `CheckoutTrackingService` + worker de envio + reenvio + retenção.
+- [x] Endpoints públicos `/rastreio` e `/rastreio/eventos` (com taxa e validação) + eventos de servidor 5 a 9.
+- [x] Hook e disparos no `checkout/` (eventos 1 a 4 e pagamento), CSP, prévia sem disparo.
+- [x] Painel: configuração por plataforma e estado de entrega.
+- [x] Testes de integração: precedência, consentimento, teste, renovação, deduplicação por `event_id`, token fora de log.
 - [ ] Teste real na Meta com "Test Events" no pixel da plataforma, sem afiliado e com afiliado, antes de ligar.
-- [ ] `docs/pixels.md` e `docs/business-rules.md` atualizados (deixa de ser "só guarda e serve").
+- [x] `docs/pixels.md` e `docs/business-rules.md` atualizados (deixa de ser "só guarda e serve").
 - [ ] Plano do Rastrewin (itens 1 a 7 acima) e virada evento a evento.
 
 ## Em aberto (decidir antes de ligar)
