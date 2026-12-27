@@ -11,6 +11,7 @@ export function checkoutTracking(
     'utm_content',
     'utm_term',
     'src',
+    'vid',
     'fbclid',
     'fbc',
     'fbp',

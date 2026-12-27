@@ -25,20 +25,23 @@ o afiliado gravado na venda (o mesmo da comissão).
 
 ## Ações e eventos
 
-| Ação do comprador                       | Evento             | Tipo          | Caminho              | `event_id`            |
-| --------------------------------------- | ------------------ | ------------- | -------------------- | --------------------- |
-| Abre o checkout e a oferta carrega      | `PageView`         | padrão        | navegador + servidor | UUID da página        |
-| Idem                                    | `InitiateCheckout` | padrão        | navegador + servidor | UUID da página        |
-| Marca um order bump                     | `AddToCart`        | padrão        | navegador + servidor | UUID do clique        |
-| Copia o código PIX                      | `PixCopiado`       | personalizado | navegador + servidor | UUID do clique        |
-| Envia o pagamento e a cobrança é aceita | `AddPaymentInfo`   | padrão        | navegador + servidor | `addpaymentinfo_<tx>` |
-| O PIX é gerado                          | `PixGerado`        | personalizado | navegador + servidor | `pixgerado_<tx>`      |
-| O boleto é emitido                      | `BoletoGerado`     | personalizado | navegador + servidor | `boletogerado_<tx>`   |
-| O cartão é recusado                     | `CartaoRecusado`   | personalizado | navegador + servidor | `cartaorecusado_<tx>` |
-| O pagamento é confirmado                | `Purchase`         | padrão        | navegador + servidor | `purchase_<tx>`       |
-| Aceita upsell ou downsell               | os de pagamento    | —             | navegador + servidor | ids da nova `<tx>`    |
+| Ação do comprador                       | Evento             | Tipo          | Caminho              | `event_id`              |
+| --------------------------------------- | ------------------ | ------------- | -------------------- | ----------------------- |
+| Abre o checkout e a oferta carrega      | `PageView`         | padrão        | navegador + servidor | UUID da página          |
+| Idem                                    | `InitiateCheckout` | padrão        | navegador + servidor | UUID da página          |
+| Marca um order bump                     | `AddToCart`        | padrão        | navegador + servidor | UUID do clique          |
+| Copia o código PIX                      | `PixCopiado`       | personalizado | navegador + servidor | UUID do clique          |
+| Envia o pagamento e a cobrança é aceita | `AddPaymentInfo`   | padrão        | navegador + servidor | `addpaymentinfo_<tx>`   |
+| O PIX é gerado                          | `PixGerado`        | personalizado | navegador + servidor | `pixgerado_<tx>`        |
+| O boleto é emitido                      | `BoletoGerado`     | personalizado | navegador + servidor | `boletogerado_<tx>`     |
+| O cartão é recusado                     | `CartaoRecusado`   | personalizado | navegador + servidor | `cartaorecusado_<tx>`   |
+| O pagamento é confirmado                | `Purchase`         | padrão        | navegador + servidor | `purchase_<tx>`         |
+| Começa um teste grátis                  | `StartTrial`       | padrão        | navegador + servidor | `starttrial_<contrato>` |
+| Aceita upsell ou downsell               | os de pagamento    | —             | navegador + servidor | ids da nova `<tx>`      |
 
 - `<tx>` é o id da transação. Os dois caminhos usam o mesmo `event_id`, e a Meta conta uma vez.
+- O `value` da compra é o preço base: **sem os juros do parcelamento** e já com o cupom aplicado. Em `content_ids`/`contents` vão os itens com preço individual (`item_price`) ajustado para a soma bater com `value`.
+- O `event_id` do `StartTrial` deriva do contrato (`starttrial_<contrato>`), então repetir o início do teste não duplica o evento na Meta. Envia `value: 0` e `currency: BRL`.
 - Os eventos de pagamento saem do servidor pela mudança de estado da transação. O `Purchase` sai mesmo que o comprador
   feche a aba antes de o PIX cair.
 - No upsell e no downsell, os eventos levam `content_category` = `upsell` ou `downsell`.
@@ -66,15 +69,16 @@ tira nome, e-mail, documento e telefone do endereço da página, e os eventos au
 
 ## Parâmetros do link
 
-| Parâmetro                               | Efeito                                                              |
-| --------------------------------------- | ------------------------------------------------------------------- |
-| `aff`                                   | afiliado da visita: comissão e pixel                                |
-| `src`, `utm_*`, `fbclid`, `fbc`, `fbp`  | atribuição; gravada na transação e devolvida no webhook de venda    |
-| `cid`                                   | id do item principal em `content_ids`                               |
-| `consent=granted` ou `consent=rejected` | escolha do visitante no site do integrador; `rejected` nunca envia  |
-| `test=1`                                | nada vai à Meta; o servidor só registra que o evento aconteceu      |
-| `ic=1`                                  | o site já enviou o `InitiateCheckout` desta visita; não sai de novo |
-| `renewal=1`                             | o comprador já é cliente do integrador; nenhum evento sai           |
+| Parâmetro                               | Efeito                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `aff`                                   | afiliado da visita: comissão e pixel                                                         |
+| `vid`                                   | id do visitante: usado como `external_id` nos eventos (Meta). Sem ele, não há `external_id`. |
+| `src`, `utm_*`, `fbclid`, `fbc`, `fbp`  | atribuição; gravada na transação e devolvida no webhook de venda                             |
+| `cid`                                   | id do item principal em `content_ids`                                                        |
+| `consent=granted` ou `consent=rejected` | escolha do visitante no site do integrador; `rejected` nunca envia                           |
+| `test=1`                                | nada vai à Meta; o servidor só registra que o evento aconteceu                               |
+| `ic=1`                                  | o site já enviou o `InitiateCheckout` desta visita; não sai de novo                          |
+| `renewal=1`                             | o comprador já é cliente do integrador; nenhum evento sai                                    |
 
 ## Consentimento
 

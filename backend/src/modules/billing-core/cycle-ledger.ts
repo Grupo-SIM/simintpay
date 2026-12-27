@@ -23,6 +23,8 @@ import {
 } from './cycle-pricing';
 import { settleFinalNet } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
+import { recordCheckoutContext } from '../pixel/checkout-context';
+import { readTrialTracking } from '../pixel/trial-tracking';
 
 export type CyclePaymentDetails = {
   method?: 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'BOLETO';
@@ -80,6 +82,7 @@ export async function recordCyclePayment(
       })
     : null;
   const renewal = await isRenewalCharge(tx, charge.contractId, charge.id);
+  const trialTracking = !renewal ? readTrialTracking(contract?.metadata) : null;
   const coproduction = await renewalMarginAffiliate(
     tx,
     renewalAffiliate(
@@ -131,10 +134,27 @@ export async function recordCyclePayment(
       customerEmail: charge.customerEmail,
       customerDocument: charge.customerDocument,
       externalPaymentId: details.externalPaymentId ?? null,
+      ...(trialTracking ? { tracking: trialTracking.tracking } : {}),
       ...transactionPlatformTagData(platformTag),
     },
   });
   await settleFinalNet(tx, row, 'COMPLETED', 'BILLING_CYCLE');
+  if (trialTracking) {
+    await recordCheckoutContext(tx, {
+      transactionId: row.id,
+      offerId: offer.id,
+      tracking: {
+        ...trialTracking.tracking,
+        ...(trialTracking.consent ? { consent: trialTracking.consent } : {}),
+        ...(trialTracking.isTest ? { test: '1' } : {}),
+        ...(trialTracking.contentId ? { cid: trialTracking.contentId } : {}),
+      },
+      client: {
+        ip: trialTracking.clientIp,
+        userAgent: trialTracking.clientUserAgent,
+      },
+    });
+  }
   await tx.charge.update({
     where: { id: charge.id },
     data: {

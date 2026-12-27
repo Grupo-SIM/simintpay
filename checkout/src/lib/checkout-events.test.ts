@@ -94,5 +94,32 @@ describe('checkout events', () => {
     expect(
       checkoutTracking('?consent=sim&renewal=x&test=true&cid=a%20b'),
     ).toEqual({});
+    expect(checkoutTracking('?src=anuncio01&vid=visitante-42')).toEqual({
+      src: 'anuncio01',
+      vid: 'visitante-42',
+    });
+  });
+
+  it('uses baseAmount (without interest, with voucher) and keeps item_price sum aligned, plus pixelIds', () => {
+    const order = mainOrder(
+      offer,
+      [bump],
+      {
+        transactionId: 'tx-2',
+        method: 'credit_card',
+        amount: 130.5,
+        baseAmount: 95.92,
+        pixelIds: ['11111'],
+      },
+      'pro',
+    );
+    expect(order.pixelIds).toEqual(['11111']);
+    expect(order.data.value).toBe(95.92);
+    const contents = order.data.contents as { item_price: number }[];
+    const sum = contents.reduce(
+      (s, c) => s + Math.round(c.item_price * 100),
+      0,
+    );
+    expect(sum).toBe(9592);
   });
 });

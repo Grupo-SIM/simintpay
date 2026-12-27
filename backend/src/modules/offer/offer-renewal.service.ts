@@ -46,6 +46,8 @@ import {
 } from '../coproduction/coproduction.service';
 import { persistLinkCharge } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
+import { recordCheckoutContext } from '../pixel/checkout-context';
+import { readTrialTracking } from '../pixel/trial-tracking';
 import type { OfferRenewDto } from './offer-renewal.dto';
 
 export type OfferRenewResult = {
@@ -515,6 +517,9 @@ export class OfferRenewalService {
     const amount = charge.amountCents / 100;
     const key = coproductionKeyFor(offer);
     const renewal = await isRenewalCharge(tx, contract.id, charge.id);
+    const trialTracking = !renewal
+      ? readTrialTracking(contract.metadata, now)
+      : null;
     const coproduction = await renewalMarginAffiliate(
       tx,
       renewalAffiliate(
@@ -600,10 +605,27 @@ export class OfferRenewalService {
         domPaymentId: pix.id,
         pixContent: pix.pixContent ?? null,
         pixExpire: pix.pixExpire ? new Date(pix.pixExpire) : null,
+        ...(trialTracking ? { tracking: trialTracking.tracking } : {}),
       } as never,
       TransactionStatus.PENDING,
       txId,
     );
+    if (trialTracking) {
+      await recordCheckoutContext(tx, {
+        transactionId: txId,
+        offerId: offer.id,
+        tracking: {
+          ...trialTracking.tracking,
+          ...(trialTracking.consent ? { consent: trialTracking.consent } : {}),
+          ...(trialTracking.isTest ? { test: '1' } : {}),
+          ...(trialTracking.contentId ? { cid: trialTracking.contentId } : {}),
+        },
+        client: {
+          ip: trialTracking.clientIp,
+          userAgent: trialTracking.clientUserAgent,
+        },
+      });
+    }
     const updated = await tx.charge.update({
       where: { id: charge.id },
       data: {

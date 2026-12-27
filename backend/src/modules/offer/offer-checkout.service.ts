@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   PaymentMethod,
@@ -14,6 +15,10 @@ import {
 } from '@prisma/client';
 import { normalizeBoletoAddress } from './offer-boleto-address';
 import { platformGatewayToken } from '../../application/helpers/explicit-platform.helper';
+import { PixelService } from '../pixel/pixel.service';
+import { selectPixels } from '../pixel/select-pixels';
+import { platformIdOfOffer } from '../affiliate/affiliate-platform';
+import { paymentTracking } from '../platform-core/payment-tracking';
 import { USER_REPOSITORY } from '../../core/repositories/user.repository.interface';
 import type { IUserRepository } from '../../core/repositories/user.repository.interface';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
@@ -33,7 +38,6 @@ import {
   recordCheckoutContext,
   type CheckoutClient,
 } from '../pixel/checkout-context';
-import { paymentTracking } from '../platform-core/payment-tracking';
 import { persistLinkCharge } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
 import {
@@ -80,6 +84,10 @@ export type OfferChargeResult = {
   qrCode?: string | null;
   pixExpire?: string | null;
   amount: number;
+  /** Preço base sem juros (já com cupom), para o pixel do navegador bater com o servidor. */
+  baseAmount: number;
+  /** Pixels definidos para esta venda (afiliado gravado na venda > oferta > plataforma). */
+  pixelIds?: string[];
   redirectUrl?: string | null;
   /** Só boleto: PDF/URL do boleto, linha digitável e vencimento (null = sem vencimento). */
   boletoUrl?: string | null;
@@ -110,6 +118,7 @@ export class OfferCheckoutService {
     @Inject(USER_REPOSITORY) private readonly users: IUserRepository,
     private readonly gateways: PaymentGatewayResolver,
     private readonly refs: ExternalRefService,
+    @Optional() private readonly pixels?: PixelService,
   ) {}
 
   async charge(
@@ -368,6 +377,27 @@ export class OfferCheckoutService {
       client: input.client,
     });
 
+    // Pixels definidos para esta venda: o afiliado gravado na compra (mesma regra da
+    // comissão), e não o `src` do link, que pode ser o nome do anúncio.
+    let pixelIds: string[] | undefined;
+    const affFromSale =
+      typeof input.tracking === 'object' && input.tracking !== null
+        ? paymentTracking(input.tracking).aff
+        : undefined;
+    const platformId = offer.platformTag
+      ? await platformIdOfOffer(
+          this.prisma,
+          offer.id,
+          offer.platformTag ?? undefined,
+        )
+      : null;
+    if (this.pixels && platformId) {
+      const targets = selectPixels(
+        await this.pixels.targets(platformId, affFromSale, offer.id),
+      ).map((t) => t.pixelId);
+      if (targets.length) pixelIds = targets;
+    }
+
     // Rejeição definitiva do adquirente: descarta rascunho, Charge e devolve a reserva de uso.
     const releasing = {
       transaction: {
@@ -432,7 +462,9 @@ export class OfferCheckoutService {
         chargeId: charge.id,
         status: result.status ?? 'pending',
         pixContent: null,
-        amount: totalAmount,
+        amount: chargedBaseCents / 100,
+        baseAmount: chargedBaseCents / 100,
+        pixelIds,
         redirectUrl:
           readOfferFulfillment(offer.fulfillment).redirectUrl ??
           (typeof metadata.redirectUrl === 'string'
@@ -471,7 +503,9 @@ export class OfferCheckoutService {
         ...result,
         transactionId: saved.id,
         chargeId: charge.id,
-        amount: totalAmount,
+        amount: chargedBaseCents / 100,
+        baseAmount: chargedBaseCents / 100,
+        pixelIds,
       };
     }
 
@@ -507,7 +541,9 @@ export class OfferCheckoutService {
       chargeId: charge.id,
       status: result.status ?? 'pending',
       pixContent: result.pixContent ?? null,
-      amount: totalAmount,
+      amount: chargedBaseCents / 100,
+      baseAmount: chargedBaseCents / 100,
+      pixelIds,
       redirectUrl: funnel
         ? null
         : (readOfferFulfillment(offer.fulfillment).redirectUrl ??

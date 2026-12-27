@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -12,6 +13,7 @@ import {
   decryptPlatformSecret,
   encryptPlatformSecret,
 } from '../platform-integrations/platform-secrets';
+import { sendCapiEvent } from './meta-capi';
 import {
   affiliateKey,
   affiliateOfferKey,
@@ -438,6 +440,83 @@ export class PixelService {
         version,
       );
     });
+  }
+
+  private async sendTest(
+    load: (tx: Tx) => Promise<string>,
+    body: unknown,
+  ): Promise<{ data: { ok: boolean; error?: string } }> {
+    const raw =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>).testEventCode
+        : undefined;
+    const code = typeof raw === 'string' ? raw.trim() : '';
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(code))
+      throw new BadRequestException('Código de teste da Meta inválido');
+    const row = await this.prisma.$transaction(async (tx) => {
+      const key = await load(tx);
+      const found = await tx.pixelConfig.findUnique({
+        where: { scopeKey: key },
+      });
+      if (!found) throw new NotFoundException('Pixel não configurado');
+      return found;
+    });
+    let token: string;
+    try {
+      token = decryptPlatformSecret(row.tokenCipher);
+    } catch {
+      return { data: { ok: false, error: 'Token do pixel ilegível' } };
+    }
+    const result = await sendCapiEvent(
+      row.pixelId,
+      token,
+      {
+        event_name: 'PageView',
+        event_id: `test_${randomUUID()}`,
+        event_time: Math.floor(Date.now() / 1000),
+        action_source: 'website',
+        user_data: { client_user_agent: 'SimIntPay/TestEvent' },
+      },
+      0,
+      code,
+    );
+    return {
+      data: result.ok ? { ok: true } : { ok: false, error: result.error },
+    };
+  }
+
+  testPlatform(actorId: string, platformId: string, body: unknown) {
+    return this.sendTest(async (tx) => {
+      await this.platformScope(tx, actorId, platformId);
+      return platformKey(platformId);
+    }, body);
+  }
+
+  testOffer(actorId: string, offerId: string, body: unknown) {
+    return this.sendTest(async (tx) => {
+      await this.offerScope(tx, actorId, offerId);
+      return offerKey(offerId);
+    }, body);
+  }
+
+  testMine(actorId: string, role: SelfRole, target: Target, body: unknown) {
+    return this.sendTest(async (tx) => {
+      const scope = await this.selfScope(tx, actorId, role, target);
+      return this.selfKey(role, scope, actorId);
+    }, body);
+  }
+
+  testPerson(
+    actorId: string,
+    target: Target,
+    role: SelfRole,
+    ref: string,
+    body: unknown,
+  ) {
+    return this.sendTest(async (tx) => {
+      const { key } = await this.listedPerson(tx, actorId, target, role, ref);
+      return key;
+    }, body);
   }
 
   private selfKey(

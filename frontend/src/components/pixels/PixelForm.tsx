@@ -10,6 +10,7 @@ import {
   getPixel,
   removePixel,
   savePixel,
+  sendTestPixelEvent,
 } from '@/features/pixels/pixels.service';
 import { Check, Trash2 } from 'lucide-react';
 import type { Pixel, PixelSaveInput } from '@/features/pixels/types';
@@ -54,10 +55,14 @@ export function PixelForm({
     refetchOnMount: initialPixel ? false : 'always',
   });
   const [draft, setDraft] = useState<PixelSaveInput | null>(null);
+  const [testCode, setTestCode] = useState('');
   const pixel = query.data;
   const current = draft ?? (pixel ? emptyDraft(pixel) : null);
   const validation =
     current && pixel ? validatePixel(current, pixel.configured) : null;
+  const testEvent = useMutation({
+    mutationFn: () => sendTestPixelEvent(api, path, testCode),
+  });
   const save = useMutation({
     mutationFn: async () => {
       if (!pixel || !current) throw new Error('Pixel não carregado');
@@ -217,6 +222,62 @@ export function PixelForm({
           </ConfirmActionButton>
         )}
       </div>
+      {pixel.configured && (
+        <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-white/10">
+          <label
+            htmlFor={`${id}-test-code`}
+            className="block text-xs font-medium"
+          >
+            Código de teste da Meta (Eventos de Teste)
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id={`${id}-test-code`}
+              type="text"
+              autoComplete="off"
+              placeholder="TEST12345"
+              maxLength={64}
+              disabled={testEvent.isPending}
+              value={testCode}
+              onChange={(event) => {
+                testEvent.reset();
+                setTestCode(event.currentTarget.value);
+              }}
+              className={`${inputClass} min-w-0 flex-1`}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="cursor-pointer disabled:cursor-not-allowed"
+              disabled={testEvent.isPending || testCode.trim().length < 3}
+              onClick={() => testEvent.mutate()}
+            >
+              {testEvent.isPending ? 'Enviando...' : 'Enviar evento de teste'}
+            </Button>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Envia um PageView de exemplo sem salvar o código. Segundo a Meta,
+            eventos com código de teste também contam na medição dos anúncios.
+          </p>
+          {testEvent.data?.ok && (
+            <p
+              role="status"
+              className="text-xs text-emerald-700 dark:text-emerald-400"
+            >
+              Evento de teste aceito pela Meta. Confira em &ldquo;Eventos de
+              Teste&rdquo; no Gerenciador de Eventos.
+            </p>
+          )}
+          {(testEvent.isError || (testEvent.data && !testEvent.data.ok)) && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {testEvent.data?.error ??
+                (testEvent.error instanceof Error
+                  ? testEvent.error.message
+                  : 'Não foi possível enviar o evento de teste.')}
+            </p>
+          )}
+        </div>
+      )}
     </form>
   );
 }

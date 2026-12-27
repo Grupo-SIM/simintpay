@@ -79,12 +79,20 @@ export type TrackedOrder = {
   transactionId: string;
   method: string;
   data: EventData;
+  /** Pixels definidos pelo servidor para esta venda (evita divergir quando o afiliado não é aceito). */
+  pixelIds?: string[];
 };
 
 export function mainOrder(
   offer: PublicOffer,
   bumps: PublicBump[],
-  charge: { transactionId: string; method: string; amount: number },
+  charge: {
+    transactionId: string;
+    method: string;
+    amount: number;
+    baseAmount?: number;
+    pixelIds?: string[];
+  },
   contentId?: string,
 ): TrackedOrder {
   return order(charge, [
@@ -96,7 +104,13 @@ export function mainOrder(
 export function funnelOrder(
   bump: PublicBump,
   stage: 'upsell' | 'downsell',
-  charge: { transactionId: string; method: string; amount: number },
+  charge: {
+    transactionId: string;
+    method: string;
+    amount: number;
+    baseAmount?: number;
+    pixelIds?: string[];
+  },
 ): TrackedOrder {
   const tracked = order(charge, [
     { id: bump.code, amountCents: bump.amountCents },
@@ -105,16 +119,39 @@ export function funnelOrder(
 }
 
 function order(
-  charge: { transactionId: string; method: string; amount: number },
+  charge: {
+    transactionId: string;
+    method: string;
+    amount: number;
+    baseAmount?: number;
+    pixelIds?: string[];
+  },
   items: Item[],
 ): TrackedOrder {
-  // Valor base dos itens (sem juros do parcelamento): o que o anúncio realmente vendeu.
-  const value = items.reduce((s, i) => s + i.amountCents, 0) / 100;
+  const rawCents = items.reduce((s, i) => s + i.amountCents, 0);
+  // Valor base da venda sem juros e já com cupom (quando informado pelo servidor).
+  const targetCents =
+    typeof charge.baseAmount === 'number' && charge.baseAmount > 0
+      ? Math.round(charge.baseAmount * 100)
+      : rawCents;
+  const adjusted: Item[] = items.map((i) => ({ ...i }));
+  if (rawCents > 0 && targetCents !== rawCents && adjusted.length > 0) {
+    let remaining = targetCents;
+    for (let i = adjusted.length - 1; i >= 0; i--) {
+      const share =
+        i === 0
+          ? remaining
+          : Math.round((adjusted[i].amountCents * targetCents) / rawCents);
+      adjusted[i].amountCents = share;
+      remaining -= share;
+    }
+  }
   return {
     transactionId: charge.transactionId,
     method: charge.method,
+    ...(charge.pixelIds ? { pixelIds: charge.pixelIds } : {}),
     data: {
-      ...itemsData(value, items),
+      ...itemsData(targetCents / 100, adjusted),
       order_id: charge.transactionId,
       payment_method: charge.method,
     },

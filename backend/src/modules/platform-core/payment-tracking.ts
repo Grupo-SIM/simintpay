@@ -5,6 +5,7 @@ const KEYS = [
   'utm_content',
   'utm_term',
   'src',
+  'vid',
   'fbclid',
   'fbc',
   'fbp',

@@ -29,14 +29,14 @@ export type CapiPerson = {
   name?: string | null;
   ip?: string | null;
   userAgent?: string | null;
-  /** Attribution of the link: `src` (visitor id of the integrator), `fbc`, `fbp`, `fbclid`. */
+  /** Attribution of the link: `vid` (visitor id for Meta `external_id`), `fbc`, `fbp`, `fbclid`. */
   tracking: Record<string, string>;
 };
 
 /** Contact goes only as SHA-256; `fbc`, `fbp`, IP and user agent go as they are (Meta's rule). */
 export function buildUserData(p: CapiPerson, eventAt: Date) {
   const names = p.name?.trim().split(/\s+/).filter(Boolean) ?? [];
-  const { fbclid, src, fbp } = p.tracking;
+  const { fbclid, vid, fbp } = p.tracking;
   const fbc =
     p.tracking.fbc ??
     (fbclid && /^[\w-]{8,500}$/.test(fbclid)
@@ -49,7 +49,7 @@ export function buildUserData(p: CapiPerson, eventAt: Date) {
     ph: hashed(normPhone(p.phone)),
     fn: hashed(normName(names[0])),
     ln: hashed(names.length > 1 ? normName(names.at(-1)) : null),
-    external_id: hashed(src ?? null),
+    external_id: hashed(vid ?? null),
     fbc,
     fbp,
   };
@@ -76,6 +76,7 @@ export async function sendCapiEvent(
   token: string,
   event: unknown,
   retryAfterMs = 1500,
+  testEventCode?: string,
 ): Promise<CapiResult> {
   const post = async (): Promise<CapiResult & { network?: boolean }> => {
     try {
@@ -84,7 +85,11 @@ export async function sendCapiEvent(
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ data: [event], access_token: token }),
+        body: JSON.stringify({
+          data: [event],
+          access_token: token,
+          ...(testEventCode ? { test_event_code: testEventCode } : {}),
+        }),
       });
       const body = (await response.json().catch(() => ({}))) as {
         events_received?: number;

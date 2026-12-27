@@ -56,6 +56,7 @@ import {
   recordCheckoutContext,
   type CheckoutClient,
 } from '../pixel/checkout-context';
+import { buildTrialTracking } from '../pixel/trial-tracking';
 import { CheckoutTrackingService } from '../pixel/checkout-tracking.service';
 import {
   checkoutSignals,
@@ -742,7 +743,7 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
    */
   private async startTrial(
     offer: Offer,
-    input: OfferSubscribeDto,
+    input: OfferSubscribeDto & { client?: CheckoutClient },
     ctx: {
       email: string;
       acquirer: Acquirer;
@@ -794,6 +795,11 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
       });
       const trialAffiliate = trialCapture?.affiliate;
       const trialMargin = trialCapture?.marginAffiliate;
+      const trackingSnapshot = buildTrialTracking({
+        tracking: input.tracking,
+        client: input.client,
+        now,
+      });
       await this.prisma.billingContract.update({
         where: { id: contract.id },
         data: {
@@ -803,6 +809,7 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
             pendingCard,
             ...(trialAffiliate ? { affiliate: trialAffiliate } : {}),
             ...(trialMargin ? { marginAffiliate: trialMargin } : {}),
+            ...(trackingSnapshot ? { trialTracking: trackingSnapshot } : {}),
           } as unknown as Prisma.InputJsonValue,
         },
       });
@@ -813,13 +820,52 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
         decryptPlatformSecret(pendingCard.encryptedToken!),
       );
       await this.prisma.$transaction(async (p) => {
-        // No charge during the trial: runDue creates the first one at nextChargeAt.
+        // No charge durante o teste: runDue cria a primeira cobrança no fim do trial.
         await p.charge.deleteMany({ where: { id: charge.id } });
         await p.billingContract.update({
           where: { id: contract.id },
           data: { status: 'ACTIVE', version: { increment: 1 } },
         });
       });
+      if (trackingSnapshot && this.tracking) {
+        try {
+          const aff = trialAffiliate?.code ?? trialMargin?.code;
+          const platformId = await platformIdOfOffer(
+            this.prisma,
+            offer.id,
+            offer.platformTag ?? undefined,
+          );
+          const platform = platformId
+            ? await this.prisma.platform.findUnique({
+                where: { id: platformId },
+                select: { checkoutTracking: true },
+              })
+            : null;
+          const config = readTrackingConfig(platform?.checkoutTracking);
+          await this.tracking.queueStartTrial(
+            { id: offer.id, code: offer.code },
+            contract.id,
+            platformId,
+            aff,
+            {
+              email,
+              phone: input.customerPhone ?? null,
+              name: input.customerName ?? null,
+              ip: trackingSnapshot.clientIp,
+              userAgent: trackingSnapshot.clientUserAgent,
+              tracking: trackingSnapshot.tracking,
+            },
+            now,
+            trackingSnapshot.isTest,
+            trackingSnapshot.consent,
+            config,
+          );
+        } catch (error) {
+          this.logger.warn(
+            `StartTrial não enfileirado (contract=${contract.id}): ${error instanceof Error ? error.name : 'erro'}`,
+          );
+        }
+      }
     } catch (error) {
       await this.prisma.storedCard
         .deleteMany({ where: { contractId: contract.id } })
@@ -829,39 +875,6 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
       );
       throw error;
     }
-    // Início do teste grátis: avisa a Meta (StartTrial) para fechar o funil do anúncio.
-    const aff = paymentTracking(input.tracking).aff;
-    const platformId = await platformIdOfOffer(
-      this.prisma,
-      offer.id,
-      offer.platformTag ?? undefined,
-    );
-    const platform = platformId
-      ? await this.prisma.platform.findUnique({
-          where: { id: platformId },
-          select: { checkoutTracking: true },
-        })
-      : null;
-    const config = readTrackingConfig(platform?.checkoutTracking);
-    const signals = checkoutSignals(input.tracking);
-    await this.tracking.queueStartTrial(
-      { id: offer.id, code: offer.code, amountCents: offer.amountCents },
-      contract.id,
-      platformId,
-      aff,
-      {
-        email,
-        phone: input.customerPhone ?? null,
-        name: input.customerName ?? null,
-        ip: null,
-        userAgent: null,
-        tracking: paymentTracking(input.tracking),
-      },
-      now,
-      signals.isTest,
-      signals.consent,
-      config,
-    );
     return this.describe(offer, contract, false);
   }
 
@@ -930,9 +943,21 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
           expMonth: meta.expMonth,
           expYear: meta.expYear,
         });
+        const allMeta = (
+          fresh?.metadata &&
+          typeof fresh.metadata === 'object' &&
+          !Array.isArray(fresh.metadata)
+            ? fresh.metadata
+            : {}
+        ) as Record<string, unknown>;
+        const { pendingCard: _removed, ...restMeta } = allMeta;
         await tx.billingContract.update({
           where: { id: contract.id },
-          data: { metadata: Prisma.DbNull },
+          data: {
+            metadata: Object.keys(restMeta).length
+              ? (restMeta as Prisma.InputJsonValue)
+              : Prisma.DbNull,
+          },
         });
         return true;
       },

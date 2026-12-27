@@ -34,6 +34,7 @@ const uuid = () =>
 export type CheckoutTracking = {
   bumpAdded: (bump: PublicBump) => void;
   pixCopied: (order: TrackedOrder) => void;
+  trialStarted: (contractId: string, pixelIds?: string[]) => void;
   charged: (
     order: TrackedOrder,
     outcome: 'paid' | 'declined' | 'pending',
@@ -60,11 +61,16 @@ export function useCheckoutTracking(
       eventId: string,
       data?: EventData,
       server?: Record<string, string>,
+      pixelIds?: string[],
     ) => {
       void active.current
         ?.then((on) => {
           if (!on || !on.events.includes(name)) return;
-          if (!on.tracking.test) firePixels(on.pixelIds, name, eventId, data);
+          const targets = pixelIds
+            ? on.pixelIds.filter((id) => pixelIds.includes(id))
+            : on.pixelIds;
+          if (!on.tracking.test && targets.length)
+            firePixels(targets, name, eventId, data);
           if (!server) return;
           return fetch(
             `${SIM_API_URL}/ofertas/public/${encodeURIComponent(code!)}/rastreio/eventos`,
@@ -106,7 +112,7 @@ export function useCheckoutTracking(
       if (!tracking.test) {
         const clean = urlWithoutBuyer(window.location.href);
         if (clean) window.history.replaceState(window.history.state, '', clean);
-        startPixels(pixelIds);
+        startPixels(pixelIds, tracking.vid);
       }
       return {
         pixelIds,
@@ -138,10 +144,27 @@ export function useCheckoutTracking(
       }),
     [send],
   );
+  const trialStarted = useCallback(
+    (contractId: string, pixelIds?: string[]) =>
+      send(
+        'StartTrial',
+        `starttrial_${contractId}`,
+        { value: 0, currency: 'BRL' },
+        undefined,
+        pixelIds,
+      ),
+    [send],
+  );
   const charged = useCallback(
     (order: TrackedOrder, outcome: 'paid' | 'declined' | 'pending') => {
       for (const name of chargeEvents(order.method, outcome))
-        send(name, paymentEventId(name, order.transactionId), order.data);
+        send(
+          name,
+          paymentEventId(name, order.transactionId),
+          order.data,
+          undefined,
+          order.pixelIds,
+        );
     },
     [send],
   );
@@ -151,8 +174,10 @@ export function useCheckoutTracking(
         'Purchase',
         paymentEventId('Purchase', order.transactionId),
         order.data,
+        undefined,
+        order.pixelIds,
       ),
     [send],
   );
-  return { bumpAdded, pixCopied, charged, paid };
+  return { bumpAdded, pixCopied, trialStarted, charged, paid };
 }

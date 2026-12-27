@@ -16,10 +16,13 @@ export const PAYMENT_EVENTS = [
   'Purchase',
 ] as const;
 export type PaymentEvent = (typeof PAYMENT_EVENTS)[number];
-export type CheckoutEvent = BrowserEvent | PaymentEvent;
+export const TRIAL_EVENTS = ['StartTrial'] as const;
+export type TrialEvent = (typeof TRIAL_EVENTS)[number];
+export type CheckoutEvent = BrowserEvent | PaymentEvent | TrialEvent;
 export const CHECKOUT_EVENTS: readonly CheckoutEvent[] = [
   ...BROWSER_EVENTS,
   ...PAYMENT_EVENTS,
+  ...TRIAL_EVENTS,
 ];
 export type ConsentMode = 'granted-only' | 'unless-rejected';
 export type Consent = 'granted' | 'rejected' | null;
@@ -37,11 +40,20 @@ export function readTrackingConfig(value: unknown): CheckoutTrackingConfig {
   const row = (
     value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   ) as Record<string, unknown>;
+  let events: CheckoutEvent[];
+  if (Array.isArray(row.events)) {
+    events = CHECKOUT_EVENTS.filter((e) =>
+      (row.events as unknown[]).includes(e),
+    );
+    // Plataformas que salvaram antes de `StartTrial` existir passam a recebê-lo automaticamente.
+    if (row.schemaVersion !== 2 && !events.includes('StartTrial'))
+      events.push('StartTrial');
+  } else {
+    events = [...CHECKOUT_EVENTS];
+  }
   return {
     version: Number.isSafeInteger(row.version) ? (row.version as number) : 0,
-    events: Array.isArray(row.events)
-      ? CHECKOUT_EVENTS.filter((e) => (row.events as unknown[]).includes(e))
-      : [...CHECKOUT_EVENTS],
+    events,
     consentMode:
       row.consentMode === 'granted-only' ? 'granted-only' : 'unless-rejected',
   };
@@ -60,7 +72,7 @@ export function validateTrackingConfig(body: unknown): CheckoutTrackingConfig {
     row.consentMode !== 'unless-rejected'
   )
     throw new BadRequestException('Modo de consentimento inválido');
-  return readTrackingConfig(row);
+  return readTrackingConfig({ ...row, schemaVersion: 2 });
 }
 
 /** `rejected` never sends; without an answer only `unless-rejected` does. */

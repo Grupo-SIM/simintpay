@@ -105,13 +105,30 @@ function saleContents(tx: Tracked, contentId: string | null) {
       quantity: 1,
       item_price: mainCents / 100,
     });
+  const rawCents = Math.round(
+    contents.reduce((s, i) => s + i.item_price * 100, 0),
+  );
+  // Com cupom, `baseAmountCents` já traz o valor descontado; ajusta os itens para a soma bater com `value`.
+  const valueCents =
+    typeof snapshot.baseAmountCents === 'number' && snapshot.baseAmountCents > 0
+      ? snapshot.baseAmountCents
+      : rawCents;
+  if (rawCents > 0 && valueCents !== rawCents && contents.length > 0) {
+    let remaining = valueCents;
+    for (let i = contents.length - 1; i >= 0; i--) {
+      const share =
+        i === 0
+          ? remaining
+          : Math.round((contents[i].item_price * 100 * valueCents) / rawCents);
+      contents[i] = { ...contents[i], item_price: share / 100 };
+      remaining -= share;
+    }
+  }
   return {
     contents,
     category: funnel ? funnel.role.toLowerCase() : undefined,
     parentChargeId: funnel ? snapshot.parentChargeId : undefined,
-    // Valor base da venda, sem juros do parcelamento: o que o anúncio realmente vendeu.
-    // Sem funil é o preço da oferta principal; com funil é o valor do item do funil.
-    valueCents: contents.reduce((s, i) => s + i.item_price, 0) * 100,
+    valueCents,
   };
 }
 
@@ -177,6 +194,7 @@ export class CheckoutTrackingService {
         data: {
           checkoutTracking: {
             ...saved,
+            schemaVersion: 2,
             actorId,
             updatedAt: new Date().toISOString(),
           },
@@ -424,7 +442,7 @@ export class CheckoutTrackingService {
       include: { offer: true, charge: true },
     });
     if (!sale) return null;
-    const { contents, category, parentChargeId } = saleContents(
+    const { contents, category, parentChargeId, valueCents } = saleContents(
       sale,
       signals.contentId,
     );
@@ -437,7 +455,7 @@ export class CheckoutTrackingService {
       parentTransactionId = parentCharge?.transactionId ?? undefined;
     }
     return {
-      ...customData(Number(sale.amount), contents),
+      ...customData(valueCents / 100, contents),
       order_id: sale.id,
       ...(category ? { content_category: category } : {}),
       ...(parentChargeId ? { parent_charge_id: parentChargeId } : {}),
@@ -574,7 +592,7 @@ export class CheckoutTrackingService {
    * então repetir o início não duplica o evento na Meta.
    */
   async queueStartTrial(
-    offer: { id: string; code: string; amountCents: number },
+    offer: { id: string; code: string },
     contractId: string,
     platformId: string | null,
     aff: string | undefined,
@@ -584,10 +602,8 @@ export class CheckoutTrackingService {
     consent: Consent,
     config: CheckoutTrackingConfig,
   ) {
-    const targets =
-      offer && platformId
-        ? await this.destinations(platformId, aff, offer.id)
-        : [];
+    if (!config.events.includes(START_TRIAL_EVENT)) return;
+    const targets = await this.destinations(platformId, aff, offer.id);
     if (!targets.length) return;
     const outcome = !consentAllows(config.consentMode, consent)
       ? 'no_consent'
@@ -605,9 +621,7 @@ export class CheckoutTrackingService {
       outcome,
       offerCode: offer.code,
       person,
-      custom: customData(offer.amountCents / 100, [
-        { id: offer.code, quantity: 1, item_price: offer.amountCents / 100 },
-      ]),
+      custom: { value: 0, currency: 'BRL' },
     });
   }
 

@@ -182,6 +182,12 @@ export function OfferFunnelScreen({
           transactionId: data.transactionId,
           method,
           amount: Number(data.amount) || price,
+          ...(typeof data.baseAmount === 'number'
+            ? { baseAmount: data.baseAmount }
+            : {}),
+          ...(Array.isArray(data.pixelIds)
+            ? { pixelIds: data.pixelIds as string[] }
+            : {}),
         });
         setOrder(charged);
         tracking?.charged(

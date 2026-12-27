@@ -42,6 +42,22 @@ export async function removePixel(
   return parsePixel(response?.data);
 }
 
+/** Envia um PageView de exemplo com o código de teste da Meta (não salvo). */
+export async function sendTestPixelEvent(
+  api: ApiClient,
+  path: string,
+  testEventCode: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const response = await api.post<{ data?: { ok?: boolean; error?: string } }>(
+    `${path}/teste`,
+    { testEventCode: testEventCode.trim() },
+  );
+  return {
+    ok: Boolean(response?.data?.ok),
+    error: response?.data?.error,
+  };
+}
+
 /** Papéis do usuário na plataforma/oferta; 403 quando ele não participa. */
 export async function getPixelRoles(
   api: ApiClient,

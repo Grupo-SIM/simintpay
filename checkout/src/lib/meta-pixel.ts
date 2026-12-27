@@ -11,7 +11,7 @@ type PixelWindow = Window & { fbq?: Fbq; _fbq?: Fbq };
  * Loads Meta's script and starts each pixel. Automatic events are off: they would report clicked texts
  * and form fields; only the events of this checkout go out.
  */
-export function startPixels(pixelIds: string[]) {
+export function startPixels(pixelIds: string[], externalId?: string) {
   const w = window as PixelWindow;
   if (!w.fbq) {
     const fbq = ((...args: unknown[]) => {
@@ -29,9 +29,11 @@ export function startPixels(pixelIds: string[]) {
     script.src = 'https://connect.facebook.net/en_US/fbevents.js';
     document.head.appendChild(script);
   }
+  const initData = externalId ? { external_id: externalId } : undefined;
   for (const id of pixelIds) {
     w.fbq('set', 'autoConfig', false, id);
-    w.fbq('init', id);
+    if (initData) w.fbq('init', id, initData);
+    else w.fbq('init', id);
   }
 }
 
@@ -40,6 +42,7 @@ const STANDARD = [
   'InitiateCheckout',
   'AddToCart',
   'AddPaymentInfo',
+  'StartTrial',
   'Purchase',
 ];
 

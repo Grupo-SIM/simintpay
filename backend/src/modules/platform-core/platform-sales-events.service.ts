@@ -35,6 +35,8 @@ async function offerSalesByTransaction(
       chargeId: string;
       linkId: string;
       planName: string;
+      /** Valor base da venda em centavos (sem juros do parcelamento, já com cupom). */
+      baseAmountCents?: number;
       /** Legacy `PlanType` of a recurring offer; absent for one-off sales. */
       frequencyType?: string;
       items: object[];
@@ -47,8 +49,15 @@ async function offerSalesByTransaction(
   });
   for (const c of charges) {
     if (!c.transactionId || !c.offer) continue;
-    const snapshotItems = ((c.snapshot ?? {}) as { items?: ChargeItem[] })
-      .items;
+    const chargeSnapshot = (c.snapshot ?? {}) as {
+      items?: ChargeItem[];
+      baseAmountCents?: number;
+    };
+    const snapshotItems = chargeSnapshot.items;
+    const baseAmountCents =
+      typeof chargeSnapshot.baseAmountCents === 'number'
+        ? chargeSnapshot.baseAmountCents
+        : undefined;
     const items: ChargeItem[] = snapshotItems?.length
       ? snapshotItems
       : [
@@ -65,6 +74,7 @@ async function offerSalesByTransaction(
       // Offers migrated from a legacy link keep the link id the platform already knows.
       linkId: legacyLinkId(c.offer.metadata) ?? c.offer.id,
       planName: c.offer.name,
+      ...(baseAmountCents !== undefined ? { baseAmountCents } : {}),
       ...(c.offer.renewalMode !== 'NONE'
         ? { frequencyType: planTypeOf(frequencyLabel(c.offer)) }
         : {}),
@@ -256,6 +266,9 @@ export class PlatformSalesEventsService {
                   }
                 : {}),
               amountCents: tx.amount.mul(100).toNumber(),
+              ...(offerSales.get(tx.id)?.baseAmountCents !== undefined
+                ? { baseAmountCents: offerSales.get(tx.id)!.baseAmountCents }
+                : {}),
               netAmountCents: tx.netAmount?.mul(100).toNumber() ?? 0,
               paymentMethod: tx.paymentMethod,
               phone: tx.customerPhone,

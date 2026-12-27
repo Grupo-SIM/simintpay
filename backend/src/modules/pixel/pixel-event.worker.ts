@@ -148,5 +148,11 @@ export class PixelEventWorker implements OnModuleInit {
     await this.prisma.checkoutTrackingContext.deleteMany({
       where: { createdAt: { lt: new Date(now - 90 * DAY) } },
     });
+    // Retenção de 90 dias para IP e navegador guardados no contrato durante o teste grátis.
+    await this.prisma
+      .$executeRaw`UPDATE "BillingContract" SET metadata = jsonb_set(jsonb_set(metadata, '{trialTracking,clientIp}', 'null'::jsonb), '{trialTracking,clientUserAgent}', 'null'::jsonb)
+        WHERE metadata ? 'trialTracking'
+          AND (metadata->'trialTracking'->>'clientIp' IS NOT NULL OR metadata->'trialTracking'->>'clientUserAgent' IS NOT NULL)
+          AND (metadata->'trialTracking'->>'recordedAt')::timestamptz < ${new Date(now - 90 * DAY)}`;
   }
 }

@@ -161,6 +161,89 @@ export class PixelController {
     );
   }
 
+  @Post('plataformas/:platformId/teste')
+  @Header('Cache-Control', 'no-store')
+  testPlatform(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.testPlatform(actor.sub, id, body);
+  }
+
+  @Post('ofertas/:id/teste')
+  @Header('Cache-Control', 'no-store')
+  testOffer(
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.testOffer(actor.sub, id, body);
+  }
+
+  @Post('plataformas/:platformId/pessoas/:ref/:papel/teste')
+  @Header('Cache-Control', 'no-store')
+  testPlatformPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.testPerson(
+      actor.sub,
+      { platformId: id },
+      selfRole(papel),
+      ref,
+      body,
+    );
+  }
+
+  @Post('ofertas/:id/pessoas/:ref/:papel/teste')
+  @Header('Cache-Control', 'no-store')
+  testOfferPerson(
+    @CurrentUser() actor: JwtPayload,
+    @Param('id') id: string,
+    @Param('ref') ref: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.testPerson(
+      actor.sub,
+      { offerId: id },
+      selfRole(papel),
+      ref,
+      body,
+    );
+  }
+
+  @Post('meus/ofertas/:offerId/:papel/teste')
+  @Header('Cache-Control', 'no-store')
+  testMineOffer(
+    @CurrentUser() actor: JwtPayload,
+    @Param('offerId') offerId: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.testMine(actor.sub, selfRole(papel), { offerId }, body);
+  }
+
+  @Post('meus/:platformId/:papel/teste')
+  @Header('Cache-Control', 'no-store')
+  testMine(
+    @CurrentUser() actor: JwtPayload,
+    @Param('platformId') id: string,
+    @Param('papel') papel: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.testMine(
+      actor.sub,
+      selfRole(papel),
+      { platformId: id },
+      body,
+    );
+  }
+
   // People of a level (owner/admin manage the pixel of each listed affiliate/coproducer). `ref` is the
   // opaque person reference (see `personRef`); `papel` is `indicacao` or `parceria`.
   @Get('plataformas/:platformId/pessoas')

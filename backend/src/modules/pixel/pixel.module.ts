@@ -24,5 +24,6 @@ import { PixelService } from './pixel.service';
     CoproductionSessionGuard,
     PlatformAuthGuard,
   ],
+  exports: [PixelService, CheckoutTrackingService],
 })
 export class PixelModule {}

@@ -14,6 +14,7 @@ export const CHECKOUT_EVENTS = [
   { name: 'PixGerado', label: 'PIX gerado' },
   { name: 'CartaoRecusado', label: 'Cartão recusado' },
   { name: 'BoletoGerado', label: 'Boleto gerado' },
+  { name: 'StartTrial', label: 'Início do teste grátis' },
   { name: 'Purchase', label: 'Compra paga' },
 ] as const;
 

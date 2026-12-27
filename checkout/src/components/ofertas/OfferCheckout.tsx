@@ -218,7 +218,12 @@ export default function OfferCheckout({
 
   /** Registra a cobrança aceita pelo adquirente nos eventos do checkout. */
   function trackCharge(
-    data: { transactionId?: string | null; amount?: unknown },
+    data: {
+      transactionId?: string | null;
+      amount?: unknown;
+      baseAmount?: unknown;
+      pixelIds?: unknown;
+    },
     outcome: 'paid' | 'declined' | 'pending',
   ) {
     if (!offer || !data.transactionId) return;
@@ -229,6 +234,12 @@ export default function OfferCheckout({
         transactionId: data.transactionId,
         method,
         amount: Number(data.amount) || offerAmount(offer),
+        ...(typeof data.baseAmount === 'number'
+          ? { baseAmount: data.baseAmount }
+          : {}),
+        ...(Array.isArray(data.pixelIds)
+          ? { pixelIds: data.pixelIds as string[] }
+          : {}),
       },
       browserCheckoutTracking().cid,
     );
@@ -417,7 +428,12 @@ export default function OfferCheckout({
       return;
     }
     // Assinatura que já existia não é cobrança nova.
-    if (!data.existing && data.chargeStatus !== 'TRIAL')
+    if (!data.existing && data.chargeStatus === 'TRIAL' && data.contractId)
+      tracking.trialStarted(
+        data.contractId,
+        Array.isArray(data.pixelIds) ? (data.pixelIds as string[]) : undefined,
+      );
+    else if (!data.existing && data.chargeStatus !== 'TRIAL')
       trackCharge(
         data,
         data.chargeStatus === 'PAID'
