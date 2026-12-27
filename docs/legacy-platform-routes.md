@@ -18,7 +18,9 @@ Registro de caracterização dos controllers existentes antes da unificação. C
 | internal/atlas, renovada, pagatg, betai e reconciliação Renovada | `x-internal-token` = `API_MACHINE_INTERNAL_TOKEN                                      |     | INTERNAL_SERVICE_TOKEN` |
 | internal/bosque, ebook, areaflix | `x-internal-token` = integração `INTERNAL_TOKEN` da plataforma correspondente |
 | internal/integrations | `x-internal-token` = `SIM_DELIVERY_INTERNAL_TOKEN                                     |     | API_MACHINE_INTERNAL_TOKEN |     | INTERNAL_SERVICE_TOKEN` |
-| payments corporativos, dashboards, mail e SSE | Anônimo; nenhum JwtAuthGuard declarado |
+| payments corporativos e SSE | Anônimo; nenhum JwtAuthGuard declarado |
+| dashboards Atlas/Revalida e `/admin/plataformas/:tag/*` | Guard explícito: `JwtAuthGuard` + `RolesGuard`, somente `ADMIN` |
+| `/atlas/mail/vm-access` | `x-internal-token` = `INTERNAL_SERVICE_TOKEN` (`InternalTokenGuard`) |
 | Webhooks inventariados | Headers/payload conforme handler; ausência de guard não implica assinatura verificada |
 
 Nenhum vínculo `INBOUND_TOKEN` deve ser inferido a partir dessas credenciais. Nunca registrar valores de tokens, cartão ou headers de autenticação em telemetria de aliases.
@@ -37,17 +39,17 @@ Atlas/Bosque/Renovada/Revalida: heartbeat imediato e cada 20s, evento `heartbeat
 
 Fonte: [src/modules/atlas/controllers/atlas-dashboard.controller.ts](../backend/src/modules/atlas/controllers/atlas-dashboard.controller.ts).
 
-| Método / caminho                           | Auth    | Operação equivalente no núcleo | HTTP / unidade            |
-| ------------------------------------------ | ------- | ------------------------------ | ------------------------- |
-| GET `/dashboard/atlas/stats`               | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/dashboard/atlas/sales`               | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/dashboard/atlas/withdrawals`         | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/dashboard/atlas/summary`             | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| POST `/dashboard/atlas/setup`              | anônimo | `/platforms/:tag/maintenance`  | 410 / R$ quando monetário |
-| POST `/dashboard/atlas/sync-external-user` | anônimo | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
-| POST `/dashboard/atlas/sync-full`          | anônimo | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
-| POST `/dashboard/atlas/wallet-balance`     | anônimo | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
-| POST `/dashboard/atlas/wallet-zerar`       | anônimo | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
+| Método / caminho                           | Auth            | Operação equivalente no núcleo | HTTP / unidade            |
+| ------------------------------------------ | --------------- | ------------------------------ | ------------------------- |
+| GET `/dashboard/atlas/stats`               | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/dashboard/atlas/sales`               | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/dashboard/atlas/withdrawals`         | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/dashboard/atlas/summary`             | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| POST `/dashboard/atlas/setup`              | guard explícito | `/platforms/:tag/maintenance`  | 410 / R$ quando monetário |
+| POST `/dashboard/atlas/sync-external-user` | guard explícito | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
+| POST `/dashboard/atlas/sync-full`          | guard explícito | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
+| POST `/dashboard/atlas/wallet-balance`     | guard explícito | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
+| POST `/dashboard/atlas/wallet-zerar`       | guard explícito | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
 
 **`getStats`** (linha 18). Entrada: `@Query('period') period?: string`.
 
@@ -91,9 +93,9 @@ Retorno declarado: `{ success: false, error: result.error }`; `{ success: true, 
 
 Fonte: [src/modules/atlas/controllers/atlas-mail.controller.ts](../backend/src/modules/atlas/controllers/atlas-mail.controller.ts).
 
-| Método / caminho             | Auth    | Operação equivalente no núcleo           | HTTP / unidade            |
-| ---------------------------- | ------- | ---------------------------------------- | ------------------------- |
-| POST `/atlas/mail/vm-access` | anônimo | `/platforms/:tag/capacidade corporativa` | 201 / R$ quando monetário |
+| Método / caminho             | Auth             | Operação equivalente no núcleo           | HTTP / unidade            |
+| ---------------------------- | ---------------- | ---------------------------------------- | ------------------------- |
+| POST `/atlas/mail/vm-access` | x-internal-token | `/platforms/:tag/capacidade corporativa` | 201 / R$ quando monetário |
 
 **`sendVmAccess`** (linha 11). Entrada: `@Body() body: SendVmAccessDto`.
 
@@ -308,12 +310,12 @@ Retorno declarado: `{ status: 'ok' }`.
 
 Fonte: [src/modules/renovada/controllers/renovada-dashboard.controller.ts](../backend/src/modules/renovada/controllers/renovada-dashboard.controller.ts).
 
-| Método / caminho                             | Auth    | Operação equivalente no núcleo | HTTP / unidade            |
-| -------------------------------------------- | ------- | ------------------------------ | ------------------------- |
-| GET `/admin/plataformas/:tag/dashboard`      | anônimo | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
-| GET `/admin/plataformas/:tag/saques`         | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/admin/plataformas/:tag/seller-stats`   | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/admin/plataformas/:tag/sellers-ativos` | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| Método / caminho                             | Auth            | Operação equivalente no núcleo | HTTP / unidade            |
+| -------------------------------------------- | --------------- | ------------------------------ | ------------------------- |
+| GET `/admin/plataformas/:tag/dashboard`      | guard explícito | `/platforms/:tag/finance`      | 200 / R$ quando monetário |
+| GET `/admin/plataformas/:tag/saques`         | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/admin/plataformas/:tag/seller-stats`   | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/admin/plataformas/:tag/sellers-ativos` | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
 
 **`getStats`** (linha 35). Entrada: `@Param('tag') tag: string, @Query('period') period?: string, @Query('dataInicio') dataInicio?: string, @Query('dataFim') dataFim?: string`.
 
@@ -408,17 +410,17 @@ Retorno declarado: `{ status: 'ok' }`.
 
 Fonte: [src/modules/revalida/controllers/revalida-dashboard.controller.ts](../backend/src/modules/revalida/controllers/revalida-dashboard.controller.ts).
 
-| Método / caminho                              | Auth    | Operação equivalente no núcleo | HTTP / unidade            |
-| --------------------------------------------- | ------- | ------------------------------ | ------------------------- |
-| GET `/dashboard/revalida/stats`               | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/dashboard/revalida/sales`               | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/dashboard/revalida/withdrawals`         | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| GET `/dashboard/revalida/summary`             | anônimo | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
-| POST `/dashboard/revalida/setup`              | anônimo | `/platforms/:tag/maintenance`  | 410 / R$ quando monetário |
-| POST `/dashboard/revalida/sync-external-user` | anônimo | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
-| POST `/dashboard/revalida/sync-full`          | anônimo | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
-| POST `/dashboard/revalida/wallet-balance`     | anônimo | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
-| POST `/dashboard/revalida/wallet-zerar`       | anônimo | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
+| Método / caminho                              | Auth            | Operação equivalente no núcleo | HTTP / unidade            |
+| --------------------------------------------- | --------------- | ------------------------------ | ------------------------- |
+| GET `/dashboard/revalida/stats`               | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/dashboard/revalida/sales`               | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/dashboard/revalida/withdrawals`         | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| GET `/dashboard/revalida/summary`             | guard explícito | `/platforms/:tag/reports`      | 200 / R$ quando monetário |
+| POST `/dashboard/revalida/setup`              | guard explícito | `/platforms/:tag/maintenance`  | 410 / R$ quando monetário |
+| POST `/dashboard/revalida/sync-external-user` | guard explícito | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
+| POST `/dashboard/revalida/sync-full`          | guard explícito | `/platforms/:tag/sync`         | 201 / R$ quando monetário |
+| POST `/dashboard/revalida/wallet-balance`     | guard explícito | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
+| POST `/dashboard/revalida/wallet-zerar`       | guard explícito | `/platforms/:tag/maintenance`  | 201 / R$ quando monetário |
 
 **`getStats`** (linha 18). Entrada: `@Query('period') period?: string`.
 

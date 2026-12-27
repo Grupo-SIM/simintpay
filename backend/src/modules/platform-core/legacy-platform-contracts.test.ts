@@ -83,6 +83,14 @@ for (const contract of LEGACY_PLATFORM_CONTRACTS) {
         expect(call(controller, 'UseGuards')).toBeUndefined();
       expect(call(handler, 'UseGuards')).toBeUndefined();
     }
+    if (contract.auth === 'guard explícito')
+      expect(
+        call(handler, 'UseGuards') ?? call(controller, 'UseGuards'),
+      ).toBeDefined();
+    if (contract.path === '/atlas/mail/vm-access')
+      expect(call(handler, 'UseGuards')?.arguments[0]?.getText()).toBe(
+        'InternalTokenGuard',
+      );
   });
 }
 test('inventory preserves 138 historical contracts and 115 active contracts synchronized with documentation', () => {
