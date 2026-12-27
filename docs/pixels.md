@@ -105,13 +105,17 @@ o token da CAPI nunca sai para o navegador.
         "pixelId": "123456789012345",
         "capiToken": "EAAB..."
       }
-    ]
+    ],
+    "consentMode": "unless-rejected"
   }
 }
 ```
 
 - `level`: `platform` | `offer` | `coproducer` | `affiliate`, só os que vencem a
   precedência; sem repetir `pixelId`. Pixel salvo é sempre ativo.
+- `consentMode`: modo de consentimento do rastreio do checkout da plataforma (`granted-only`
+  ou `unless-rejected`). É a fonte de verdade para o Rastrewin decidir se o seu site mostra o
+  aviso de cookies (`consent`) ou rastreia por legítimo interesse (`legitimate_interest`).
 - `coproducer`: os coprodutores aprovados do acordo da plataforma; com `offer` válido, o acordo `OWN` da oferta
   **substitui** o da plataforma (mesma regra da liquidação). Um item por pessoa.
 - `aff` (código da plataforma, `^[A-Za-z0-9_-]{3,40}$`) desconhecido, inválido, de pessoa inativa ou removida

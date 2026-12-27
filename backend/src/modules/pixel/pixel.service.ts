@@ -28,6 +28,7 @@ import {
   type PixelView,
   type SelfRole,
 } from './pixel';
+import { readTrackingConfig } from './checkout-tracking';
 import { selectPixels } from './select-pixels';
 
 type Tx = Prisma.TransactionClient;
@@ -828,12 +829,20 @@ export class PixelService {
    */
   async applicable(platformId: string, aff?: string, offer?: string) {
     const targets = await this.targets(platformId, aff, offer);
+    const platform = await this.prisma.platform.findUnique({
+      where: { id: platformId },
+      select: { checkoutTracking: true },
+    });
+    const consentMode = readTrackingConfig(
+      platform?.checkoutTracking,
+    ).consentMode;
     return {
       pixels: selectPixels(targets).map((t) => ({
         level: t.level,
         pixelId: t.pixelId,
         capiToken: decryptPlatformSecret(t.tokenCipher),
       })),
+      consentMode,
     };
   }
 
