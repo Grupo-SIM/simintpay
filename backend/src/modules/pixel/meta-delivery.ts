@@ -1,7 +1,7 @@
 import type { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { PAYMENT_EVENTS } from './checkout-tracking';
 
-/** One payment event this checkout already sends to Meta: the level that won and its pixels. */
+/** One payment event this checkout already sent to Meta: the level that won and its pixels. */
 export type MetaDelivery = {
   event: string;
   level: 'affiliate' | 'offer' | 'platform';
@@ -10,7 +10,8 @@ export type MetaDelivery = {
 
 /**
  * What the checkout itself sends to Meta, by sale, read from the queue. Goes in the sales webhook so the
- * integrator does not send the same events again. Events held back (test, no consent) are not listed.
+ * integrator does not send the same events again. Only events Meta already accepted are listed: queued,
+ * failed, cancelled and held back ones (test, no consent) are not.
  */
 export async function metaDeliveries(
   db: Pick<PrismaService, 'pixelEventOutbox'>,

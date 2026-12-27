@@ -362,6 +362,8 @@ run(
     const sales = new PlatformSalesEventsService(f.prisma as never);
     new PixelEventWorker(f.prisma as never, f.tracking, sales).onModuleInit();
     await sales.run();
+    // ainda na fila: não entra
+    expect((await metaDeliveries(f.prisma as never, [direct])).size).toBe(0);
     // O metaDelivery só lista o que o checkout já entregou (status delivered).
     // A captura acabou de criar as filas como pending; entrega para que
     // metaDelivery reflita o que já foi para a Meta.

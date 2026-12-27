@@ -116,7 +116,8 @@ O webhook de venda (`purchase_approved`, `pix_generated`, `card_declined`) infor
 ```
 
 - `level` é o nível que venceu: `affiliate`, `offer` ou `platform`.
-- Evento em teste, sem consentimento, desligado na plataforma ou sem pixel não aparece na lista.
+- Só entra o que a Meta já aceitou. Evento ainda na fila, com falha, cancelado, em teste, sem consentimento, desligado na
+  plataforma ou sem pixel não aparece na lista.
 - O campo falta se a leitura da fila falhar. Nesse caso os dois lados podem enviar, e a Meta deduplica pelo `event_id`.
 
 O Rastrewin usa este campo para não repetir os eventos de pagamento. Ele continua com o registro local, o GA4 e os eventos

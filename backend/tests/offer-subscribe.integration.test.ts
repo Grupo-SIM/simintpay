@@ -214,7 +214,13 @@ run(
       }),
     ]);
     expect(dump).not.toContain(PAN);
-    expect(dump).not.toContain(CVV);
+    // Random ids and timestamps may contain the same three digits by chance.
+    expect(
+      dump.replace(
+        /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z/gi,
+        '',
+      ),
+    ).not.toContain(CVV);
 
     // Same (offer, email) while active: existing contract, no new charge or gateway call.
     const again = await service().subscribe(o.code, {
