@@ -26,6 +26,7 @@ import {
 import { buildUserData, type CapiEvent, type CapiPerson } from './meta-capi';
 import { PixelService, type PixelTarget } from './pixel.service';
 import { selectPixels } from './select-pixels';
+import { whereTransactionPlatform } from '../platform-core/transaction-platform';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const trackedTransaction = {
@@ -225,16 +226,18 @@ export class CheckoutTrackingService {
   ) {
     if (!email && !phone)
       throw new BadRequestException('Informe e-mail ou telefone');
+    // Either contact identifies the subject: the same person may have bought with only one of them.
+    const subject: Prisma.TransactionWhereInput[] = [];
+    if (email)
+      subject.push({ customerEmail: { equals: email, mode: 'insensitive' } });
+    if (phone) subject.push({ customerPhone: phone });
     return this.prisma.$transaction(async (tx) => {
+      const { tag } = await tx.platform.findUniqueOrThrow({
+        where: { id: platformId },
+        select: { tag: true },
+      });
       const sales = await tx.transaction.findMany({
-        where: {
-          platformId,
-          ...(email ? { customerEmail: email } : {}),
-          ...(phone ? { customerPhone: phone } : {}),
-          ...(email && phone
-            ? { OR: [{ customerEmail: email }, { customerPhone: phone }] }
-            : {}),
-        },
+        where: { ...whereTransactionPlatform(tag), OR: subject },
         select: { id: true },
       });
       const transactionIds = sales.map((s) => s.id);
