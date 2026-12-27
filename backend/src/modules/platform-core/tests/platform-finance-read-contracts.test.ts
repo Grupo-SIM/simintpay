@@ -79,7 +79,7 @@ function fixture(tag: string, Service: any, Controller: any) {
   const withdrawals = ['PENDING', 'COMPLETED'].map((status, i) => ({
     id: `w${i}`,
     userId: 'owner',
-    platform: tag.toLowerCase(),
+    platform: tag,
     status,
     amount: new Prisma.Decimal(17),
     grossAmount: new Prisma.Decimal(20),
@@ -133,6 +133,23 @@ function fixture(tag: string, Service: any, Controller: any) {
     transaction: model(txs),
     withdrawRequest: model(withdrawals),
     platform: { count: async () => 2 },
+    // Wallet share of the platform, read with raw SQL by the Atlas summary only.
+    $queryRaw: async () => [
+      {
+        uid: 'owner',
+        allWd: new Prisma.Decimal(20),
+        pendingWd: new Prisma.Decimal(20),
+        periodWd: new Prisma.Decimal(20),
+        key: tag,
+        balance: new Prisma.Decimal(60),
+        locked: new Prisma.Decimal(10),
+        received: new Prisma.Decimal(80),
+        withdrawn: new Prisma.Decimal(20),
+        pendingAll: new Prisma.Decimal(20),
+        platformName: tag,
+        isActive: true,
+      },
+    ],
   };
   const finance = new PlatformFinanceService(p);
   const service =
@@ -163,6 +180,12 @@ for (const [tag, Service, Controller] of definitions) {
     const expected =
       tag === 'BOSQUE' ? 66 : tag === 'EBOOK' ? 66 : tag === 'PAGATG' ? 75 : 90;
     expect(summary.availableBalance).toBe(expected);
+    if (tag === 'ATLAS')
+      expect(summary.atlas).toEqual({
+        balance: 60,
+        available: 50,
+        pendingWithdraws: 20,
+      });
     if (tag === 'ATLAS' || tag === 'RENOVADA' || tag === 'AREAFLIX') {
       const canonical = await f.finance.summary({
         id: 'p',

@@ -40,7 +40,7 @@ function fixture() {
     {
       id: 'w',
       userId: 'owner',
-      platform: 'atlas',
+      platform: 'ATLAS',
       status: 'COMPLETED',
       amount: 10,
       grossAmount: 12,

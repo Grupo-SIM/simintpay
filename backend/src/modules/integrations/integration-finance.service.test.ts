@@ -48,9 +48,9 @@ test('merchant withdrawal list and detail require explicit product or registered
     expect(q.where).toMatchObject({
       userId: 'seller',
       OR: [
-        { platform: 'legacy' },
+        { platform: 'LEGACY' },
         {
-          platform: 'shop',
+          platform: 'SHOP',
           integrationWebhookDeliveries: { some: { merchantId: 'm' } },
         },
       ],
@@ -61,7 +61,7 @@ test('status outbox sweeper excludes other products in shared user wallet', asyn
   await service.enqueueCurrentStatuses();
   expect(queries[0].where).toEqual({
     userId: 'seller',
-    platform: { in: ['legacy', 'shop'] },
+    platform: { in: ['LEGACY', 'SHOP'] },
   });
 });
 test('merchant reconciliation preserves all historical wallets and reports conflicts', async () => {
@@ -208,9 +208,9 @@ test('merchant summary compares pooled wallet cents, product processing and deci
     rate: before.feePolicy.percentBasisPoints / 10000,
   });
   expect(queries[1].where.OR).toEqual([
-    { platform: 'legacy' },
+    { platform: 'LEGACY' },
     {
-      platform: 'shop',
+      platform: 'SHOP',
       integrationWebhookDeliveries: { some: { merchantId: 'm' } },
     },
   ]);

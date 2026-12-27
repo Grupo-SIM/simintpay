@@ -1178,7 +1178,8 @@ export class PlatformFinanceService {
       const created = await tx.withdrawRequest.create({
         data: {
           userId: input.userId,
-          platform: input.platform,
+          // Canonical tag, whatever casing the caller used: every reader filters by it.
+          platform: current.tag.toUpperCase(),
           amount: input.amount,
           grossAmount: input.grossAmount,
           fee: input.fee,
@@ -1196,7 +1197,7 @@ export class PlatformFinanceService {
           userId: input.userId,
           withdrawId: created.id,
           gross: input.grossAmount,
-          platform: input.platform,
+          platform: current.tag.toUpperCase(),
           description: `Saque ${input.platform} solicitado: R$ ${new Prisma.Decimal(input.grossAmount).toFixed(2)}`,
         });
       }

@@ -113,7 +113,7 @@ for (const [tag, Service] of [
       prisma.withdrawRequest.aggregate,
     ]) {
       for (const [query] of fn.mock.calls as any[])
-        expect(query.where.platform).toBe(tag.toLowerCase());
+        expect(query.where.platform).toBe(tag.toUpperCase());
     }
   });
 }

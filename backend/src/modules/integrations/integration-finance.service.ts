@@ -141,7 +141,7 @@ export class IntegrationFinanceService {
         ...(productScope
           ? {
               OR: [
-                { platform: integrationKey },
+                { platform: integrationKey.toUpperCase() },
                 {
                   platform: platform.tag.toUpperCase(),
                   integrationWebhookDeliveries: {
@@ -163,7 +163,7 @@ export class IntegrationFinanceService {
         ...(productScope
           ? {
               OR: [
-                { platform: integrationKey },
+                { platform: integrationKey.toUpperCase() },
                 {
                   platform: platform.tag.toUpperCase(),
                   integrationWebhookDeliveries: {
@@ -229,8 +229,8 @@ export class IntegrationFinanceService {
         integrationKey,
       );
       if (
-        ![integrationKey, bound.tag.toLowerCase()].includes(
-          duplicate.platform ?? '',
+        ![integrationKey.toUpperCase(), bound.tag.toUpperCase()].includes(
+          duplicate.platform?.toUpperCase() ?? '',
         )
       )
         throw new ConflictException(
@@ -287,7 +287,7 @@ export class IntegrationFinanceService {
     const where = {
       userId: merchant.userId,
       OR: [
-        { platform: integrationKey },
+        { platform: integrationKey.toUpperCase() },
         {
           platform: platform.tag.toUpperCase(),
           integrationWebhookDeliveries: { some: { merchantId: merchant.id } },
@@ -361,7 +361,7 @@ export class IntegrationFinanceService {
         id: withdrawalId,
         userId: merchant.userId,
         OR: [
-          { platform: integrationKey },
+          { platform: integrationKey.toUpperCase() },
           {
             platform: platform.tag.toUpperCase(),
             integrationWebhookDeliveries: { some: { merchantId: merchant.id } },
@@ -426,7 +426,10 @@ export class IntegrationFinanceService {
         where: {
           userId: merchant.userId,
           platform: {
-            in: [merchant.integrationKey, platform.tag.toUpperCase()],
+            in: [
+              merchant.integrationKey.toUpperCase(),
+              platform.tag.toUpperCase(),
+            ],
           },
         },
         orderBy: { updatedAt: 'desc' },

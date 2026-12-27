@@ -13,7 +13,7 @@ describe('DOM withdrawal recovery', () => {
       createdAt: '2026-09-20T00:00:00.000Z',
       platform: 'ebook',
     };
-    expect(validateReviewed([row])).toEqual([row]);
+    expect(validateReviewed([row])).toEqual([{ ...row, platform: 'EBOOK' }]);
     expect(() => validateReviewed([{ ...row, fee: '0.00' }])).toThrow();
     expect(() => validateReviewed([row, row])).toThrow();
     expect(() => validateReviewed([{ ...row, userId: '' }])).toThrow();

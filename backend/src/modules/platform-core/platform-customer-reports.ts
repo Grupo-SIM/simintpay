@@ -194,7 +194,7 @@ export class PlatformCustomerReports {
     const withdrawals = await this.prisma.withdrawRequest.findMany({
       where: {
         userId: dbUser.id,
-        ...(this.context ? { platform: this.context.tag.toLowerCase() } : {}),
+        ...(this.context ? { platform: this.context.tag.toUpperCase() } : {}),
       },
       select: { createdAt: true },
     });

@@ -80,7 +80,7 @@ export class InternalAreaflixFinanceService {
     const pageNum = Math.max(1, Number(page || 1));
     const size = Math.min(Math.max(1, Number(limit || 20)), 200);
 
-    const where = { userId: { in: userIds }, platform: 'areaflix' };
+    const where = { userId: { in: userIds }, platform: 'AREAFLIX' };
 
     const [totalItems, items] = await Promise.all([
       this.prisma.withdrawRequest.count({ where }),
@@ -123,7 +123,7 @@ export class InternalAreaflixFinanceService {
       this.prisma.withdrawRequest.aggregate({
         where: {
           userId: { in: userIds },
-          platform: 'areaflix',
+          platform: 'AREAFLIX',
           status: 'PENDING',
         },
         _sum: { grossAmount: true },
@@ -131,7 +131,7 @@ export class InternalAreaflixFinanceService {
       this.prisma.withdrawRequest.aggregate({
         where: {
           userId: { in: userIds },
-          platform: 'areaflix',
+          platform: 'AREAFLIX',
           status: { in: ['APPROVED', 'COMPLETED'] },
         },
         _sum: { grossAmount: true },
@@ -201,7 +201,7 @@ export class InternalAreaflixFinanceService {
     const active = await this.prisma.withdrawRequest.findFirst({
       where: {
         userId: { in: userIds },
-        platform: 'areaflix',
+        platform: 'AREAFLIX',
         status: 'PENDING',
       },
     });
@@ -239,7 +239,7 @@ export class InternalAreaflixFinanceService {
       grossAmount,
       fee: parseFloat(areaflixWithdrawFee().toFixed(2)),
       pixKey: body.pixKey.trim(),
-      platform: 'areaflix',
+      platform: 'AREAFLIX',
       reserveWallet: true,
       logBalance: true,
     });

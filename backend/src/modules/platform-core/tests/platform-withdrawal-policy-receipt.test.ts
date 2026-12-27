@@ -29,7 +29,7 @@ const make = (rows: any[]) => {
       (r) =>
         r.id === a.where.id &&
         a.where.userId === 'owner' &&
-        a.where.platform === 'bosque',
+        a.where.platform === 'BOSQUE',
     ) ?? null;
   return new PlatformFinanceService({
     withdrawRequest: {

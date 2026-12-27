@@ -141,7 +141,7 @@ export class PlatformDashboardReports {
     );
 
     const withdrawals = await this.prisma.withdrawRequest.findMany({
-      where: { platform: this.rules.tag.toLowerCase(), userId },
+      where: { platform: this.rules.tag.toUpperCase(), userId },
       select: { createdAt: true },
     });
 
@@ -243,13 +243,13 @@ export class PlatformDashboardReports {
     const skip = (page - 1) * limit;
     const [withdrawals, total] = await Promise.all([
       this.prisma.withdrawRequest.findMany({
-        where: { platform: this.rules.tag.toLowerCase(), userId },
+        where: { platform: this.rules.tag.toUpperCase(), userId },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
       }),
       this.prisma.withdrawRequest.count({
-        where: { platform: this.rules.tag.toLowerCase(), userId },
+        where: { platform: this.rules.tag.toUpperCase(), userId },
       }),
     ]);
 
@@ -283,7 +283,7 @@ export class PlatformDashboardReports {
       }),
       this.prisma.withdrawRequest.aggregate({
         where: {
-          platform: this.rules.tag.toLowerCase(),
+          platform: this.rules.tag.toUpperCase(),
           userId,
           status: { in: ['COMPLETED', 'APPROVED'] as any },
         },

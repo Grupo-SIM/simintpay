@@ -25,6 +25,7 @@ export function matches(row: any, where: any): boolean {
     )
       return false;
     if (
+      ('gt' in value && !(field > value.gt)) ||
       ('gte' in value && field < value.gte) ||
       ('lte' in value && field > value.lte)
     )

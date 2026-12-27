@@ -107,7 +107,7 @@ export class PlatformOverviewReports {
     where: Prisma.WithdrawRequestWhereInput,
   ): Prisma.WithdrawRequestWhereInput {
     return this.context
-      ? { AND: [where, { platform: this.context.tag.toLowerCase() }] }
+      ? { AND: [where, { platform: this.context.tag.toUpperCase() }] }
       : where;
   }
 

@@ -109,7 +109,7 @@ export function validateReviewed(value: unknown): Reviewed[] {
       pixKey,
       createdAt,
       platform:
-        typeof row.platform === 'string' ? row.platform.toLowerCase() : null,
+        typeof row.platform === 'string' ? row.platform.toUpperCase() : null,
     };
   });
 }

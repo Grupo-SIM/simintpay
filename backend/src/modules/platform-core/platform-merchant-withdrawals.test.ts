@@ -181,7 +181,7 @@ test('merchant receipt is scoped to the platform and hidden or missing receipts 
   expect(findFirst.mock.calls[0][0].where).toMatchObject({
     id: 'w',
     userId: 'seller',
-    OR: [{ platform: 'platform:p' }, { platform: 'SHOP' }],
+    OR: [{ platform: 'PLATFORM:P' }, { platform: 'SHOP' }],
   });
   expect(await canonical.withdrawal(context, 'external', 'w')).toMatchObject({
     receiptAvailable: true,
