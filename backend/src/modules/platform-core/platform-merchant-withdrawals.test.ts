@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { IntegrationFinanceService } from '../integrations/integration-finance.service';
 import { PlatformFinanceService } from '../unified-platform/finance/platform-finance.service';
 import { PlatformMerchantsService } from './platform-merchants.service';
+import { withdrawalReceiptFile } from './withdrawal-receipt-file';
 import { initializePlatformTaxasCache } from '../platform-taxas/platform-taxas.store';
 beforeAll(async () =>
   initializePlatformTaxasCache({
@@ -160,4 +161,66 @@ test('merchant idempotency mismatch never reserves twice', async () => {
     }),
   ).rejects.toThrow('outro contrato');
   expect(p.balanceLog.create).not.toHaveBeenCalled();
+});
+test('merchant receipt is scoped to the platform and hidden or missing receipts answer 404', async () => {
+  const { p, canonical } = fixture('platform:p');
+  const row = {
+    id: 'w',
+    amount: new Prisma.Decimal(98),
+    grossAmount: new Prisma.Decimal(100),
+    fee: new Prisma.Decimal(2),
+    receiptImage: 'https://storage/r.pdf' as string | null,
+    comprovanteVisivel: true,
+  };
+  const findFirst = mock(async (_: any): Promise<any> => row);
+  p.withdrawRequest.findFirst = findFirst;
+  const receipt = () =>
+    canonical.withdrawalReceiptRef(context, 'external', 'w');
+
+  expect(await receipt()).toBe('https://storage/r.pdf');
+  expect(findFirst.mock.calls[0][0].where).toMatchObject({
+    id: 'w',
+    userId: 'seller',
+    OR: [{ platform: 'platform:p' }, { platform: 'SHOP' }],
+  });
+  expect(await canonical.withdrawal(context, 'external', 'w')).toMatchObject({
+    receiptAvailable: true,
+  });
+
+  row.comprovanteVisivel = false;
+  await expect(receipt()).rejects.toThrow('Comprovante não disponível');
+  expect(await canonical.withdrawal(context, 'external', 'w')).toMatchObject({
+    receiptAvailable: false,
+  });
+  row.comprovanteVisivel = true;
+  row.receiptImage = null;
+  await expect(receipt()).rejects.toThrow('Comprovante não disponível');
+  findFirst.mockResolvedValue(null);
+  await expect(receipt()).rejects.toThrow('Saque não encontrado');
+});
+test('receipt file streams allowed types and hides storage failures', async () => {
+  const file = (contentType: string) =>
+    withdrawalReceiptFile(
+      {
+        getReceiptBufferByStoredUrl: async () => ({
+          buffer: Buffer.from('x'),
+          contentType,
+        }),
+      },
+      'url',
+    );
+  expect((await file('application/pdf')).getHeaders().type).toBe(
+    'application/pdf',
+  );
+  await expect(file('text/html')).rejects.toThrow('Comprovante não disponível');
+  await expect(
+    withdrawalReceiptFile(
+      {
+        getReceiptBufferByStoredUrl: async () => {
+          throw new Error('storage down');
+        },
+      },
+      'url',
+    ),
+  ).rejects.toThrow('Comprovante não disponível');
 });

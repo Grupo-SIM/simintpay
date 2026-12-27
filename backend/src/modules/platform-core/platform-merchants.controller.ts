@@ -18,6 +18,8 @@ import type { MerchantProvisionInput } from './platform-merchant-provisioning';
 import { PlatformAuthGuard } from './platform-auth.guard';
 import type { PlatformContext } from './platform-context.service';
 import { PlatformMerchantsService } from './platform-merchants.service';
+import { withdrawalReceiptFile } from './withdrawal-receipt-file';
+import { StorageService } from '../../infrastructure/storage/storage.service';
 import {
   CreatePlatformPaymentDto,
   QuotePlatformPaymentDto,
@@ -29,7 +31,10 @@ type PlatformRequest = { platformContext: PlatformContext };
 @Controller('platforms/:tag/merchants/:externalMerchantId')
 @UseGuards(PlatformAuthGuard)
 export class PlatformMerchantsController {
-  constructor(private readonly merchants: PlatformMerchantsService) {}
+  constructor(
+    private readonly merchants: PlatformMerchantsService,
+    private readonly storage: StorageService,
+  ) {}
   @Put()
   @Operation('merchants:manage')
   provision(
@@ -202,6 +207,21 @@ export class PlatformMerchantsController {
     @Param('withdrawalId') withdrawalId: string,
   ) {
     return this.merchants.withdrawal(request.platformContext, id, withdrawalId);
+  }
+  /** Payment receipt file of a withdrawal of this merchant; 404 when absent or hidden. */
+  @Get('finance/withdrawals/:withdrawalId/receipt')
+  @Operation('finance:read')
+  async withdrawalReceipt(
+    @Req() request: PlatformRequest,
+    @Param('externalMerchantId') id: string,
+    @Param('withdrawalId') withdrawalId: string,
+  ) {
+    const url = await this.merchants.withdrawalReceiptRef(
+      request.platformContext,
+      id,
+      withdrawalId,
+    );
+    return withdrawalReceiptFile(this.storage, url);
   }
   @Post('finance/withdrawals/quote')
   @Operation('finance:read')

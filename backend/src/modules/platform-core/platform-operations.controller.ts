@@ -1,3 +1,4 @@
+import { withdrawalReceiptFile } from './withdrawal-receipt-file';
 import { unsupportedCapability } from './platform-adapters';
 import { Prisma } from '@prisma/client';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -12,7 +13,6 @@ import {
   Req,
   SetMetadata,
   Sse,
-  StreamableFile,
   UseGuards,
   UsePipes,
   ValidationPipe,
@@ -119,24 +119,7 @@ export class PlatformOperationsController {
       request.platformContext,
       id,
     );
-    const out = await this.storage
-      .getReceiptBufferByStoredUrl(url)
-      .catch(() => {
-        throw new NotFoundException(
-          'Comprovante não disponível para este saque',
-        );
-      });
-    const type = out.contentType.split(';')[0].trim().toLowerCase();
-    if (
-      !['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(
-        type,
-      )
-    )
-      throw new NotFoundException('Comprovante não disponível para este saque');
-    return new StreamableFile(out.buffer, {
-      type,
-      disposition: 'inline; filename="comprovante"',
-    });
+    return withdrawalReceiptFile(this.storage, url);
   }
 
   @Get('finance/balance')

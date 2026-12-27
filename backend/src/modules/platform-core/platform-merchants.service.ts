@@ -491,6 +491,19 @@ export class PlatformMerchantsService {
       amountCents: netAmountCents,
     };
   }
+  /** Stored receipt reference of a withdrawal this merchant made on this platform. */
+  async withdrawalReceiptRef(
+    context: PlatformContext,
+    externalMerchantId: string,
+    withdrawalId: string,
+  ) {
+    const merchant = await this.resolve(context, externalMerchantId);
+    return new IntegrationFinanceService(this.prisma).withdrawalReceiptRef(
+      merchant.integrationKey,
+      externalMerchantId,
+      withdrawalId,
+    );
+  }
   /** Custo global das adquirentes ativas (ONLINE): piso das taxas cobradas de qualquer lojista. */
   async acquirerCosts(context: PlatformContext, externalMerchantId: string) {
     await this.resolve(context, externalMerchantId);

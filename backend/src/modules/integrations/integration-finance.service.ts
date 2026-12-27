@@ -319,6 +319,38 @@ export class IntegrationFinanceService {
     externalMerchantId: string,
     withdrawalId: string,
   ) {
+    return this.serializeWithdrawal(
+      await this.findWithdrawal(
+        integrationKey,
+        externalMerchantId,
+        withdrawalId,
+      ),
+    );
+  }
+
+  /** Stored receipt reference; 404 when there is none or it is hidden from the client. */
+  async withdrawalReceiptRef(
+    integrationKey: string,
+    externalMerchantId: string,
+    withdrawalId: string,
+  ) {
+    const item = await this.findWithdrawal(
+      integrationKey,
+      externalMerchantId,
+      withdrawalId,
+    );
+    const url = item.receiptImage?.trim();
+    if (!url || item.comprovanteVisivel === false)
+      throw new NotFoundException('Comprovante não disponível para este saque');
+    return url;
+  }
+
+  /** A withdrawal of this merchant on this platform; the same account's other platforms stay out. */
+  private async findWithdrawal(
+    integrationKey: string,
+    externalMerchantId: string,
+    withdrawalId: string,
+  ) {
     const merchant = await this.merchant(integrationKey, externalMerchantId);
     const platform = await resolveLegacyMerchantPlatform(
       this.prisma,
@@ -338,7 +370,7 @@ export class IntegrationFinanceService {
       },
     });
     if (!item) throw new NotFoundException('Saque não encontrado');
-    return this.serializeWithdrawal(item);
+    return item;
   }
 
   async reconcilePayments(
@@ -424,6 +456,8 @@ export class IntegrationFinanceService {
     status: WithdrawStatus;
     rejectionReason: string | null;
     integrationRequestId: string | null;
+    receiptImage?: string | null;
+    comprovanteVisivel?: boolean;
     createdAt: Date;
     updatedAt: Date;
   }) {
@@ -434,6 +468,8 @@ export class IntegrationFinanceService {
       id: item.id,
       netAmountCents: Math.round(Number(item.amount) * 100),
       pixKey: item.pixKey,
+      receiptAvailable:
+        !!item.receiptImage?.trim() && item.comprovanteVisivel !== false,
       rejectionReason: item.rejectionReason,
       requestId: item.integrationRequestId,
       status: item.status,

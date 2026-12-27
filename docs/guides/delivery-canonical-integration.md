@@ -83,6 +83,7 @@ merchants:manage e sync:run. Plataforma, perfil e titular precisam estar ativos.
 | POST /finance/withdrawals             | `{ amountCents, pixKey, idempotencyKey }` bruto; resposta amountCents é líquido, com requestId e timestamps                        |
 | GET /finance/withdrawals              | `page`, `limit`; `{ data, meta: { page, limit, total, totalPages } }`                                                              |
 | GET /finance/withdrawals/:id          | inclui bruto, líquido em amountCents, taxa, status e referência                                                                    |
+| GET /finance/withdrawals/:id/receipt  | arquivo do comprovante (PNG, JPEG, WebP ou PDF); 404 se ausente ou oculto. Lista e detalhe trazem `receiptAvailable`               |
 | POST /finance/reconciliation/payments | `{ paymentIds, dryRun: true }`; conflitos sem transferência financeira                                                             |
 
 Cotação (`POST /platforms/:tag/merchants/:companyId/payments/quote`, mesmo escopo da
