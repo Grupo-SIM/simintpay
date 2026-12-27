@@ -823,7 +823,7 @@ export class PixelService {
 
   /**
    * Server-to-server read for the integrator: active pixels that receive the events of a visit or
-   * sale, only the winning set and without repeating a pixel id (see `selectPixels`). Unknown or
+   * sale — only the winning set (see `selectPixels`) and without repeating a pixel id. Unknown or
    * invalid `aff`/`offer` never fail: they just contribute nothing.
    */
   async applicable(platformId: string, aff?: string, offer?: string) {
