@@ -1,8 +1,9 @@
-import { beforeAll, expect, mock, test } from 'bun:test';
+import { beforeAll, expect, mock, setSystemTime, test } from 'bun:test';
 import { Prisma } from '@prisma/client';
 import { PlatformFinanceService } from '../unified-platform/finance/platform-finance.service';
 import { PlatformMerchantsService } from './platform-merchants.service';
 import { initializePlatformTaxasCache } from '../platform-taxas/platform-taxas.store';
+import { EBOOK_TAXA_SERVICO_ENDS_AT } from '../ebooksim/ebooksim.config';
 import { platformFeeSchedule } from '../financial-policy/platform-fee-schedule';
 
 beforeAll(async () =>
@@ -15,6 +16,10 @@ beforeAll(async () =>
       ],
     },
   } as any),
+);
+
+const BEFORE_SERVICE_FEE_CUTOFF = new Date(
+  EBOOK_TAXA_SERVICO_ENDS_AT.getTime() - 1,
 );
 
 const context = {
@@ -126,14 +131,24 @@ test('merchant fees expose withdrawal policy and per-transaction fees in cents',
     {} as never,
     new PlatformFinanceService(prisma),
   );
-  const fees = await service.fees(context, 'seller-ext');
-  expect(fees).toMatchObject({
-    unit: 'cents',
-    withdrawal: { minimumCents: 10_000, fixedFeeCents: 350, percentFee: 0 },
-    transaction: { serviceFeeCents: 400, fixedFeeCents: 100 },
-    referenceAmountCents: 10_000,
-    effectiveTargetFeePpm: 149_900,
-  });
+  // The per-sale service fee stopped at the cutoff; everything else is unchanged by it.
+  try {
+    for (const [now, serviceFeeCents] of [
+      [BEFORE_SERVICE_FEE_CUTOFF, 400],
+      [EBOOK_TAXA_SERVICO_ENDS_AT, 0],
+    ] as const) {
+      setSystemTime(now);
+      expect(await service.fees(context, 'seller-ext')).toMatchObject({
+        unit: 'cents',
+        withdrawal: { minimumCents: 10_000, fixedFeeCents: 350, percentFee: 0 },
+        transaction: { serviceFeeCents, fixedFeeCents: 100 },
+        referenceAmountCents: 10_000,
+        effectiveTargetFeePpm: 149_900,
+      });
+    }
+  } finally {
+    setSystemTime();
+  }
 });
 
 test('merchant transactions are scoped to the merchant account and EBOOK tag, in cents', async () => {
@@ -439,7 +454,9 @@ const sale = (
   net: number,
   description = '',
   settlementBasis: string | null = null,
+  createdAt = BEFORE_SERVICE_FEE_CUTOFF,
 ) => ({
+  createdAt,
   settlementBasis,
   platformTag,
   netAmount: new Prisma.Decimal(net),
@@ -548,6 +565,18 @@ test('EBOOK merchant summary counts only EBOOK sales (net of the sale fee), not 
   expect(p.transaction.findMany.mock.calls[0][0].where).toEqual({
     userId: 'seller',
     status: 'COMPLETED',
+  });
+});
+
+test('EBOOK merchant summary deducts no service fee from sales created after the cutoff', async () => {
+  const { service } = scopedFixture(500, [
+    sale('EBOOK', 100, 'ORD-1 [TENANT:EBOOK]'),
+    sale('EBOOK', 50, 'ORD-2 [TENANT:EBOOK]', null, EBOOK_TAXA_SERVICO_ENDS_AT),
+  ]);
+  // (100 - 4) + 50
+  expect(await service.summary(context, 'seller-ext')).toMatchObject({
+    earnedCents: 14_600,
+    availableBalanceCents: 14_600,
   });
 });
 

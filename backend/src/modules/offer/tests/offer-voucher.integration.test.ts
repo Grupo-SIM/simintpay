@@ -110,9 +110,10 @@ test.skipIf(!db)(
       finalAmountCents: 8000,
     });
 
+    const { tx } = await pendingCharge(prisma, s);
     const usage = {
       voucherId: s.voucher.id,
-      transactionId: 'tx-real-1',
+      transactionId: tx.id,
       customerEmail: 'ana@test.dev',
       customerDocument: '12345678909',
       originalAmount: 100,

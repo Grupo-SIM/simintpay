@@ -4,6 +4,7 @@ import { DashboardSummaryUseCase } from '../../../application/use-cases/report/d
 import { GetTransactionDetailsUseCase } from '../../../application/use-cases/transactions/get-transaction-details.use-case';
 import { ListTransactionsUseCase } from '../../../application/use-cases/transactions/list-transactions.use-case';
 import { OwnedPlatformReportsService } from '../../../application/services/owned-platform-reports.service';
+import { PaymentGatewayResolver } from '../../../infrastructure/http/payment-gateway.resolver';
 import {
   captureCoproduction,
   withCoproduction,
@@ -69,9 +70,10 @@ async function reads(f: F, u: User, txId: string) {
   });
   const item = list.data.transactions.find((t) => t.id === txId) ?? null;
   const detail = item
-    ? await new GetTransactionDetailsUseCase(db! as never, {} as never).execute(
-        { userId: u.id, role: 'USER', id: txId },
-      )
+    ? await new GetTransactionDetailsUseCase(
+        db! as never,
+        new PaymentGatewayResolver({} as never),
+      ).execute({ userId: u.id, role: 'USER', id: txId })
     : null;
   const dash = await new DashboardSummaryUseCase(db! as never).execute({
     userId: u.id,

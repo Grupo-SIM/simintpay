@@ -6,7 +6,8 @@ jest.mock('uuid', () => ({
 }));
 
 import { ProcessDomWebhookUseCase } from './process-dom-webhook.use-case';
-import { TransactionStatus } from '@prisma/client';
+import { Prisma, TransactionStatus } from '@prisma/client';
+import { balanceLogReads } from '../../../modules/offer/offer-charge.fixture';
 
 /**
  * `handleTransaction` é privado; testamos via `execute()` com um payload de
@@ -26,9 +27,26 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
       version: 1,
     };
 
+    // A paid sale already has its credit in the ledger; it differs from the stored/reported net on purpose.
+    const logs: any[] =
+      existingTx.status === TransactionStatus.COMPLETED
+        ? [
+            {
+              transactionId: existingTx.id,
+              action: 'DOM_WEBHOOK_COMPLETED',
+              balanceDelta: new Prisma.Decimal('46.50'),
+              lockedDelta: new Prisma.Decimal(0),
+            },
+          ]
+        : [];
+
     const prismaTxClient = {
       transaction: {
-        update: jest.fn().mockResolvedValue({}),
+        findUnique: jest
+          .fn()
+          .mockImplementation(async ({ where }: any) =>
+            where.id === existingTx.id ? existingTx : null,
+          ),
         // Mudança de status é condicional ao status lido (proteção contra crédito duplicado)
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -38,8 +56,11 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
         findUniqueOrThrow: jest.fn().mockResolvedValue(wallet),
       },
       balanceLog: {
-        findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockResolvedValue({}),
+        ...balanceLogReads(() => logs),
+        create: jest.fn().mockImplementation(async ({ data }: any) => {
+          logs.push(data);
+          return data;
+        }),
       },
     };
 
@@ -73,7 +94,7 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
       reverseForTransaction,
     };
 
-    return { uc, applyForTransaction, reverseForTransaction, prisma };
+    return { uc, applyForTransaction, reverseForTransaction, prisma, logs };
   }
 
   it('chama applyForTransaction quando a transação vira COMPLETED', async () => {
@@ -114,7 +135,7 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
       description: null,
       domPaymentId: 'dom-2',
     };
-    const { uc, reverseForTransaction } = buildUseCase(existingTx);
+    const { uc, reverseForTransaction, logs } = buildUseCase(existingTx);
 
     await uc.execute({
       event: 'charge',
@@ -126,5 +147,8 @@ describe('ProcessDomWebhookUseCase — hook de comissão de afiliado', () => {
       expect.anything(),
       'tx2',
     );
+    // Reverts exactly the committed credit, not the current net.
+    expect(logs).toHaveLength(2);
+    expect(logs[1].balanceDelta.toString()).toBe('-46.5');
   });
 });

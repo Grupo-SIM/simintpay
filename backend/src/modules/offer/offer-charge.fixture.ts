@@ -50,6 +50,41 @@ export async function useEmptyCaches() {
   await initializePlatformIntegrationsCache(empty as never);
 }
 
+/** Evaluates the subset of Prisma `where` filters the BalanceLog readers use (equality, in, startsWith, JSON path, OR). */
+export function matchesWhere(row: any, where: any = {}): boolean {
+  return Object.entries(where).every(([key, filter]: [string, any]) => {
+    if (filter === undefined) return true;
+    if (key === 'OR')
+      return filter.some((option: any) => matchesWhere(row, option));
+    const value = row[key] ?? null;
+    if (filter === null || typeof filter !== 'object') return value === filter;
+    return Object.entries(filter).every(([operator, expected]: any) => {
+      if (operator === 'in') return expected.includes(value);
+      if (operator === 'startsWith')
+        return typeof value === 'string' && value.startsWith(expected);
+      if (operator === 'path') return true;
+      if (operator === 'equals')
+        return (
+          (filter.path ?? []).reduce(
+            (node: any, step: string) => node?.[step],
+            value,
+          ) === expected
+        );
+      throw new Error(`Unsupported filter in the fake: ${key}.${operator}`);
+    });
+  });
+}
+
+/** BalanceLog reads over the rows a fake stored, in insertion (= createdAt) order. */
+export function balanceLogReads(logs: () => any[]) {
+  return {
+    findFirst: async ({ where }: any = {}) =>
+      logs().find((log) => matchesWhere(log, where)) ?? null,
+    findMany: async ({ where }: any = {}) =>
+      logs().filter((log) => matchesWhere(log, where)),
+  };
+}
+
 export function makeFakePrisma(opts: FixtureOptions = {}) {
   let rows: any[] = [];
   let wallet: any = {
@@ -68,14 +103,23 @@ export function makeFakePrisma(opts: FixtureOptions = {}) {
     acquirerFeeSchedule: { findMany: async () => [] },
     transaction: {
       create: async ({ data }: any) => {
-        const row = { ...data, domPaymentId: data.domPaymentId ?? null };
+        // `acquirer` carries the schema default (DOM).
+        const row = {
+          acquirer: 'DOM',
+          ...data,
+          domPaymentId: data.domPaymentId ?? null,
+        };
         rows.push(row);
         return row;
       },
       upsert: async ({ where, create, update }: any) => {
         const found = rows.find((r) => r.domPaymentId === where.domPaymentId);
         if (found) return Object.assign(found, update);
-        const row = { id: `tx-${rows.length + 1}`, ...create };
+        const row = {
+          id: `tx-${rows.length + 1}`,
+          acquirer: 'DOM',
+          ...create,
+        };
         rows.push(row);
         return row;
       },
@@ -112,7 +156,7 @@ export function makeFakePrisma(opts: FixtureOptions = {}) {
       create: async () => wallet,
     },
     balanceLog: {
-      findFirst: async () => logs[0],
+      ...balanceLogReads(() => logs),
       create: async ({ data }: any) => {
         logs.push(data);
         wallet = {

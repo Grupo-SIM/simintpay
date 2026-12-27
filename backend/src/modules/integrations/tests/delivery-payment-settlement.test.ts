@@ -38,7 +38,6 @@ function fixture() {
     id: 'wallet',
     balance: d(0),
     lockedBalance: d(0),
-    version: 0,
   };
   const logs: any[] = [];
   const merchant = {
@@ -59,6 +58,23 @@ function fixture() {
         throw new Error('Must not apply standard financial policy');
       }),
     },
+    acquirerCatalogue: { findMany: async () => [{ code: 'DOM' }] },
+    acquirerFeeSchedule: {
+      findMany: async ({ where }: any) => [
+        {
+          acquirerCode: 'DOM',
+          method: where.method,
+          channel: where.channel,
+          installments: where.installments,
+          fixedCents: 50,
+          ratePpm: 10_000,
+          interestPpm: 0,
+          base: 'BUYER_TOTAL',
+          source: 'TEST',
+          createdAt: new Date(0),
+        },
+      ],
+    },
     transaction: {
       create: mock(async ({ data }: any) => {
         row = {
@@ -70,6 +86,7 @@ function fixture() {
         };
         return { ...row };
       }),
+      findUnique: async () => ({ ...row }),
       update: async ({ data }: any) => {
         Object.assign(row, data);
         return { ...row };
@@ -83,17 +100,22 @@ function fixture() {
     wallet: {
       upsert: async () => wallet,
       findUnique: async () => ({ ...wallet }),
-      updateMany: async ({ where, data }: any) => {
-        if (where.version !== wallet.version) return { count: 0 };
-        Object.assign(wallet, data, { version: wallet.version + 1 });
-        return { count: 1 };
-      },
+      findUniqueOrThrow: async () => ({ ...wallet }),
     },
     balanceLog: {
       findFirst: async () =>
         logs.find((l) => l.action === 'LINK_SETTLEMENT_COMPLETED'),
+      findMany: async ({ where }: any) =>
+        logs.filter(
+          (l) =>
+            l.transactionId === where.transactionId &&
+            where.action.in.includes(l.action),
+        ),
       create: async ({ data }: any) => {
         logs.push(data);
+        // Mirrors the database trigger: the wallet only moves through BalanceLog rows.
+        wallet.balance = wallet.balance.plus(data.balanceDelta);
+        wallet.lockedBalance = wallet.lockedBalance.plus(data.lockedDelta);
       },
     },
     transactionStatusHistory: { create: async () => ({}) },
@@ -137,13 +159,15 @@ describe('Delivery internal charge and wallet allocation', () => {
         expect(f.row()).toMatchObject({
           userId: 'seller',
           settlementBasis: 'FINAL_NET',
-          totalFee: 5.37,
-          acquirerFee: 0,
+          // additive surcharge (5.37) + realized acquirer cost (0.50 + 1% of 105.37)
+          totalFee: 6.92,
+          acquirerFee: 1.55,
           financialSnapshot: {
             contract: 'SIM_DELIVERY_ALLOCATION_V1',
             totalAmountCents: 10537,
             merchantAmountCents: 10000,
             platformFeeCents: 537,
+            acquirerCost: { acquirer: 'DOM', realizedCents: 155 },
           },
         });
         expect(f.row().netAmount.toNumber()).toBe(100);

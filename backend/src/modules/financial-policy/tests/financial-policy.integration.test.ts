@@ -166,19 +166,33 @@ test.skipIf(!prisma)(
     const visible: Record<string, unknown> = { ...quote.financialSnapshot };
     delete visible.policyTag;
     delete visible.interestOnly;
+    const simulated = simulation.data[0].result!;
+    expect(quote.financialSnapshot).toMatchObject({
+      sellerFeeCents: simulated.originalCents - simulated.netCents,
+      acquirerCostBorneBySimCents: 0,
+    });
+    for (const field of [
+      'acquirerCost',
+      'acquirerCostBorneBySimCents',
+      'platformFeeMode',
+      'sellerFeeCents',
+    ])
+      expect(simulated).not.toHaveProperty(field);
     // The saved snapshot also carries the audit data of the charge (acquirer cost and platform fee
     // mode); the owner simulation never exposes it.
     for (const field of [
       'acquirerCost',
+      'acquirerCostBorneBySimCents',
       'additiveFeeCents',
       'interestCostCents',
       'platformFeeMode',
       'processingCostCents',
+      'sellerFeeCents',
       'targetFeePpm',
     ])
       delete visible[field];
     expect(quote.financialSnapshot.interestOnly).toBe(true);
-    expect(simulation.data[0].result).toMatchObject(visible);
+    expect(simulated).toMatchObject(visible);
     const snapshot = quote.financialSnapshot;
     const paymentId = crypto.randomUUID();
     await db.wallet.create({ data: { userId: owner.id, balance: 0 } });

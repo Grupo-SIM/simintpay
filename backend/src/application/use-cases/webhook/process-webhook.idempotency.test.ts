@@ -25,7 +25,12 @@ function fixture(claimCount = 1, status = 'PENDING') {
     version: 0,
   };
   const tx = {
-    transaction: { updateMany: mock(async () => ({ count: claimCount })) },
+    transaction: {
+      updateMany: mock(async () => ({ count: claimCount })),
+      findUnique: mock(async ({ where }: any) =>
+        where.id === payment.id ? payment : null,
+      ),
+    },
     wallet: {
       findUnique: mock(async () => wallet),
       findUniqueOrThrow: mock(async () => wallet),

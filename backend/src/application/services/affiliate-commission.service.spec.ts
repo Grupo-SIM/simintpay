@@ -13,6 +13,14 @@ function buildPrismaMock(overrides: any = {}) {
     balanceLog: {
       create: jest.fn(),
     },
+    // Logs inherit the platform stored on their transaction.
+    transaction: {
+      findUnique: jest
+        .fn()
+        .mockImplementation(async ({ where }: any) =>
+          where.id === 'tx1' ? { platformTag: 'ATLAS' } : null,
+        ),
+    },
     affiliateCommission: {
       findUnique: jest.fn(),
       create: jest.fn(),
@@ -101,6 +109,7 @@ describe('AffiliateCommissionService.applyForTransaction', () => {
       data: expect.objectContaining({
         userId: 'aff1',
         transactionId: 'tx1',
+        platformTag: 'ATLAS',
         balanceDelta: new Prisma.Decimal(2),
         lockedDelta: new Prisma.Decimal(0),
         source: 'AFFILIATE_COMMISSION',
@@ -165,6 +174,7 @@ describe('AffiliateCommissionService.reverseForTransaction', () => {
           id: 'comm1',
           affiliateUserId: 'aff1',
           commissionAmount: new Prisma.Decimal(2),
+          reversedAmount: new Prisma.Decimal(0),
           status: 'CREDITED',
         }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -192,6 +202,7 @@ describe('AffiliateCommissionService.reverseForTransaction', () => {
       data: expect.objectContaining({
         userId: 'aff1',
         transactionId: 'tx1',
+        platformTag: 'ATLAS',
         balanceDelta: new Prisma.Decimal(-2),
         lockedDelta: new Prisma.Decimal(0),
         source: 'AFFILIATE_COMMISSION',
@@ -206,6 +217,7 @@ describe('AffiliateCommissionService.reverseForTransaction', () => {
           id: 'comm1',
           affiliateUserId: 'aff1',
           commissionAmount: new Prisma.Decimal(2),
+          reversedAmount: new Prisma.Decimal(0),
           status: 'CREDITED',
         }),
         // Simula uma segunda chamada concorrente perdendo a corrida: a linha

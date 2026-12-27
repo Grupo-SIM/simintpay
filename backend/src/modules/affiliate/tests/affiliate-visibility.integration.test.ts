@@ -3,6 +3,7 @@ import { DashboardSummaryUseCase } from '../../../application/use-cases/report/d
 import { GetTransactionDetailsUseCase } from '../../../application/use-cases/transactions/get-transaction-details.use-case';
 import { ListTransactionsUseCase } from '../../../application/use-cases/transactions/list-transactions.use-case';
 import { OwnedPlatformReportsService } from '../../../application/services/owned-platform-reports.service';
+import { PaymentGatewayResolver } from '../../../infrastructure/http/payment-gateway.resolver';
 import { PlatformsService } from '../../../application/services/platforms.service';
 import { db, fixture, run } from './affiliate-fixture.test';
 
@@ -39,7 +40,10 @@ const list = (userId: string) =>
     query: {} as never,
   });
 const details = (userId: string, id: string) =>
-  new GetTransactionDetailsUseCase(db! as never, {} as never).execute({
+  new GetTransactionDetailsUseCase(
+    db! as never,
+    new PaymentGatewayResolver({} as never),
+  ).execute({
     userId,
     role: 'USER',
     id,

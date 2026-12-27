@@ -4,6 +4,13 @@ import { Prisma } from '@prisma/client';
 import { PlatformWebhookSettlement } from './platform-webhook-settlement';
 import { BosqueWebhookService } from '../bosque/services/bosque-webhook.service';
 import { BosqueWebhookController } from '../bosque/controllers/bosque-webhook.controller';
+/** DOM signs each postback with an HS256 JWT (`signature`) keyed by the central account token. */
+function domSignature(token: string) {
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const signed = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ id: 'remote' })}`;
+  return `${signed}.${createHmac('sha256', token).update(signed).digest('base64url')}`;
+}
 function fixture() {
   const platform = {
     id: 'p',
@@ -294,10 +301,22 @@ test('Bosque legacy ingress and canonical settlement share normalized event, net
   );
   const body = {
     event: 'payment',
-    signature: 'legacy-signature',
+    signature: domSignature('mock-only'),
     data: { id: 'remote', status: 'paid', amount: 99999 },
   };
-  expect(await alias.domWebhook(body)).toBeUndefined();
+  const oldToken = process.env.DOM_TOKEN;
+  process.env.DOM_TOKEN = 'mock-only';
+  try {
+    for (const signature of ['legacy-signature', domSignature('other-token')])
+      await expect(alias.domWebhook({ ...body, signature })).rejects.toThrow(
+        'Assinatura DOM inválida',
+      );
+    expect(processor.execute).not.toHaveBeenCalled();
+    expect(await alias.domWebhook(body)).toBeUndefined();
+  } finally {
+    if (oldToken === undefined) delete process.env.DOM_TOKEN;
+    else process.env.DOM_TOKEN = oldToken;
+  }
   await core.apply(platform, body);
   expect(processor.execute.mock.calls[0][0]).toEqual(
     processor.execute.mock.calls[1][0],

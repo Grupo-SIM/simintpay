@@ -29,6 +29,11 @@ describe('ProcessDomWebhookUseCase — proteção contra crédito duplicado', ()
     const prismaTxClient = {
       transaction: {
         updateMany: jest.fn().mockResolvedValue({ count: statusUpdateCount }),
+        findUnique: jest
+          .fn()
+          .mockImplementation(async ({ where }: any) =>
+            where.id === existingTx.id ? existingTx : null,
+          ),
       },
       transactionStatusHistory: { create: jest.fn().mockResolvedValue({}) },
       wallet: {

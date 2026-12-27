@@ -196,10 +196,10 @@ run(
     await f.savePlatform({ affiliates: [] }, 1);
     expect(await f.codeOf(f.aff1.id)).toBe(code);
     expect((await f.sale(code)).snapshot).toBeNull();
-    // owner: even forcing their own code gives no commission
-    await f.prisma
-      .$executeRaw`INSERT INTO "AffiliateCode" ("platformId","userId",code) VALUES (${f.platform.id}, ${f.owner.id}, 'OWNERCODE')`;
-    expect((await f.sale('OWNERCODE')).snapshot).toBeNull();
+    // owner: the default code created with the agreement gives no commission
+    const ownerCode = await f.codeOf(f.owner.id);
+    expect(ownerCode).toBeTruthy();
+    expect((await f.sale(ownerCode)).snapshot).toBeNull();
   },
 );
 

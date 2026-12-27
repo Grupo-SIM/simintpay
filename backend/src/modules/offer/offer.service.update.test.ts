@@ -27,13 +27,20 @@ beforeAll(useEmptyCaches);
 function service() {
   const updates: any[] = [];
   // The offer floor is derived from the financial policy and acquirer fees on every update.
-  const db = makeOfferDb(existing);
+  const db = makeOfferDb(existing, {}, [], {
+    offerProducts: [{ offerId: 'o1', productId: 'prod-1', amountCents: 5000 }],
+  });
   const policy = structuredClone(PIX_LANE_POLICY);
   db.prisma.financialPolicyRevision.findMany = async () => [
     { tag: 'GLOBAL', version: 1, document: policy },
   ];
   const prisma: any = {
     ...db.prisma,
+    offerProduct: {
+      ...db.prisma.offerProduct,
+      count: async ({ where }: any) =>
+        db.offerProducts.filter((row) => row.offerId === where.offerId).length,
+    },
     offer: {
       findUnique: async () => existing,
       update: async (args: any) => {

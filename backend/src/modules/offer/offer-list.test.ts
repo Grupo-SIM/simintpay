@@ -140,9 +140,22 @@ describe('ListOffersQueryDto validation', () => {
 });
 
 describe('OfferService.list scoping', () => {
-  function service() {
+  const historySources = [
+    'transaction',
+    'charge',
+    'billingContract',
+    'offerAccess',
+  ] as const;
+  function service(usedIn?: (typeof historySources)[number]) {
     const calls: any[] = [];
+    const history = (source: string) => ({
+      findMany: async ({ where }: any) =>
+        source === usedIn && where.offerId.in.includes('o1')
+          ? [{ offerId: 'o1' }]
+          : [],
+    });
     const prisma: any = {
+      ...Object.fromEntries(historySources.map((s) => [s, history(s)])),
       offer: {
         fields: { usedCount: 'F_USED', maxUses: 'F_MAX' },
         findMany: async (args: any) => {
@@ -182,8 +195,18 @@ describe('OfferService.list scoping', () => {
         { id: 'u1', role: 'USER' },
         { renewalMode: 'AUTO_CHARGE' },
       ),
-    ).toEqual([{ id: 'o1' }]);
+    ).toEqual([{ id: 'o1', deletable: true }]);
   });
+
+  test.each([...historySources])(
+    'an offer with %s history is not deletable',
+    async (source) => {
+      const { svc } = service(source);
+      expect(await svc.list({ id: 'u1', role: 'USER' }, {})).toEqual([
+        { id: 'o1', deletable: false },
+      ] as never);
+    },
+  );
 
   test('with paging returns data plus meta, same where for count', async () => {
     const { calls, svc } = service();
@@ -197,7 +220,7 @@ describe('OfferService.list scoping', () => {
       total: 41,
       totalPages: 3,
     });
-    expect(result.data).toEqual([{ id: 'o1' }]);
+    expect(result.data).toEqual([{ id: 'o1', deletable: true }]);
     expect(calls[0][1]).toMatchObject({ skip: 20, take: 20 });
     expect(calls[1][1].where).toEqual(calls[0][1].where);
   });

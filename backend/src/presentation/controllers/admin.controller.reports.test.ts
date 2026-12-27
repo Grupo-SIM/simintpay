@@ -37,6 +37,7 @@ test('monthly sales count and recorded fees include every acquirer, and honor ex
         findMany: async () => [{ tag: 'RENOVADA', ownerUserId: 'owner' }],
       },
       transaction: { findMany },
+      marginAffiliateAllocation: { findMany: async () => [] },
     },
   };
   const result = await AdminController.prototype.getRelatorioMensal.call(
@@ -63,57 +64,77 @@ test('monthly sales count and recorded fees include every acquirer, and honor ex
   );
 });
 
-test('consolidated profit uses buyer charge, seller repass and realized cost without repricing snapshots', async () => {
-  const tx = {
-    id: 'snapshot',
-    userId: 'owner',
-    platformTag: 'RENOVADA',
-    amount: 100,
-    netAmount: 90,
-    financialSnapshot: {
-      buyerTotalCents: 12000,
-      acquirerCost: { realizedCents: 500 },
-    },
-    createdAt: new Date('2026-10-05T12:00:00Z'),
-    description: '[TENANT:RENOVADA]',
-    installments: 1,
-    paymentMethod: 'PIX',
-    status: 'COMPLETED',
-  };
-  const controller = {
-    prisma: {
-      platform: {
-        findMany: async () => [
-          { id: 'owner', tag: 'RENOVADA', ownerUserId: 'owner' },
-        ],
+test.each([
+  ['without participations', [], 25],
+  [
+    'minus unreverted SimIntPay participations',
+    [
+      { transactionId: 'snapshot', amount: 6, reversedAmount: 1 },
+      { transactionId: 'snapshot', amount: 2, reversedAmount: 0 },
+    ],
+    18,
+  ],
+])(
+  'consolidated profit uses buyer charge, seller repass and realized cost without repricing snapshots, %s',
+  async (_name, allocations, profit) => {
+    const findAllocations = mock(async () => allocations);
+    const tx = {
+      id: 'snapshot',
+      userId: 'owner',
+      platformTag: 'RENOVADA',
+      amount: 100,
+      netAmount: 90,
+      financialSnapshot: {
+        buyerTotalCents: 12000,
+        acquirerCost: { realizedCents: 500 },
       },
-      transaction: {
-        findMany: mock(async ({ where }: any) =>
-          where?.status === 'REFUNDED' ? [] : [tx],
-        ),
-        count: async () => 1,
+      createdAt: new Date('2026-10-05T12:00:00Z'),
+      description: '[TENANT:RENOVADA]',
+      installments: 1,
+      paymentMethod: 'PIX',
+      status: 'COMPLETED',
+    };
+    const controller = {
+      prisma: {
+        platform: {
+          findMany: async () => [
+            { id: 'owner', tag: 'RENOVADA', ownerUserId: 'owner' },
+          ],
+        },
+        transaction: {
+          findMany: mock(async ({ where }: any) =>
+            where?.status === 'REFUNDED' ? [] : [tx],
+          ),
+          count: async () => 1,
+        },
+        balanceLog: {
+          findMany: async () => [],
+          aggregate: async () => ({ _sum: { bookkeepingAmount: 0 } }),
+        },
+        marginAffiliateAllocation: { findMany: findAllocations },
+        $queryRaw: async () => [], // no subscription renewals
+        withdrawRequest: { findMany: async () => [] },
       },
-      balanceLog: {
-        findMany: async () => [],
-        aggregate: async () => ({ _sum: { bookkeepingAmount: 0 } }),
-      },
-      withdrawRequest: { findMany: async () => [] },
-    },
-  };
-  const result = await AdminController.prototype.getConsolidado.call(
-    controller as any,
-    '2026-10-01',
-    '2026-10-31',
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    '1',
-  );
-  expect(result.lucroSimpay).toBe(25);
-  expect(result.lucroSimpayDetalhe.lucroSimpayTotal).toBe(25);
-});
+    };
+    const result = await AdminController.prototype.getConsolidado.call(
+      controller as any,
+      '2026-10-01',
+      '2026-10-31',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '1',
+    );
+    expect(result.lucroSimpay).toBe(profit);
+    expect(result.lucroSimpayDetalhe.lucroSimpayTotal).toBe(profit);
+    expect((findAllocations.mock.calls as any)[0][0].where).toEqual({
+      transactionId: { in: ['snapshot'] },
+      state: { in: ['AVAILABLE', 'LOCKED'] },
+    });
+  },
+);
 
 test('consolidated sales apply payment method before counting and pagination', async () => {
   const findMany = mock(async () => []);
@@ -202,6 +223,8 @@ test('Grupo SIM platforms contribute their full net sales to monthly and consoli
         aggregate: async () => ({ _sum: { amount: 0 } }),
         findMany: async () => [],
       },
+      $queryRaw: async () => [], // no subscription renewals
+      marginAffiliateAllocation: { findMany: async () => [] },
       withdrawRequest: { findMany: async () => [] },
     },
   };

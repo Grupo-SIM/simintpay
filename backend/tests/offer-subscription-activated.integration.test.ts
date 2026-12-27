@@ -154,7 +154,7 @@ run(
 );
 
 run(
-  'idempotent per contract; a paid reactivation activates it again once',
+  'idempotent per cycle: first cycle and paid reactivation activate, a renewal only renews',
   async () => {
     const f = await setup();
     const first = await f.cycle(new Date('2026-01-01T00:00:00Z'));
@@ -162,15 +162,23 @@ run(
     const reactivation = await f.cycle(new Date('2026-04-01T00:00:00Z'), {
       reactivation: true,
     });
-    for (const c of [first, first, renewal, reactivation, reactivation])
+    for (const c of [
+      first,
+      first,
+      renewal,
+      renewal,
+      reactivation,
+      reactivation,
+    ])
       await f.service.deliver({ transactionId: c.tx.id, kind: 'PAID' });
 
     const events = await f.events();
-    expect(events.map((e) => e.payload.orderId)).toEqual([
-      first.tx.id,
-      reactivation.tx.id,
+    expect(events.map((e) => [e.payload.event, e.payload.orderId])).toEqual([
+      ['subscription_activated', first.tx.id],
+      ['subscription_renewed', renewal.tx.id],
+      ['subscription_activated', reactivation.tx.id],
     ]);
     expect(events.every((e) => e.payload.linkId === f.offer.id)).toBe(true);
-    expect(new Set(events.map((e) => e.payload.eventId)).size).toBe(2);
+    expect(new Set(events.map((e) => e.payload.eventId)).size).toBe(3);
   },
 );

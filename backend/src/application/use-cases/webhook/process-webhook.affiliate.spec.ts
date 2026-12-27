@@ -1,5 +1,6 @@
 import { ProcessWebhookUseCase } from './process-webhook.use-case';
-import { TransactionStatus } from '@prisma/client';
+import { Prisma, TransactionStatus } from '@prisma/client';
+import { balanceLogReads } from '../../../modules/offer/offer-charge.fixture';
 
 describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
   function buildUseCase(existingTx: any) {
@@ -8,24 +9,45 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
 
     const wallet = {
       id: 'wallet1',
-      balance: { add: () => wallet.balance, sub: () => wallet.balance },
-      lockedBalance: {
-        add: () => wallet.lockedBalance,
-        sub: () => wallet.lockedBalance,
-      },
+      balance: 0,
+      lockedBalance: 0,
       version: 1,
     };
 
+    // A paid sale already has its credit in the ledger; it differs from the stored/reported net on purpose.
+    const logs: any[] =
+      existingTx.status === TransactionStatus.COMPLETED
+        ? [
+            {
+              transactionId: existingTx.id,
+              action: 'WEBHOOK_charge',
+              metadata: { data: { status: 'paid' } },
+              balanceDelta: new Prisma.Decimal('46.50'),
+              lockedDelta: new Prisma.Decimal(0),
+            },
+          ]
+        : [];
+
     const prismaTxClient = {
-      transaction: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transaction: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest
+          .fn()
+          .mockImplementation(async ({ where }: any) =>
+            where.id === existingTx.id ? existingTx : null,
+          ),
+      },
       transactionStatusHistory: { create: jest.fn().mockResolvedValue({}) },
       wallet: {
         findUnique: jest.fn().mockResolvedValue(wallet),
         findUniqueOrThrow: jest.fn().mockResolvedValue(wallet),
       },
       balanceLog: {
-        findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockResolvedValue({}),
+        ...balanceLogReads(() => logs),
+        create: jest.fn().mockImplementation(async ({ data }: any) => {
+          logs.push(data);
+          return data;
+        }),
       },
     };
 
@@ -66,7 +88,7 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
       reverseForTransaction,
     };
 
-    return { uc, applyForTransaction, reverseForTransaction };
+    return { uc, applyForTransaction, reverseForTransaction, logs };
   }
 
   it('chama applyForTransaction quando o status vira paid/COMPLETED', async () => {
@@ -105,7 +127,7 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
       platformFee: '5.00',
       description: null,
     };
-    const { uc, reverseForTransaction } = buildUseCase(existingTx);
+    const { uc, reverseForTransaction, logs } = buildUseCase(existingTx);
 
     await uc.execute({
       payload: {
@@ -123,5 +145,8 @@ describe('ProcessWebhookUseCase — hook de comissão de afiliado', () => {
       expect.anything(),
       'tx2',
     );
+    // Reverts exactly the committed credit, not the current net.
+    expect(logs).toHaveLength(2);
+    expect(logs[1].balanceDelta.toString()).toBe('-46.5');
   });
 });

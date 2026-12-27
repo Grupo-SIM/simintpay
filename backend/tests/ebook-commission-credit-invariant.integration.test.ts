@@ -718,7 +718,7 @@ run(
     const { logs, total } = await creditsPerUser({ owner });
     expect(total).toBe(90);
     expect(logs.map((l) => l.platformTag)).toEqual(['EBOOK']);
-    // a non Ebook row stays untagged (forward-only, Ebook only)
+    // a non Ebook row inherits the tag of its own transaction, never EBOOK
     const other = await db!.transaction.create({
       data: {
         userId: owner,
@@ -736,8 +736,10 @@ run(
     );
     const after = await creditsPerUser({ owner });
     expect(
-      after.logs.filter((l) => l.transactionId === other.id)[0].platformTag,
-    ).toBeNull();
+      after.logs
+        .filter((l) => l.transactionId === other.id)
+        .map((l) => l.platformTag),
+    ).toEqual(['PAGATG']);
   },
 );
 

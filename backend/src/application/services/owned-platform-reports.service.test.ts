@@ -107,7 +107,11 @@ test('rejects third-party filters before reading data, including after transfer'
     () => service.transactionDetails(user, { platform: 'OTHER' }),
   ])
     await expect(action()).rejects.toThrow('Plataforma indisponível');
-  expect(db.$queryRaw.mock.calls).toHaveLength(4);
+  // Participation lookups only: agreements and credited history, common and SimIntPay affiliate.
+  expect(db.$queryRaw.mock.calls).toHaveLength(5);
+  expect(db.$queryRaw.mock.calls[4][0].text).toContain(
+    'FROM "MarginAffiliateAllocation"',
+  );
   expect(
     db.$queryRaw.mock.calls.every(
       ([query]: any[]) =>

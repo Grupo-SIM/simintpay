@@ -1,10 +1,16 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { BadRequestException } from '@nestjs/common';
 import { OfferSubscribeService } from './offer-subscribe.service';
 
+const oldPublicKey = process.env.DOM_PUBLIC_KEY;
 beforeAll(() => {
+  process.env.DOM_PUBLIC_KEY = 'pk_test';
   process.env.PLATFORM_CONFIG_ENCRYPTION_KEY = 'ab'.repeat(32);
   process.env.DOM_TOKEN = 'private-api-token';
+});
+afterAll(() => {
+  if (oldPublicKey === undefined) delete process.env.DOM_PUBLIC_KEY;
+  else process.env.DOM_PUBLIC_KEY = oldPublicKey;
 });
 
 const offer = {
@@ -109,7 +115,7 @@ describe('cardCustomer', () => {
     const out = await service.cardCustomer('CODE', body);
     expect(out).toEqual({
       customerId: 'cus-77',
-      publicKey: process.env.DOM_PUBLIC_KEY,
+      publicKey: 'pk_test',
     });
     expect(JSON.stringify(out)).not.toContain('private-api-token');
     expect(calls[0].token).toBe('private-api-token');

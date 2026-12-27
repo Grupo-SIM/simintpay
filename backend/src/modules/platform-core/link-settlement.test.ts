@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Prisma } from '@prisma/client';
+import { balanceLogReads } from '../offer/offer-charge.fixture';
 import { persistLinkCharge, settleFinalNet } from './link-settlement';
 const d = (value: number) => new Prisma.Decimal(value);
 function fixture() {
@@ -7,6 +8,7 @@ function fixture() {
     id: 'sale',
     userId: 'original',
     offerId: 'link',
+    acquirer: 'DOM',
     settlementBasis: 'FINAL_NET',
     status: 'PENDING',
     netAmount: d(87),
@@ -39,8 +41,7 @@ function fixture() {
       findUniqueOrThrow: async () => ({ ...wallet }),
     },
     balanceLog: {
-      findFirst: async () =>
-        logs.find((l) => l.action === 'LINK_SETTLEMENT_COMPLETED'),
+      ...balanceLogReads(() => logs),
       create: async ({ data }: any) => {
         if (fail) throw new Error('audit failed');
         logs.push(data);

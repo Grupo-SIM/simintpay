@@ -75,6 +75,7 @@ describe('Generic webhook settles the Charge of a settled Transaction', () => {
     const paidAt = db.charges[0].paidAt;
     expect(paidAt).toBeInstanceOf(Date);
     const credited = db.base.wallet().balance.toString();
+    expect(credited).toBe('97');
     expect(db.base.logs().length).toBeGreaterThan(0);
     const logCount = db.base.logs().length;
 
@@ -96,5 +97,7 @@ describe('Generic webhook settles the Charge of a settled Transaction', () => {
     await refunded.send('refunded');
     expect(refunded.db.base.row().status).toBe('REFUNDED');
     expect(refunded.db.charges[0].status).toBe('PAID');
+    // The refund reverts exactly the committed credit.
+    expect(refunded.db.base.wallet().balance.toNumber()).toBe(0);
   });
 });
