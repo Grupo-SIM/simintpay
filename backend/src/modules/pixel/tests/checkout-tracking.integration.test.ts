@@ -363,27 +363,26 @@ run(
     const sales = new PlatformSalesEventsService(f.prisma as never);
     new PixelEventWorker(f.prisma as never, f.tracking, sales).onModuleInit();
     await sales.run();
-    const rows = await f.prisma.platformSalesEvent.findMany({
-      where: { platformId: f.platform.id },
-    });
-    const sentOf = (id: string) => {
-      const payload = rows
-        .map((r) => r.payload as any)
-        .find((p) => p.orderId === id && p.event === 'purchase_approved');
-      expect(payload).toBeDefined();
-      return payload.metaDelivery;
-    };
-    expect(sentOf(byAffiliate)).toContainEqual({
+    // O metaDelivery só lista o que o checkout já entregou (status delivered).
+    // A captura acabou de criar as filas como pending; entrega para que
+    // metaDelivery reflita o que já foi para a Meta.
+    await f.worker.run();
+    const delivered = await metaDeliveries(f.prisma as never, [
+      byAffiliate,
+      direct,
+      refused,
+    ]);
+    expect(delivered.get(byAffiliate)).toContainEqual({
       event: 'Purchase',
       level: 'affiliate',
       pixelIds: ['33333'],
     });
-    expect(sentOf(direct)).toContainEqual({
+    expect(delivered.get(direct)).toContainEqual({
       event: 'Purchase',
       level: 'platform',
       pixelIds: ['11111'],
     });
-    expect(sentOf(refused)).toBeUndefined();
+    expect(delivered.get(refused)).toBeUndefined();
     expect((await metaDeliveries(f.prisma as never, [])).size).toBe(0);
   },
 );
