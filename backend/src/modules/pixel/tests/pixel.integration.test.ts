@@ -323,7 +323,7 @@ run(
 );
 
 run(
-  'pixel: server-to-server returns every level, active, no repeated pixelId, person-level offer override, never errors',
+  'pixel: server-to-server returns only the winning level, active, no repeated pixelId, person-level offer override, never errors',
   async () => {
     const f = await setup();
     const { pixels, platform, offer, owner, aff1, aff2, co1, co2 } = f;
@@ -353,20 +353,27 @@ run(
       input({ pixelId: '88888', capiToken: 'EAAB-coprodutor-8888' }),
     );
 
-    const all = await pixels.applicable(platform.id, code1, offer.id);
-    expect(all.pixels).toEqual([
+    const coproducer = {
+      level: 'coproducer',
+      pixelId: '88888',
+      capiToken: 'EAAB-coprodutor-8888',
+    };
+    const served = async (aff?: string, off?: string) =>
+      (await pixels.applicable(platform.id, aff, off)).pixels as unknown[];
+    expect(await served(code1, offer.id)).toEqual([
+      { level: 'affiliate', pixelId: '33333', capiToken: 'EAAB-afiliado-3333' },
+    ]);
+    expect(await served(undefined, offer.id)).toEqual([
+      { level: 'offer', pixelId: '22222', capiToken: 'EAAB-oferta-2222' },
+      coproducer,
+    ]);
+    expect(await served()).toEqual([
       {
         level: 'platform',
         pixelId: '11111',
         capiToken: 'EAAB-plataforma-1111',
       },
-      { level: 'offer', pixelId: '22222', capiToken: 'EAAB-oferta-2222' },
-      {
-        level: 'coproducer',
-        pixelId: '88888',
-        capiToken: 'EAAB-coprodutor-8888',
-      },
-      { level: 'affiliate', pixelId: '33333', capiToken: 'EAAB-afiliado-3333' },
+      coproducer,
     ]);
     // without an offer: platform coproducers, no offer level
     expect(
@@ -405,7 +412,6 @@ run(
         (p) => [p.level, p.pixelId],
       ),
     ).toEqual([
-      ['platform', '11111'],
       ['offer', '22222'],
       ['coproducer', '99999'],
     ]);
@@ -434,7 +440,7 @@ run(
       )?.pixelId,
     ).toBe('77777');
 
-    // same pixelId at two levels is sent once, by the most general level
+    // an affiliate that shares the platform's pixelId still wins over the offer
     await pixels.saveMine(
       aff1.id,
       'affiliate',
@@ -443,9 +449,9 @@ run(
     );
     expect(
       (await pixels.applicable(platform.id, code1, offer.id)).pixels.map(
-        (p) => p.pixelId,
+        (p) => [p.level, p.pixelId],
       ),
-    ).toEqual(['11111', '22222', '99999']);
+    ).toEqual([['affiliate', '11111']]);
     // a removed pixel stops being served; a person removed from every list stops contributing
     await pixels.removeOffer(owner.id, offer.id, 1);
     await f.savePlatform({ defaultPercentageBps: 500, affiliates: [] }, 1);

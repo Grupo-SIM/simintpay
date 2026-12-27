@@ -423,7 +423,6 @@ export class PlatformPixelsController {
     @Req() req: Request,
     @Query('aff') aff?: string,
     @Query('offer') offer?: string,
-    @Query('resolve') resolve?: string,
   ) {
     // The token leaves decrypted here: only the integration credential, never a browser session.
     if (

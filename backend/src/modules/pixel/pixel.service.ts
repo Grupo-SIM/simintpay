@@ -822,19 +822,14 @@ export class PixelService {
   }
 
   /**
-   * Server-to-server read for the integrator: active pixels that apply to a visit or sale, in the
-   * order platform, offer, coproducer, affiliate, without repeating a pixel id. By default every level
-   * that applies is returned; with `resolve` only the winning set (see `selectPixels`). Unknown or
+   * Server-to-server read for the integrator: active pixels that receive the events of a visit or
+   * sale, only the winning set and without repeating a pixel id (see `selectPixels`). Unknown or
    * invalid `aff`/`offer` never fail: they just contribute nothing.
    */
   async applicable(platformId: string, aff?: string, offer?: string) {
     const targets = await this.targets(platformId, aff, offer);
-    const seen = new Set<string>();
-    const all = targets.filter(
-      (t) => !seen.has(t.pixelId) && seen.add(t.pixelId),
-    );
     return {
-      pixels: selectPixels(all).map((t) => ({
+      pixels: selectPixels(targets).map((t) => ({
         level: t.level,
         pixelId: t.pixelId,
         capiToken: decryptPlatformSecret(t.tokenCipher),

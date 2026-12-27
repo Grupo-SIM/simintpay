@@ -45,9 +45,7 @@ query do DELETE = versão salva, senão 409). Permissões (sessão; o token de i
 
 ## Precedência
 
-Uma só regra (`select-pixels.ts`), usada pelo checkout e por `GET /platforms/:tag/pixels?resolve=1`. Sem `resolve`,
-o endpoint do integrador continua devolvendo todos os níveis que se aplicam, e ele decide. Do mais para o menos
-específico:
+Uma só regra (`select-pixels.ts`), usada pelo checkout e por `GET /platforms/:tag/pixels`. Do mais para o menos específico:
 
 1. **afiliado** > **oferta** > **plataforma**: o nível mais específico existente vence e os menos específicos
    não recebem;
@@ -93,8 +91,7 @@ devolve o pixel vazio (`configured: false`).
 
 ## Endpoint servidor a servidor (contrato com o Rastrewin)
 
-`GET /platforms/:tag/pixels?aff=<code>&offer=<offerId>&resolve=1` (todos opcionais; `resolve=1` devolve só o
-conjunto vencedor da precedência), autenticado pelo token de
+`GET /platforms/:tag/pixels?aff=<code>&offer=<offerId>` (todos opcionais; devolve só o conjunto vencedor da precedência), autenticado pelo token de
 integração da plataforma (`x-access-token`, o mesmo de `/platforms/:tag/payments`) com o escopo
 `pixels:read`. Sessão de usuário (inclusive do dono ou admin) e credencial delegada de Delivery recebem 403:
 o token da CAPI nunca sai para o navegador.
@@ -113,8 +110,8 @@ o token da CAPI nunca sai para o navegador.
 }
 ```
 
-- `level`: `platform` | `offer` | `coproducer` | `affiliate`, nessa ordem; sem repetir `pixelId` (vence o nível
-  mais geral). Pixel salvo é sempre ativo.
+- `level`: `platform` | `offer` | `coproducer` | `affiliate`, só os que vencem a
+  precedência; sem repetir `pixelId`. Pixel salvo é sempre ativo.
 - `coproducer`: os coprodutores aprovados do acordo da plataforma; com `offer` válido, o acordo `OWN` da oferta
   **substitui** o da plataforma (mesma regra da liquidação). Um item por pessoa.
 - `aff` (código da plataforma, `^[A-Za-z0-9_-]{3,40}$`) desconhecido, inválido, de pessoa inativa ou removida

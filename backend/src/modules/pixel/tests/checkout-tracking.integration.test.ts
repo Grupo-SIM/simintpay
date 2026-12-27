@@ -131,13 +131,12 @@ run(
     // an affiliate sharing the platform's pixel id still wins over the offer
     await f.pixels.saveMine(f.aff1.id, 'affiliate', self, pixel('11111', 1));
     expect(await seen(code)).toEqual(['11111']);
-    // the integrator gets every level by default and the winner with `resolve`
-    const read = async (resolve: boolean) =>
-      (
-        await f.pixels.applicable(f.platform.id, code, f.offer.id, resolve)
-      ).pixels.map((p) => p.level);
-    expect(await read(false)).toEqual(['platform', 'offer']);
-    expect(await read(true)).toEqual(['affiliate']);
+    // the integrator gets the same winner as the checkout
+    expect(
+      (await f.pixels.applicable(f.platform.id, code, f.offer.id)).pixels.map(
+        (p) => [p.level, p.pixelId],
+      ),
+    ).toEqual([['affiliate', '11111']]);
     expect(
       JSON.stringify(await f.tracking.publicSettings(f.offer.code, code)),
     ).not.toContain('EAAB');
