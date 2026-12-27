@@ -110,7 +110,8 @@ function saleContents(tx: Tracked, contentId: string | null) {
     category: funnel ? funnel.role.toLowerCase() : undefined,
     parentChargeId: funnel ? snapshot.parentChargeId : undefined,
     // Valor base da venda, sem juros do parcelamento: o que o anúncio realmente vendeu.
-    valueCents: mainCents,
+    // Sem funil é o preço da oferta principal; com funil é o valor do item do funil.
+    valueCents: contents.reduce((s, i) => s + i.item_price, 0) * 100,
   };
 }
 

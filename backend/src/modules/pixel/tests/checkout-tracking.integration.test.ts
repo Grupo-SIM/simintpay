@@ -617,3 +617,154 @@ run('tracking: configuration permissions, validation and version', async () => {
     }),
   ).rejects.toThrow('eventos');
 });
+
+run(
+  'tracking: upsell/downsell payment events link to the original purchase',
+  async () => {
+    const f = await setup();
+    await f.pixels.savePlatform(f.owner.id, f.platform.id, pixel('11111'));
+    const sent = meta();
+
+    // ── compra original ────────────────────────────────────────────────
+    const original = await f.checkout();
+    await f.pay(original);
+
+    // charge da compra original, já paga (a charge do upsell vai apontar para ela)
+    const originalCharge = await f.prisma.charge.create({
+      data: {
+        id: 'charge-original',
+        offerId: f.offer.id,
+        ownerUserId: f.owner.id,
+        amountCents: 10500,
+        currency: 'BRL',
+        status: 'PAID',
+        method: 'PIX',
+        transactionId: original,
+        snapshot: {
+          items: [{ role: 'MAIN', productId: 'main-p', amountCents: 10500 }],
+        },
+      } as never,
+    });
+
+    // ── transação de upsell (nova compra, ligada à original) ───────────
+    const up = await f.prisma.transaction.create({
+      data: {
+        userId: f.owner.id,
+        amount: 55,
+        netAmount: 50,
+        status: 'COMPLETED',
+        settlementBasis: 'FINAL_NET',
+        platformTag: f.platform.tag,
+        offerId: f.offer.id,
+        paymentMethod: 'PIX',
+        customerEmail: 'maria@local.test',
+        customerPhone: '83999998888',
+        customerName: 'Maria Clara Souza',
+        customerDocument: '12345678909',
+        paidAt: new Date(),
+        financialSnapshot: {
+          affiliate: { code: 'AFF123' },
+        } as never,
+      } as never,
+    });
+    await recordCheckoutContext(f.prisma, {
+      transactionId: up,
+      offerId: f.offer.id,
+      tracking: { consent: 'granted' },
+      client,
+    });
+    // charge do upsell referencia a charge da compra original
+    await f.prisma.charge.create({
+      data: {
+        id: 'charge-upsell',
+        offerId: f.offer.id,
+        ownerUserId: f.owner.id,
+        amountCents: 5000,
+        currency: 'BRL',
+        status: 'PAID',
+        method: 'PIX',
+        transactionId: up,
+        snapshot: {
+          parentChargeId: originalCharge.id,
+          items: [{ role: 'UPSELL', productId: 'up-p', amountCents: 5000 }],
+        },
+      } as never,
+    });
+
+    await f.worker.run();
+
+    const rows = await f.events(up);
+    expect(rows.map((e) => e.eventName)).toContain('Purchase');
+    const purchaseRow = rows.find((e) => e.eventName === 'Purchase');
+    const payload = purchaseRow?.payload as Record<string, any> | null;
+    expect(payload).not.toBeNull();
+    expect(payload.custom_data.content_category).toBe('upsell');
+    expect(payload.custom_data.parent_charge_id).toBe(originalCharge.id);
+    expect(payload.custom_data.parent_transaction_id).toBe(original);
+    // valor base do item do funil (sem juros de parcelamento)
+    expect(payload.custom_data.value).toBe(50);
+
+    // o evento foi de fato disparado para o pixel da plataforma
+    const mine = sent.filter((s) => s.data[0].event_id === `purchase_${up}`);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].data[0].custom_data.parent_charge_id).toBe(
+      originalCharge.id,
+    );
+    expect(mine[0].data[0].custom_data.parent_transaction_id).toBe(original);
+    expect(mine[0].data[0].custom_data.value).toBe(50);
+
+    // um downsell também carrega a ligação
+    const down = await f.prisma.transaction.create({
+      data: {
+        userId: f.owner.id,
+        amount: 35,
+        netAmount: 30,
+        status: 'COMPLETED',
+        settlementBasis: 'FINAL_NET',
+        platformTag: f.platform.tag,
+        offerId: f.offer.id,
+        paymentMethod: 'PIX',
+        customerEmail: 'maria@local.test',
+        customerPhone: '83999998888',
+        customerName: 'Maria Clara Souza',
+        customerDocument: '12345678909',
+        paidAt: new Date(),
+        financialSnapshot: {
+          affiliate: { code: 'AFF123' },
+        } as never,
+      } as never,
+    });
+    await recordCheckoutContext(f.prisma, {
+      transactionId: down,
+      offerId: f.offer.id,
+      tracking: { consent: 'granted' },
+      client,
+    });
+    await f.prisma.charge.create({
+      data: {
+        id: 'charge-downsell',
+        offerId: f.offer.id,
+        ownerUserId: f.owner.id,
+        amountCents: 3000,
+        currency: 'BRL',
+        status: 'PAID',
+        method: 'PIX',
+        transactionId: down,
+        snapshot: {
+          parentChargeId: originalCharge.id,
+          items: [{ role: 'DOWNSELL', productId: 'down-p', amountCents: 3000 }],
+        },
+      } as never,
+    });
+
+    await f.worker.run();
+
+    const downRows = await f.events(down);
+    const downRow = downRows.find((e) => e.eventName === 'Purchase');
+    const downPayload = downRow?.payload as Record<string, any> | null;
+    expect(downPayload?.custom_data.content_category).toBe('downsell');
+    expect(downPayload?.custom_data.parent_charge_id).toBe(originalCharge.id);
+    expect(downPayload?.custom_data.parent_transaction_id).toBe(original);
+    expect(downPayload?.custom_data.value).toBe(30);
+  },
+);
