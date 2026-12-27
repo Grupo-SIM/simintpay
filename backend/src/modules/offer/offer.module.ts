@@ -36,8 +36,10 @@ import { OfferSubscribersController } from './offer-subscribers.controller';
 import { PagatgNotifier } from '../offer-access/pagatg-notifier';
 import { OfferSubscribersService } from './offer-subscribers.service';
 
+import { PixelModule } from '../pixel/pixel.module';
+
 @Module({
-  imports: [ApiDomModule, BillingCoreModule],
+  imports: [ApiDomModule, BillingCoreModule, PixelModule],
   controllers: [
     OfferSubscribersController,
     OfferController,

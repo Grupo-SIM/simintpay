@@ -51,10 +51,17 @@ import {
   withCoproduction,
 } from '../coproduction/coproduction.service';
 import { captureAffiliate } from '../affiliate/affiliate-capture';
+import { platformIdOfOffer } from '../affiliate/affiliate-platform';
 import {
   recordCheckoutContext,
   type CheckoutClient,
 } from '../pixel/checkout-context';
+import { CheckoutTrackingService } from '../pixel/checkout-tracking.service';
+import {
+  checkoutSignals,
+  readTrackingConfig,
+  type Consent,
+} from '../pixel/checkout-tracking';
 import { paymentTracking } from '../platform-core/payment-tracking';
 import { persistLinkCharge } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
@@ -122,6 +129,7 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
     private readonly refs: ExternalRefService,
     private readonly billing: BillingCycleService,
     private readonly vault: StoredCardVaultService,
+    private readonly tracking: CheckoutTrackingService,
     @Inject(CARD_TOKEN_SOURCE) private readonly tokenSource: CardTokenSource,
   ) {}
 
@@ -821,6 +829,39 @@ export class OfferSubscribeService implements OnModuleInit, OnModuleDestroy {
       );
       throw error;
     }
+    // Início do teste grátis: avisa a Meta (StartTrial) para fechar o funil do anúncio.
+    const aff = paymentTracking(input.tracking).aff;
+    const platformId = await platformIdOfOffer(
+      this.prisma,
+      offer.id,
+      offer.platformTag ?? undefined,
+    );
+    const platform = platformId
+      ? await this.prisma.platform.findUnique({
+          where: { id: platformId },
+          select: { checkoutTracking: true },
+        })
+      : null;
+    const config = readTrackingConfig(platform?.checkoutTracking);
+    const signals = checkoutSignals(input.tracking);
+    await this.tracking.queueStartTrial(
+      { id: offer.id, code: offer.code, amountCents: offer.amountCents },
+      contract.id,
+      platformId,
+      aff,
+      {
+        email,
+        phone: input.customerPhone ?? null,
+        name: input.customerName ?? null,
+        ip: null,
+        userAgent: null,
+        tracking: paymentTracking(input.tracking),
+      },
+      now,
+      signals.isTest,
+      signals.consent,
+      config,
+    );
     return this.describe(offer, contract, false);
   }
 

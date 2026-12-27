@@ -6,6 +6,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { platformIdOfOffer } from '../affiliate/affiliate-platform';
+import { whereTransactionPlatform } from '../platform-core/transaction-platform';
 import { snapshotFrom } from '../coproduction/coproduction';
 import { findOfferByCodeOrId } from '../offer/find-offer-by-code-or-id';
 import type { ChargeItem } from '../offer/offer-fulfillment';
@@ -21,12 +22,13 @@ import {
   validateTrackingConfig,
   type BrowserEvent,
   type CheckoutEvent,
+  type CheckoutTrackingConfig,
+  type Consent,
   type PaymentEvent,
 } from './checkout-tracking';
 import { buildUserData, type CapiEvent, type CapiPerson } from './meta-capi';
 import { PixelService, type PixelTarget } from './pixel.service';
 import { selectPixels } from './select-pixels';
-import { whereTransactionPlatform } from '../platform-core/transaction-platform';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const trackedTransaction = {
@@ -39,6 +41,9 @@ type TrackedContext = Prisma.CheckoutTrackingContextGetPayload<{
 type Tracked = NonNullable<TrackedContext['transaction']>;
 type Content = { id: string; quantity: 1; item_price: number };
 type Outcome = 'pending' | 'test' | 'no_consent';
+
+/** StartTrial não nasce de uma transação: é disparado quando o teste grátis começa. */
+export const START_TRIAL_EVENT = 'StartTrial' as const;
 
 /** Same ids the integrator uses, so Meta counts once while both sides send. */
 const paymentEventId = (name: PaymentEvent, transactionId: string) =>
@@ -77,6 +82,7 @@ function saleContents(tx: Tracked, contentId: string | null) {
   const snapshot = (tx.charge?.snapshot ?? {}) as {
     items?: ChargeItem[];
     baseAmountCents?: number;
+    parentChargeId?: string;
   };
   const items = snapshot.items ?? [];
   const extra = items.filter((i) => i.role !== 'MAIN');
@@ -102,6 +108,9 @@ function saleContents(tx: Tracked, contentId: string | null) {
   return {
     contents,
     category: funnel ? funnel.role.toLowerCase() : undefined,
+    parentChargeId: funnel ? snapshot.parentChargeId : undefined,
+    // Valor base da venda, sem juros do parcelamento: o que o anúncio realmente vendeu.
+    valueCents: mainCents,
   };
 }
 
@@ -414,11 +423,26 @@ export class CheckoutTrackingService {
       include: { offer: true, charge: true },
     });
     if (!sale) return null;
-    const { contents, category } = saleContents(sale, signals.contentId);
+    const { contents, category, parentChargeId } = saleContents(
+      sale,
+      signals.contentId,
+    );
+    let parentTransactionId: string | undefined;
+    if (parentChargeId) {
+      const parentCharge = await this.prisma.charge.findUnique({
+        where: { id: parentChargeId },
+        select: { transactionId: true },
+      });
+      parentTransactionId = parentCharge?.transactionId ?? undefined;
+    }
     return {
       ...customData(Number(sale.amount), contents),
       order_id: sale.id,
       ...(category ? { content_category: category } : {}),
+      ...(parentChargeId ? { parent_charge_id: parentChargeId } : {}),
+      ...(parentTransactionId
+        ? { parent_transaction_id: parentTransactionId }
+        : {}),
     };
   }
 
@@ -487,12 +511,27 @@ export class CheckoutTrackingService {
     await this.prisma.$transaction(async (tx) => {
       if (targets.length) {
         const consent = checkoutSignals({ consent: context.consent }).consent;
-        const { contents, category } = saleContents(sale, context.contentId);
+        const { contents, category, parentChargeId, valueCents } = saleContents(
+          sale,
+          context.contentId,
+        );
+        let parentTransactionId: string | undefined;
+        if (parentChargeId) {
+          const parentCharge = await this.prisma.charge.findUnique({
+            where: { id: parentChargeId },
+            select: { transactionId: true },
+          });
+          parentTransactionId = parentCharge?.transactionId ?? undefined;
+        }
         const custom = {
-          ...customData(Number(sale.amount), contents),
+          ...customData(valueCents / 100, contents),
           order_id: sale.id,
           payment_method: sale.paymentMethod.toLowerCase(),
           ...(category ? { content_category: category } : {}),
+          ...(parentChargeId ? { parent_charge_id: parentChargeId } : {}),
+          ...(parentTransactionId
+            ? { parent_transaction_id: parentTransactionId }
+            : {}),
         };
         for (const event of events)
           await this.enqueue(tx, targets, {
@@ -529,6 +568,48 @@ export class CheckoutTrackingService {
     });
   }
 
+  /**
+   * Enfileira um StartTrial quando o teste grátis começa. Não há transação: o eventId deriva do contrato,
+   * então repetir o início não duplica o evento na Meta.
+   */
+  async queueStartTrial(
+    offer: { id: string; code: string; amountCents: number },
+    contractId: string,
+    platformId: string | null,
+    aff: string | undefined,
+    person: CapiPerson,
+    at: Date,
+    isTest: boolean,
+    consent: Consent,
+    config: CheckoutTrackingConfig,
+  ) {
+    const targets =
+      offer && platformId
+        ? await this.destinations(platformId, aff, offer.id)
+        : [];
+    if (!targets.length) return;
+    const outcome = !consentAllows(config.consentMode, consent)
+      ? 'no_consent'
+      : isTest
+        ? 'test'
+        : 'pending';
+    const eventId = `${START_TRIAL_EVENT.toLowerCase()}_${contractId}`;
+    await this.enqueue(this.prisma, targets, {
+      platformId,
+      offerId: offer.id,
+      transactionId: undefined,
+      name: START_TRIAL_EVENT,
+      eventId,
+      at,
+      outcome,
+      offerCode: offer.code,
+      person,
+      custom: customData(offer.amountCents / 100, [
+        { id: offer.code, quantity: 1, item_price: offer.amountCents / 100 },
+      ]),
+    });
+  }
+
   private async enqueue(
     db: Pick<Prisma.TransactionClient, 'pixelEventOutbox'>,
     targets: readonly PixelTarget[],
@@ -536,7 +617,7 @@ export class CheckoutTrackingService {
       platformId: string | null;
       offerId: string;
       transactionId?: string;
-      name: CheckoutEvent;
+      name: CheckoutEvent | typeof START_TRIAL_EVENT;
       eventId: string;
       at: Date;
       outcome: Outcome;
