@@ -22,7 +22,7 @@ export async function metaDeliveries(
     where: {
       transactionId: { in: transactionIds },
       eventName: { in: [...PAYMENT_EVENTS] },
-      status: { notIn: ['test', 'no_consent'] },
+      status: { equals: 'delivered' },
     },
     select: {
       transactionId: true,
