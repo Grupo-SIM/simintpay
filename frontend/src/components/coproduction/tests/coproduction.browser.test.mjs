@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
 
 const accounts = [
   { id: 'partner', name: 'Parceiro Local', email: 'partner@example.test' },
@@ -64,7 +65,7 @@ test('partner receipts show loading, errors, cent amounts and pagination without
       ),
   });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox', '--disable-background-networking', '--disable-gpu'],
   });
@@ -110,12 +111,11 @@ test('partner receipts show loading, errors, cent amounts and pagination without
             {
               transactionId: String(number),
               amountCents: number === 1 ? 333 : 199,
-              state: number === 1 ? 'AVAILABLE' : 'REVERSED',
               createdAt: '2026-10-21T12:00:00Z',
-              product: 'planos-pix',
+              originName: number === 1 ? 'Plano PIX' : null,
             },
           ],
-          summary: { creditedCents: 333, lockedCents: 100, reversedCents: 199 },
+          totalCents: 532,
           page: number,
           pageSize: 10,
           total: 11,
@@ -124,27 +124,37 @@ test('partner receipts show loading, errors, cent amounts and pagination without
     });
     await page.goto(`http://127.0.0.1:${server.port}/?view=receipts`);
     await page
-      .getByRole('status', { name: 'Carregando recebimentos' })
+      .getByRole('status', { name: 'Carregando relatório' })
       .waitFor({ state: 'attached' });
     holdInitialLoad = false;
     releaseInitialLoad();
     await page.getByRole('button', { name: 'Tentar novamente' }).waitFor();
+    expect(await page.getByRole('alert').innerText()).toContain(
+      'Não foi possível carregar suas participações',
+    );
     expect(
-      await page.getByText('Nenhum recebimento', { exact: false }).count(),
+      await page.getByText('Nenhuma participação', { exact: false }).count(),
     ).toBe(0);
     failed = false;
     await page.getByRole('button', { name: 'Tentar novamente' }).click();
     await page.getByText('Plano PIX', { exact: true }).waitFor();
-    expect(await page.getByText(/R\$\s*3,33/).count()).toBe(2);
+    expect(await page.getByText(/R\$\s*3,33/).count()).toBe(1);
+    expect(await page.getByText(/R\$\s*5,32/).count()).toBe(1);
     await page.getByRole('button', { name: 'Próxima' }).click();
-    await page.getByText('Página 2', { exact: true }).waitFor();
+    await page
+      .getByText('11 resultados · página 2 de 2', { exact: true })
+      .waitFor();
+    // A receipt without a named origin falls back to a generic label.
+    await page.getByRole('cell', { name: 'Venda', exact: true }).waitFor();
+    expect(await page.getByText(/R\$\s*1,99/).count()).toBe(1);
+    expect(await page.getByText(/R\$\s*5,32/).count()).toBe(1);
     expect(
       await page.getByRole('button', { name: 'Próxima' }).isDisabled(),
     ).toBe(true);
     expect(
       requests.every(
         (path) =>
-          path === '/api/auth/me' || path === '/api/coproducao/recebimentos',
+          path === '/api/auth/me' || path === '/api/coproducao/participacoes',
       ),
     ).toBe(true);
     expect(errors).toEqual([]);
@@ -185,7 +195,7 @@ test('all five products accept several coproducers before creation and preserve 
       ),
   });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox', '--disable-background-networking', '--disable-gpu'],
   });
@@ -345,7 +355,7 @@ test('dashboard participation summary follows period changes without adding wall
       ),
   });
   const browser = await chromium.launch({
-    executablePath: '/usr/bin/google-chrome-stable',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox'],
   });

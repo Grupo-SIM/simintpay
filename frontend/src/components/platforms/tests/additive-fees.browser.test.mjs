@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
 
 test('admin edits additive totals, effective merchant fee and coverage', async () => {
   const bundle = await Bun.build({
@@ -33,7 +34,7 @@ test('admin edits additive totals, effective merchant fee and coverage', async (
       ),
   });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN ?? '/opt/google/chrome/chrome',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox'],
   });
@@ -78,18 +79,64 @@ test('admin edits additive totals, effective merchant fee and coverage', async (
         });
       if (request.method() === 'GET')
         return route.fulfill({ json: { data: configuration } });
+      // R$ 100: 2% + R$ 0,50 of acquirer and 1% of SimIntPay on the seller, 0,5% of additives on the buyer.
       return route.fulfill({
-        json: { data: [{ installments: 1, error: 'sem simulação' }] },
+        json: {
+          data: request.postDataJSON().installments.map((installments) => ({
+            installments,
+            result: {
+              installments,
+              originalCents: 10000,
+              buyerAdditionCents: 50,
+              buyerInterestCents: 0,
+              buyerTotalCents: 10050,
+              contractedCostCents: 350,
+              netCents: 9650,
+              differenceCents: -350,
+              interestRatePpm: 0,
+              buyerInterestRatePpm: 0,
+              acquirerCostCents: 250,
+              simAdditionCents: 100,
+              simMarginCents: 150,
+            },
+          })),
+        },
       });
     });
     await page.goto(`http://127.0.0.1:${server.port}/?admin`);
     await page.getByText('Taxas do comprador', { exact: true }).waitFor();
-    const card = page.getByRole('article').first();
+    const card = page.getByRole('article', {
+      name: 'Crédito 1x',
+      exact: true,
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('article').length === 15 &&
+        document.querySelectorAll('[aria-label="Calculando"]').length === 0,
+    );
+    // The buyer total has the additives; the effective rate has only what the seller pays.
+    expect(await card.innerText()).toMatch(/Cliente paga\s+R\$\s*100,50/);
+    expect(await card.innerText()).toMatch(/Taxa efetiva\s+3,50%/);
     // The seller keeps the SimIntPay fee; additives are shown apart, on the buyer.
-    expect(await card.innerText()).toContain('Adicional do lojista');
-    expect(await card.innerText()).toContain('1%');
-    expect(await card.innerText()).toContain('Taxas aditivas do comprador');
-    expect(await card.innerText()).toContain('0,5%');
+    const details = page
+      .getByRole('heading', { name: 'Detalhes — Crédito 1x', exact: true })
+      .locator('xpath=../..');
+    const openDetails = async () => {
+      await card.getByRole('button', { name: 'Detalhes', exact: true }).click();
+      await details.getByText('Somado ao custo da adquirente').waitFor();
+    };
+    const closeDetails = async () => {
+      await page.keyboard.press('Escape');
+      await details.waitFor({ state: 'detached' });
+    };
+    await openDetails();
+    expect(await details.innerText()).toMatch(
+      /Adicional do lojista\s*1% \+ R\$\s*0,00/,
+    );
+    expect(await details.innerText()).toMatch(
+      /Taxas aditivas do comprador\s*0,5% \+ R\$\s*0,00/,
+    );
+    await closeDetails();
     expect(await page.getByRole('alert').count()).toBe(0);
     const body = await page.locator('body').innerText();
     expect(body).not.toContain('Gerenciadas no SIM Delivery');
@@ -102,8 +149,14 @@ test('admin edits additive totals, effective merchant fee and coverage', async (
     // Editing changes actual generic totals, with no origin or restore affordance.
     await page.getByLabel('Percentual (%)').first().fill('1,5');
     await page.getByLabel('Valor fixo (R$)').first().fill('1,00');
-    await card.getByText('Somado ao custo da adquirente').waitFor();
-    expect(await card.innerText()).toContain('1,5% + R$');
+    await openDetails();
+    expect(await details.innerText()).toMatch(
+      /Adicional do lojista\s*1% \+ R\$\s*0,00/,
+    );
+    expect(await details.innerText()).toMatch(
+      /Taxas aditivas do comprador\s*1,5% \+ R\$\s*1,00/,
+    );
+    await closeDetails();
     expect(
       await page
         .getByRole('button', { name: 'Restaurar total do Delivery' })

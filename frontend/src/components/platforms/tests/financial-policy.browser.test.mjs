@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
 
 test('incremental simulation, stale responses, isolated error, discard and save', async () => {
   const bundle = await Bun.build({
     entrypoints: [import.meta.dir + '/financial-policy-browser-entry.tsx'],
     target: 'browser',
     define: {
+      'process.env': '{}',
       'process.env.NEXT_PUBLIC_API_BASE_URL': '"/api"',
       'process.env.NEXT_PUBLIC_CHECKOUT_BASE_URL': 'undefined',
       'process.env.NODE_ENV': '"test"',
@@ -32,7 +34,7 @@ test('incremental simulation, stale responses, isolated error, discard and save'
       ),
   });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN ?? '/opt/google/chrome/chrome',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox'],
   });
@@ -77,9 +79,9 @@ test('incremental simulation, stale responses, isolated error, discard and save'
       if (rate === 50000)
         await new Promise((resolve) => setTimeout(resolve, 1100));
       const data = body.installments.map((n) => {
-        if (n === 3 && failThird)
+        if (body.method === 'CREDIT_CARD' && n === 3 && failThird)
           return { installments: n, error: 'Falha isolada' };
-        const rule = body.draft.owner?.[`DOM/CREDIT_CARD/ONLINE/${n}`];
+        const rule = body.draft.owner?.[`DOM/${body.method}/ONLINE/${n}`];
         const additional = body.draft.interestFree
           ? 0
           : Math.round(
@@ -108,10 +110,21 @@ test('incremental simulation, stale responses, isolated error, discard and save'
       });
       return route.fulfill({ json: { data, version: configuration.version } });
     });
+    const installment = (n) =>
+      page.getByRole('article', { name: `Crédito ${n}x`, exact: true });
+    const lastCreditRequest = () =>
+      requests.findLast((request) => request.method === 'CREDIT_CARD');
+    const line = (card, label) =>
+      card
+        .locator('dl > div')
+        .filter({ has: page.getByText(label, { exact: true }) })
+        .locator('dd');
+    const tile = (card, label) =>
+      card.getByText(label, { exact: true }).locator('xpath=..');
     await page.goto(`http://127.0.0.1:${server.port}`);
     await page.waitForFunction(
       () =>
-        document.querySelectorAll('article').length === 12 &&
+        document.querySelectorAll('article').length === 15 &&
         document.querySelectorAll('[aria-label="Calculando"]').length === 0,
     );
     expect(
@@ -126,30 +139,43 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     ).toBe(0);
     expect(await page.getByText('Maquineta', { exact: true }).count()).toBe(1);
     expect(await page.getByRole('table').count()).toBe(0);
+    expect(await installment(1).count()).toBe(1);
+    // One request per payment method, all on the contracted acquirer.
+    expect(requests.every((request) => request.acquirer === 'DOM')).toBe(true);
     expect(
-      await page
-        .getByRole('article', { name: 'Parcela 1x', exact: true })
-        .count(),
-    ).toBe(1);
-    expect(requests[0].acquirer).toBe('DOM');
-    expect(requests[0].installments).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-    ]);
-    const firstCard = page.getByRole('article').first();
-    expect(await firstCard.innerText()).toContain(
-      'Taxa de juros definida (SimIntPay)',
+      Object.fromEntries(
+        requests.map((request) => [request.method, request.installments]),
+      ),
+    ).toEqual({
+      PIX: [1],
+      DEBIT_CARD: [1],
+      BOLETO: [1],
+      CREDIT_CARD: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    });
+    expect(requests).toHaveLength(4);
+    const firstCard = installment(1);
+    // R$ 100 with 100% of interest passed on and R$ 10 of SimIntPay costs.
+    expect(await line(firstCard, 'Valor base').innerText()).toMatch(
+      /^R\$\s*100,00$/,
     );
-    expect(await firstCard.innerText()).toContain(
-      'Taxa de juros repassada (cliente)',
+    expect(await line(firstCard, 'Custos SimIntPay').innerText()).toMatch(
+      /^- R\$\s*10,00$/,
     );
-    expect(await firstCard.getByText('100%', { exact: true }).count()).toBe(2);
+    expect(await line(firstCard, 'Juros do cliente').innerText()).toMatch(
+      /^R\$\s*100,00$/,
+    );
+    expect(await tile(firstCard, 'Cliente paga').innerText()).toMatch(
+      /R\$\s*200,00$/,
+    );
+    expect(await tile(firstCard, 'Lucro bruto').innerText()).toMatch(
+      /R\$\s*190,00$/,
+    );
+    expect(await tile(firstCard, 'Taxa efetiva').innerText()).toMatch(
+      /\s10,00%$/,
+    );
     expect(
-      await firstCard
-        .locator('dl > div')
-        .filter({ has: page.getByText('Diferença', { exact: true }) })
-        .locator('dd')
-        .innerText(),
-    ).toContain('90,00');
+      await firstCard.locator('input[name$="-passInterestPpm"]').inputValue(),
+    ).toBe('100');
     expect(
       await firstCard.getByText('Repassar juros (%)', { exact: true }).count(),
     ).toBe(1);
@@ -163,11 +189,7 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     const editedRequest = await firstEdit;
     expect(editedRequest.postDataJSON().installments).toEqual([2]);
     expect(
-      await page
-        .getByRole('article')
-        .nth(0)
-        .locator('[aria-label="Calculando"]')
-        .count(),
+      await installment(1).locator('[aria-label="Calculando"]').count(),
     ).toBe(0);
     const secondEdit = page.waitForResponse(
       (response) =>
@@ -179,29 +201,19 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     await rate2.fill('7');
     await secondEdit;
     await page.waitForTimeout(100);
-    expect(await page.getByRole('article').nth(1).innerText()).toContain(
-      '107,00',
-    );
-    const difference2 = page
-      .getByRole('article')
-      .nth(1)
-      .locator('dl > div')
-      .filter({ has: page.getByText('Diferença', { exact: true }) })
-      .locator('dd');
-    expect(await difference2.innerText()).toMatch(/-.*3,00/);
-    await page.waitForTimeout(1000);
-    expect(await difference2.innerText()).toMatch(/-.*3,00/);
-    expect(await page.getByRole('article').nth(1).innerText()).toContain(
-      '107,00',
-    );
+    expect(await installment(2).innerText()).toContain('107,00');
+    const profit2 = tile(installment(2), 'Lucro bruto');
+    expect(await profit2.innerText()).toMatch(/R\$\s*97,00$/);
+    // The slower answer for 5% arrives now and must not replace the 7% one.
+    await page.waitForTimeout(1300);
+    expect(await profit2.innerText()).toMatch(/R\$\s*97,00$/);
+    expect(await installment(2).innerText()).toContain('107,00');
     await rate2.fill('');
     await page
       .getByRole('alert')
       .filter({ hasText: 'Resultados anteriores mantidos' })
       .waitFor();
-    expect(await page.getByRole('article').nth(0).innerText()).toContain(
-      '200,00',
-    );
+    expect(await installment(1).innerText()).toContain('200,00');
     await rate2.fill('7');
     await page
       .getByRole('alert')
@@ -218,9 +230,7 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     expect(await page.getByText('Falha isolada', { exact: true }).count()).toBe(
       1,
     );
-    expect(await page.getByRole('article').nth(0).innerText()).toContain(
-      '200,00',
-    );
+    expect(await installment(1).innerText()).toContain('200,00');
     failThird = false;
     const retryResponse = page.waitForResponse((response) =>
       response.url().includes('/simulation'),
@@ -255,18 +265,19 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     const changedAmount = page.waitForResponse(
       (response) =>
         response.url().includes('/simulation') &&
+        response.request().postDataJSON().method === 'CREDIT_CARD' &&
         response.request().postDataJSON().amountCents === 20000,
       { timeout: 15000 },
     );
     await page.locator('input[name="simulation-amount"]').fill('20000');
     await changedAmount;
     expect(requests.length).toBeGreaterThan(count);
-    expect(requests.at(-1).installments).toHaveLength(12);
-    expect(requests.at(-1).amountCents).toBe(20000);
+    expect(lastCreditRequest().installments).toHaveLength(12);
+    expect(lastCreditRequest().amountCents).toBe(20000);
     expect(await page.locator('input[name$="-fixedCents"]').count()).toBe(0);
     expect(await page.locator('input[name$="-ratePpm"]').count()).toBe(0);
     expect(
-      await page.getByRole('combobox', { name: 'Quem paga as taxas?' }).count(),
+      await page.getByText('Quem paga as taxas?', { exact: false }).count(),
     ).toBe(0);
     expect(
       await page
@@ -307,7 +318,12 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     );
     expect(await rate2.inputValue()).toBe('0');
     expect(await rate2.isDisabled()).toBe(false);
-    expect(await firstCard.getByText('0%', { exact: true }).count()).toBe(1);
+    expect(await line(firstCard, 'Juros do cliente').innerText()).toMatch(
+      /^R\$\s*0,00$/,
+    );
+    expect(await tile(firstCard, 'Cliente paga').innerText()).toMatch(
+      /R\$\s*200,00$/,
+    );
     const customRate = page.waitForResponse(
       (response) =>
         response.url().includes('/simulation') &&
@@ -362,19 +378,21 @@ test('incremental simulation, stale responses, isolated error, discard and save'
         (input) => input.value === '42,5',
       ),
     );
-    await page.getByRole('combobox', { name: 'Modalidade' }).click();
-    await page.getByRole('option', { name: 'PIX', exact: true }).click();
+    // Cash methods are listed together with credit, without any installment control.
+    const cash = page.getByRole('region', { name: 'Modalidades à vista' });
+    expect(await cash.getByRole('heading').allInnerTexts()).toEqual([
+      'Pix',
+      'Débito',
+      'Boleto',
+    ]);
     expect(await page.getByRole('table').count()).toBe(0);
-    expect(
-      await page.locator('article input[name$="-passInterestPpm"]').count(),
-    ).toBe(0);
-    expect(
-      await page.getByRole('button', { name: /Oferecer parcelamento/ }).count(),
-    ).toBe(0);
-    expect(await page.getByRole('article').count()).toBe(1);
+    expect(await cash.getByRole('article').count()).toBe(3);
+    expect(await cash.locator('input').count()).toBe(0);
+    expect(await cash.getByRole('button').count()).toBe(0);
+    expect(await cash.getByText('Juros do cliente').count()).toBe(0);
     await page.goto(`http://127.0.0.1:${server.port}/?admin`);
     await page
-      .getByRole('combobox', { name: 'Adquirente', exact: true })
+      .getByRole('button', { name: 'Adquirente', exact: true })
       .waitFor();
     expect(await page.locator('input[name$="-passInterestPpm"]').count()).toBe(
       0,
@@ -384,9 +402,8 @@ test('incremental simulation, stale responses, isolated error, discard and save'
         .getByRole('button', { name: /Oferecer parcelamento sem juros/ })
         .count(),
     ).toBe(0);
-    await page
+    await installment(1)
       .getByRole('button', { name: 'Editar taxas', exact: true })
-      .first()
       .click();
     await page.getByText('Taxas administrativas', { exact: true }).waitFor();
     expect(
@@ -402,11 +419,17 @@ test('incremental simulation, stale responses, isolated error, discard and save'
     await page
       .getByRole('button', { name: 'Salvar no rascunho', exact: true })
       .click();
-    await page
-      .getByRole('article')
-      .first()
-      .getByRole('columnheader', { name: 'Custo adquirente' })
+    await installment(1)
+      .getByRole('columnheader', { name: 'Adquirente', exact: true })
       .waitFor();
+    // The drafted SimIntPay interest shows next to the untouched acquirer one.
+    expect(
+      await installment(1)
+        .getByRole('row')
+        .filter({ hasText: 'Juros' })
+        .getByRole('cell')
+        .allInnerTexts(),
+    ).toEqual(['0%', '2,5%']);
     const savedAdmin = page.waitForRequest(
       (request) => request.method() === 'PATCH',
     );

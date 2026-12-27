@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
+import { compiledCss } from '../../tests/compiled-css.mjs';
 
 test('admin manages platforms and selects product financial owners', async () => {
   const bundle = await Bun.build({
@@ -14,14 +16,7 @@ test('admin manages platforms and selects product financial owners', async () =>
   });
   if (!bundle.success) throw new Error(bundle.logs.join('\n'));
   const script = await bundle.outputs[0].text();
-  const { default: postcss } = await import('postcss');
-  const { default: tailwind } = await import('@tailwindcss/postcss');
-  const cssPath = import.meta.dir + '/../../../app/globals.css';
-  const css = (
-    await postcss([tailwind()]).process(await Bun.file(cssPath).text(), {
-      from: cssPath,
-    })
-  ).css;
+  const css = await compiledCss();
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -41,7 +36,7 @@ test('admin manages platforms and selects product financial owners', async () =>
       ),
   });
   const browser = await chromium.launch({
-    executablePath: '/opt/google/chrome/chrome',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox'],
   });
@@ -235,12 +230,25 @@ test('admin manages platforms and selects product financial owners', async () =>
       );
       for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 850 });
+        // A platform is the default destination; the owner replaces it through the switch.
+        await page.getByRole('combobox', { name: 'Plataforma' }).waitFor();
+        expect(
+          await page.getByRole('combobox', { name: 'Proprietário' }).count(),
+        ).toBe(0);
+        await page
+          .getByRole('switch', {
+            name: 'Usar proprietário em vez de plataforma',
+          })
+          .click();
         await page.getByRole('combobox', { name: 'Proprietário' }).waitFor();
+        expect(
+          await page.getByRole('combobox', { name: 'Plataforma' }).count(),
+        ).toBe(0);
         expect(
           await page
             .getByRole('combobox', { name: 'Proprietário' })
             .getAttribute('aria-required'),
-        ).toBe('false');
+        ).toBe('true');
         await page.screenshot({
           path: `/tmp/simintpay-owner-screenshots/${mode}-${width}-empty.png`,
         });

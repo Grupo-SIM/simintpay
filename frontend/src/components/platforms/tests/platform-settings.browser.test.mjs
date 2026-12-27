@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
 
 test('platform creation opens integration settings with saved, discarded and failed webhook edits', async () => {
   const bundle = await Bun.build({
@@ -32,7 +33,7 @@ test('platform creation opens integration settings with saved, discarded and fai
       ),
   });
   const browser = await chromium.launch({
-    executablePath: '/opt/google/chrome/chrome',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox'],
   });

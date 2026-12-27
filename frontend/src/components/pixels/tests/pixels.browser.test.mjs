@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
+import { compiledCss } from '../../tests/compiled-css.mjs';
+
+// Layout assertions need the real stylesheet; still dialogs keep the measured boxes stable.
+const stylesheet = compiledCss().then(
+  (css) =>
+    `${css}*,*::before,*::after{animation:none!important;transition:none!important}`,
+);
 
 async function serve() {
   const bundle = await Bun.build({
@@ -15,7 +23,7 @@ async function serve() {
   const script = await bundle.outputs[0].text();
   const css = process.env.PIXELS_SCREENSHOT_CSS
     ? await Bun.file(process.env.PIXELS_SCREENSHOT_CSS).text()
-    : '';
+    : await stylesheet;
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -35,7 +43,7 @@ async function serve() {
       ),
   });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome-stable',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox', '--disable-background-networking', '--disable-gpu'],
   });
@@ -633,6 +641,9 @@ test('owner sees a pixel indicator per listed person and configures their pixel 
         // closing the pixel dialog refreshes the indicators: Bruno is back to "no pixel"
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Pixel Meta de Ana' }).waitFor();
+        await rowOf('Bruno')
+          .getByRole('img', { name: 'Sem pixel Meta' })
+          .waitFor();
         expect(
           await rowOf('Bruno')
             .getByRole('img', { name: 'Sem pixel Meta' })

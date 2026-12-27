@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
+
 test('shared platforms stay browsable without financial or integration mutation controls', async () => {
   const bundle = await Bun.build({
     entrypoints: [
@@ -37,7 +39,7 @@ test('shared platforms stay browsable without financial or integration mutation 
       ),
   });
   const browser = await chromium.launch({
-    executablePath: '/usr/bin/google-chrome-stable',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox', '--disable-background-networking'],
   });
@@ -73,6 +75,31 @@ test('shared platforms stay browsable without financial or integration mutation 
               ],
             },
           });
+        if (
+          path === '/api/comissoes/minhas/plataformas/shared' &&
+          request.method() === 'GET'
+        )
+          return route.fulfill({
+            json: {
+              data: {
+                code: null,
+                linkBaseUrls: [],
+                shares: [
+                  {
+                    product: 'plataformas',
+                    id: 'shared',
+                    name: 'Loja compartilhada',
+                    offerCode: null,
+                    coproducerBps: 2500,
+                    affiliateBps: null,
+                    marginCoproducerBps: null,
+                    marginAffiliateBps: null,
+                    paidOnOwnLink: null,
+                  },
+                ],
+              },
+            },
+          });
         forbidden.push(path);
         return route.fulfill({ status: 403, json: { message: 'Forbidden' } });
       });
@@ -85,11 +112,29 @@ test('shared platforms stay browsable without financial or integration mutation 
           .getByRole('button', { name: 'Configurações', exact: true })
           .count(),
       ).toBe(0);
+      // A partner sees only their own share, with nothing to edit or save.
+      await page
+        .getByRole('button', { name: 'Participações', exact: true })
+        .click();
+      const participation = page.getByRole('dialog', {
+        name: 'Participações',
+        exact: true,
+      });
+      await participation
+        .getByText('25% do líquido', { exact: true })
+        .waitFor();
       expect(
-        await page
-          .getByRole('button', { name: 'Participações', exact: true })
+        await participation
+          .locator('input, select, textarea, [role=combobox]')
           .count(),
       ).toBe(0);
+      expect(
+        await participation
+          .getByRole('button', { name: /Adicionar|Editar|Remover|Salvar/ })
+          .count(),
+      ).toBe(0);
+      await page.keyboard.press('Escape');
+      await participation.waitFor({ state: 'detached' });
       await page
         .getByRole('button', { name: /Selecionar ou gerenciar plataformas/ })
         .click();

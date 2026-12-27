@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from 'playwright-core';
+import { chromiumPath } from '../../tests/chromium-path.mjs';
 
 async function serve() {
   const bundle = await Bun.build({
@@ -35,7 +36,7 @@ async function serve() {
       ),
   });
   const browser = await chromium.launch({
-    executablePath: '/usr/bin/google-chrome-stable',
+    executablePath: chromiumPath(),
     headless: true,
     args: ['--no-sandbox', '--disable-background-networking', '--disable-gpu'],
   });
