@@ -108,11 +108,13 @@ function order(
   charge: { transactionId: string; method: string; amount: number },
   items: Item[],
 ): TrackedOrder {
+  // Valor base dos itens (sem juros do parcelamento): o que o anúncio realmente vendeu.
+  const value = items.reduce((s, i) => s + i.amountCents, 0) / 100;
   return {
     transactionId: charge.transactionId,
     method: charge.method,
     data: {
-      ...itemsData(charge.amount, items),
+      ...itemsData(value, items),
       order_id: charge.transactionId,
       payment_method: charge.method,
     },
