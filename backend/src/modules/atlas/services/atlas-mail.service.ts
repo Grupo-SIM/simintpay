@@ -18,8 +18,14 @@ export class AtlasMailService {
   private readonly logger = new Logger(AtlasMailService.name);
 
   private createTransport(): nodemailer.Transporter {
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-      throw new Error('SMTP não configurado (SMTP_HOST/SMTP_USER/SMTP_PASSWORD)');
+    if (
+      !process.env.SMTP_HOST ||
+      !process.env.SMTP_USER ||
+      !process.env.SMTP_PASSWORD
+    ) {
+      throw new Error(
+        'SMTP não configurado (SMTP_HOST/SMTP_USER/SMTP_PASSWORD)',
+      );
     }
     return nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -28,9 +34,6 @@ export class AtlasMailService {
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASSWORD,
-      },
-      tls: {
-        rejectUnauthorized: false,
       },
     });
   }
@@ -69,7 +72,9 @@ export class AtlasMailService {
     try {
       await transport.sendMail(mailOptions);
     } catch (error) {
-      this.logger.error(`Falha ao enviar e-mail Atlas para ${to}: ${String(error)}`);
+      this.logger.error(
+        `Falha ao enviar e-mail Atlas para ${to}: ${String(error)}`,
+      );
       throw new Error(`Falha ao enviar email: ${error.message}`);
     }
   }

@@ -15,7 +15,7 @@ CI checks main and pull requests. CD runs on pushes to `main` and manual dispatc
 
 ## Production configuration
 
-Copy `.env.production.example` to `.env` on the deployment host. Replace every placeholder and add the integration, SMTP and object-storage settings needed by that installation. Never commit real credentials. The previous Compose file embedded credentials; rotate those credentials separately and remove obsolete copies from deployment systems. Git history still contains the old file.
+Copy `.env.production.example` to `.env` on the deployment host. Replace every placeholder and add the integration, SMTP and object-storage settings needed by that installation. The SMTP server certificate is verified, so it must be valid for the name in `SMTP_HOST`. Never commit real credentials. The previous Compose file embedded credentials; rotate those credentials separately and remove obsolete copies from deployment systems. Git history still contains the old file.
 
 `compose.production.yaml` uses existing PostgreSQL, Redis and RabbitMQ services reachable from its network. Specify hostnames that resolve from the API container. Existing Swarm-only service names may require an explicitly configured external network; this standalone Compose configuration does not recreate Swarm/Traefik routing.
 
