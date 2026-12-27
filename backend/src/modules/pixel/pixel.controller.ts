@@ -7,6 +7,7 @@ import {
   Header,
   NotFoundException,
   Param,
+  Post,
   Put,
   Query,
   Req,
@@ -65,6 +66,30 @@ export class PixelController {
     @Param('platformId') id: string,
   ) {
     return this.tracking.deliveries(actor.sub, id);
+  }
+
+  /** Delivery result of the checkout events of one sale (server-to-server, for the integrator). */
+  @Get('pixel-events')
+  @Header('Cache-Control', 'no-store')
+  pixelEvents(@Req() req: Request, @Query('orderId') orderId?: string) {
+    return this.tracking.deliveriesByOrder(
+      req.platformContext.id,
+      typeof orderId === 'string' ? orderId : undefined,
+    );
+  }
+
+  /** LGPD erasure: wipes the checkout context (IP/UA) and cancels queued events of the subject's sales. */
+  @Post('checkout-tracking/erase')
+  @Header('Cache-Control', 'no-store')
+  eraseCheckoutTracking(
+    @Req() req: Request,
+    @Body() body: { email?: string; phone?: string },
+  ) {
+    return this.tracking.eraseCheckoutTracking(
+      req.platformContext.id,
+      typeof body.email === 'string' ? body.email.trim() : undefined,
+      typeof body.phone === 'string' ? body.phone.trim() : undefined,
+    );
   }
 
   @Get('ofertas/:id/checkout/entregas')
@@ -413,7 +438,6 @@ export class PlatformPixelsController {
         req.platformContext.id,
         typeof aff === 'string' ? aff : undefined,
         typeof offer === 'string' ? offer : undefined,
-        resolve === '1',
       ),
     };
   }

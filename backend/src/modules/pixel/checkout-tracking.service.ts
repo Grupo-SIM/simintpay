@@ -189,6 +189,84 @@ export class CheckoutTrackingService {
     });
   }
 
+  /** Delivery result of the checkout events of one sale (server-to-server, integrator only). */
+  async deliveriesByOrder(platformId: string, orderId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const where: { transactionId?: string; platformId?: string } = {};
+      if (orderId) where.transactionId = orderId;
+      where.platformId = platformId;
+      const rows = await tx.pixelEventOutbox.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        select: {
+          id: true,
+          eventName: true,
+          level: true,
+          pixelId: true,
+          transactionId: true,
+          status: true,
+          attempts: true,
+          lastError: true,
+          eventAt: true,
+          deliveredAt: true,
+        },
+      });
+      return {
+        data: { events: rows.map((r) => ({ ...r, id: String(r.id) })) },
+      };
+    });
+  }
+
+  /** LGPD erasure: wipe the checkout context (IP/UA) and cancel queued events of the subject's sales. */
+  async eraseCheckoutTracking(
+    platformId: string,
+    email?: string,
+    phone?: string,
+  ) {
+    if (!email && !phone)
+      throw new BadRequestException('Informe e-mail ou telefone');
+    return this.prisma.$transaction(async (tx) => {
+      const sales = await tx.transaction.findMany({
+        where: {
+          platformId,
+          ...(email ? { customerEmail: email } : {}),
+          ...(phone ? { customerPhone: phone } : {}),
+          ...(email && phone
+            ? { OR: [{ customerEmail: email }, { customerPhone: phone }] }
+            : {}),
+        },
+        select: { id: true },
+      });
+      const transactionIds = sales.map((s) => s.id);
+      let contexts = 0;
+      let events = 0;
+      if (transactionIds.length) {
+        const deleted = await tx.checkoutTrackingContext.deleteMany({
+          where: { transactionId: { in: transactionIds } },
+        });
+        contexts = deleted.count;
+        const cancelled = await tx.pixelEventOutbox.updateMany({
+          where: {
+            transactionId: { in: transactionIds },
+            status: 'pending',
+          },
+          data: {
+            status: 'cancelled',
+            lastError: 'Exclusão de titular (LGPD)',
+          },
+        });
+        events = cancelled.count;
+      }
+      return {
+        data: {
+          sales: sales.length,
+          checkoutTrackingContextsDeleted: contexts,
+          queuedEventsCancelled: events,
+        },
+      };
+    });
+  }
+
   private async recent(
     tx: Prisma.TransactionClient,
     where: { platformId: string } | { offerId: string },

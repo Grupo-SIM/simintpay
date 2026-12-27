@@ -827,19 +827,14 @@ export class PixelService {
    * that applies is returned; with `resolve` only the winning set (see `selectPixels`). Unknown or
    * invalid `aff`/`offer` never fail: they just contribute nothing.
    */
-  async applicable(
-    platformId: string,
-    aff?: string,
-    offer?: string,
-    resolve = false,
-  ) {
+  async applicable(platformId: string, aff?: string, offer?: string) {
     const targets = await this.targets(platformId, aff, offer);
     const seen = new Set<string>();
     const all = targets.filter(
       (t) => !seen.has(t.pixelId) && seen.add(t.pixelId),
     );
     return {
-      pixels: (resolve ? selectPixels(targets) : all).map((t) => ({
+      pixels: selectPixels(all).map((t) => ({
         level: t.level,
         pixelId: t.pixelId,
         capiToken: decryptPlatformSecret(t.tokenCipher),
