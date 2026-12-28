@@ -4,7 +4,7 @@ import {
   readTrackingConfig,
   validateTrackingConfig,
 } from './checkout-tracking';
-import { buildUserData, sendCapiEvent } from './meta-capi';
+import { buildTestEvent, buildUserData, sendCapiEvent } from './meta-capi';
 import { buildTrialTracking, readTrialTracking } from './trial-tracking';
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -62,6 +62,22 @@ test('Item 2: sendCapiEvent sends test_event_code at top level and never leaks t
   );
   expect(err).toEqual({ ok: false, error: 'Meta HTTP 400 (código 190)' });
   expect(JSON.stringify(err)).not.toContain('EAAB-secret-token');
+});
+
+test('buildTestEvent includes hashed external_id and event_source_url for Meta CAPI', () => {
+  const now = new Date('2026-12-28T12:00:00Z');
+  const event = buildTestEvent(now, 'https://checkout.simintpay.com/');
+
+  expect(event.event_name).toBe('PageView');
+  expect(event.event_id).toMatch(/^test_/);
+  expect(event.event_time).toBe(Math.floor(now.getTime() / 1000));
+  expect(event.action_source).toBe('website');
+  expect(event.event_source_url).toBe('https://checkout.simintpay.com/');
+  expect(event.user_data.client_user_agent).toBe('SimIntPay/TestEvent');
+  expect(event.user_data.external_id).toEqual([sha(event.event_id)]);
+
+  const fallback = buildTestEvent(now);
+  expect(fallback.event_source_url).toBe('https://simintpay.com/');
 });
 
 test('Item 1: readTrackingConfig auto-enables StartTrial for legacy configs and respects opt-out in v2', () => {

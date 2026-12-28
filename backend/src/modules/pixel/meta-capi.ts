@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 /** Same version the integrator uses (checked 2026-12-19). */
 const GRAPH_URL = 'https://graph.facebook.com/v27.0';
@@ -66,6 +66,32 @@ export type CapiEvent = {
 };
 
 export type CapiResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Synthetic PageView payload for the "Enviar evento de teste" button.
+ * Includes a hashed `external_id` (Meta rejects `user_data` with only `client_user_agent`
+ * as HTTP 400 code 100/2804050) and `event_source_url` required for `action_source: 'website'`.
+ */
+export function buildTestEvent(now = new Date(), baseUrl?: string): CapiEvent {
+  const eventId = `test_${randomUUID()}`;
+  const trimmedBase = baseUrl?.trim().replace(/\/+$/, '');
+  return {
+    event_name: 'PageView',
+    event_id: eventId,
+    event_time: Math.floor(now.getTime() / 1000),
+    action_source: 'website',
+    event_source_url: trimmedBase
+      ? `${trimmedBase}/`
+      : 'https://simintpay.com/',
+    user_data: buildUserData(
+      {
+        userAgent: 'SimIntPay/TestEvent',
+        tracking: { vid: eventId },
+      },
+      now,
+    ),
+  };
+}
 
 /**
  * One event to one pixel. The token travels in the body and never leaves this function: Meta echoes a

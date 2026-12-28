@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -13,7 +12,7 @@ import {
   decryptPlatformSecret,
   encryptPlatformSecret,
 } from '../platform-integrations/platform-secrets';
-import { sendCapiEvent } from './meta-capi';
+import { buildTestEvent, sendCapiEvent } from './meta-capi';
 import {
   affiliateKey,
   affiliateOfferKey,
@@ -470,13 +469,7 @@ export class PixelService {
     const result = await sendCapiEvent(
       row.pixelId,
       token,
-      {
-        event_name: 'PageView',
-        event_id: `test_${randomUUID()}`,
-        event_time: Math.floor(Date.now() / 1000),
-        action_source: 'website',
-        user_data: { client_user_agent: 'SimIntPay/TestEvent' },
-      },
+      buildTestEvent(new Date(), process.env.SIMPAY_CHECKOUT_URL),
       0,
       code,
     );
