@@ -218,30 +218,51 @@ export class CheckoutTrackingService {
     });
   }
 
-  /** Delivery result of the checkout events of one sale (server-to-server, integrator only). */
-  async deliveriesByOrder(platformId: string, orderId?: string) {
+  /** Delivery result of the checkout events of up to 100 sales (server-to-server, integrator only). */
+  async deliveriesByOrder(platformId: string, orderId?: string | string[]) {
+    const raw = Array.isArray(orderId) ? orderId : orderId ? [orderId] : [];
+    const orderIds = [
+      ...new Set(
+        raw
+          .flatMap((v) => (typeof v === 'string' ? v.split(',') : []))
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0 && v.length <= 128),
+      ),
+    ].slice(0, 100);
+    if (!orderIds.length) return { data: { events: [] } };
     return this.prisma.$transaction(async (tx) => {
-      const where: { transactionId?: string; platformId?: string } = {};
-      if (orderId) where.transactionId = orderId;
-      where.platformId = platformId;
       const rows = await tx.pixelEventOutbox.findMany({
-        where,
+        where: {
+          platformId,
+          transactionId: { in: orderIds },
+        },
         orderBy: { id: 'desc' },
         select: {
-          id: true,
+          attempts: true,
+          deliveredAt: true,
+          eventId: true,
           eventName: true,
+          lastError: true,
           level: true,
           pixelId: true,
-          transactionId: true,
           status: true,
-          attempts: true,
-          lastError: true,
-          eventAt: true,
-          deliveredAt: true,
+          transactionId: true,
         },
       });
       return {
-        data: { events: rows.map((r) => ({ ...r, id: String(r.id) })) },
+        data: {
+          events: rows.map((r) => ({
+            attempts: r.attempts,
+            deliveredAt: r.deliveredAt ? r.deliveredAt.toISOString() : null,
+            error: r.lastError ? r.lastError.slice(0, 500) : null,
+            event: r.eventName,
+            eventId: r.eventId,
+            level: r.level,
+            orderId: r.transactionId ?? '',
+            pixelId: r.pixelId,
+            status: r.status,
+          })),
+        },
       };
     });
   }

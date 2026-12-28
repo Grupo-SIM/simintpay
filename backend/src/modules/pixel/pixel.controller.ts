@@ -68,30 +68,6 @@ export class PixelController {
     return this.tracking.deliveries(actor.sub, id);
   }
 
-  /** Delivery result of the checkout events of one sale (server-to-server, for the integrator). */
-  @Get('pixel-events')
-  @Header('Cache-Control', 'no-store')
-  pixelEvents(@Req() req: Request, @Query('orderId') orderId?: string) {
-    return this.tracking.deliveriesByOrder(
-      req.platformContext.id,
-      typeof orderId === 'string' ? orderId : undefined,
-    );
-  }
-
-  /** LGPD erasure: wipes the checkout context (IP/UA) and cancels queued events of the subject's sales. */
-  @Post('checkout-tracking/erase')
-  @Header('Cache-Control', 'no-store')
-  eraseCheckoutTracking(
-    @Req() req: Request,
-    @Body() body: { email?: string; phone?: string },
-  ) {
-    return this.tracking.eraseCheckoutTracking(
-      req.platformContext.id,
-      typeof body.email === 'string' ? body.email.trim() : undefined,
-      typeof body.phone === 'string' ? body.phone.trim() : undefined,
-    );
-  }
-
   @Get('ofertas/:id/checkout/entregas')
   @Header('Cache-Control', 'no-store')
   offerDeliveries(@CurrentUser() actor: JwtPayload, @Param('id') id: string) {
@@ -494,7 +470,18 @@ type Request = {
 @ApiTags('Plataformas')
 @UseGuards(PlatformAuthGuard)
 export class PlatformPixelsController {
-  constructor(private readonly service: PixelService) {}
+  constructor(
+    private readonly service: PixelService,
+    private readonly tracking: CheckoutTrackingService,
+  ) {}
+
+  private requireIntegrationToken(req: Request, message: string) {
+    if (
+      (req.user && req.user.authMode !== 'integration') ||
+      req.platformContext.delivery
+    )
+      throw new ForbiddenException(message);
+  }
 
   @Get('pixels')
   @SetMetadata('platform-operation', 'pixels:read')
@@ -508,13 +495,10 @@ export class PlatformPixelsController {
     @Query('offer') offer?: string,
   ) {
     // The token leaves decrypted here: only the integration credential, never a browser session.
-    if (
-      (req.user && req.user.authMode !== 'integration') ||
-      req.platformContext.delivery
-    )
-      throw new ForbiddenException(
-        'Pixels exigem o token de integração da plataforma',
-      );
+    this.requireIntegrationToken(
+      req,
+      'Pixels exigem o token de integração da plataforma',
+    );
     return {
       data: await this.service.applicable(
         req.platformContext.id,
@@ -522,5 +506,54 @@ export class PlatformPixelsController {
         typeof offer === 'string' ? offer : undefined,
       ),
     };
+  }
+
+  /** Delivery result of the checkout events of up to 100 sales (server-to-server, for the integrator). */
+  @Get('pixel-events')
+  @SetMetadata('platform-operation', 'pixels:read')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Resultado dos envios de eventos do checkout à Meta por pedido',
+  })
+  pixelEvents(
+    @Req() req: Request,
+    @Query('orderId') orderId?: string | string[],
+  ) {
+    this.requireIntegrationToken(
+      req,
+      'Eventos de pixel exigem o token de integração da plataforma',
+    );
+    return this.tracking.deliveriesByOrder(req.platformContext.id, orderId);
+  }
+
+  /** LGPD erasure: wipes the checkout context (IP/UA) and cancels queued events of the subject's sales. */
+  @Post('checkout-tracking/erase')
+  @SetMetadata('platform-operation', 'pixels:read')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary:
+      'Exclusão LGPD do contexto de rastreio do checkout (IP/UA) e eventos pendentes',
+  })
+  eraseCheckoutTracking(
+    @Req() req: Request,
+    @Body() body: { email?: string; phone?: string | null },
+  ) {
+    this.requireIntegrationToken(
+      req,
+      'Exclusão de rastreio exige o token de integração da plataforma',
+    );
+    const email =
+      typeof body?.email === 'string'
+        ? body.email.trim() || undefined
+        : undefined;
+    const phone =
+      typeof body?.phone === 'string'
+        ? body.phone.trim() || undefined
+        : undefined;
+    return this.tracking.eraseCheckoutTracking(
+      req.platformContext.id,
+      email,
+      phone,
+    );
   }
 }
