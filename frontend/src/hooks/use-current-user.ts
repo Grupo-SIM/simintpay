@@ -55,6 +55,15 @@ export function clearUserCache() {
   cachePromise = null;
 }
 
+/** Revalida o usuário logado (ex.: após saque alterar o saldo da carteira). */
+export async function refreshCurrentUser() {
+  clearUserCache();
+  return fetchCurrentUser().then((u) => {
+    cachedUser = u;
+    return u;
+  });
+}
+
 export function useCurrentUser() {
   const [user, setUser] = useState<CurrentUser | null>(cachedUser);
   const [loading, setLoading] = useState(!cachedUser);
