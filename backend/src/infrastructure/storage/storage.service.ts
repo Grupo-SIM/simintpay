@@ -1,5 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { readFile } from 'node:fs/promises';
 import { Readable } from 'stream';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -24,7 +31,8 @@ export class StorageService {
   constructor() {
     this.accessKeyId = (process.env.STORJ_ACCESS_KEY || '').trim();
     this.secretAccessKey = (process.env.STORJ_SECRET_KEY || '').trim();
-    const rawEndpoint = process.env.STORJ_ENDPOINT || 'https://gateway.storjshare.io';
+    const rawEndpoint =
+      process.env.STORJ_ENDPOINT || 'https://gateway.storjshare.io';
     this.endpointBase = rawEndpoint.replace(/\/$/, '').trim();
     const region = normalizeStorjRegion(process.env.STORJ_REGION);
     this.bucket = (process.env.STORJ_BUCKET || 'ebook').trim();
@@ -46,7 +54,10 @@ export class StorageService {
     });
   }
 
-  async uploadFile(file: Express.Multer.File, folder: string = 'receipts'): Promise<string> {
+  async uploadFile(
+    file: Express.Multer.File,
+    folder: string = 'receipts',
+  ): Promise<string> {
     if (!this.accessKeyId || !this.secretAccessKey) {
       throw new Error(
         'Armazenamento não configurado: defina STORJ_ACCESS_KEY e STORJ_SECRET_KEY no servidor.',
@@ -61,7 +72,8 @@ export class StorageService {
         new PutObjectCommand({
           Bucket: this.bucket,
           Key: fileName,
-          Body: file.buffer,
+          // Uploads em disco (arquivos de entrega) são lidos um por vez.
+          Body: file.buffer ?? (await readFile(file.path)),
           ContentType: file.mimetype,
           ACL: 'public-read',
         }),
@@ -78,14 +90,20 @@ export class StorageService {
   async deleteFile(fileUrl: string): Promise<void> {
     const key = this.tryExtractObjectKeyFromStoredUrl(fileUrl);
     if (!key) {
-      this.logger.warn(`deleteFile: URL não pertence ao bucket configurado — ${fileUrl}`);
+      this.logger.warn(
+        `deleteFile: URL não pertence ao bucket configurado — ${fileUrl}`,
+      );
       return;
     }
     try {
-      await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+      await this.s3Client.send(
+        new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Erro ao deletar arquivo do Storj (key=${key}): ${message}`);
+      this.logger.error(
+        `Erro ao deletar arquivo do Storj (key=${key}): ${message}`,
+      );
       throw new Error(`Falha ao deletar arquivo: ${message}`);
     }
   }
@@ -107,6 +125,24 @@ export class StorageService {
     }
   }
 
+  /** URL temporária que baixa o objeto com o nome original, sem abri-lo no navegador. */
+  async signedDownloadUrl(
+    storedUrl: string,
+    fileName: string,
+  ): Promise<string> {
+    const key = this.tryExtractObjectKeyFromStoredUrl(storedUrl);
+    if (!key) throw new Error('INVALID_FILE_URL');
+    return getSignedUrl(
+      this.s3Client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      }),
+      { expiresIn: 300 },
+    );
+  }
+
   private async streamToBuffer(body: unknown): Promise<Buffer> {
     if (Buffer.isBuffer(body)) return body;
     if (body instanceof Uint8Array) return Buffer.from(body);
@@ -121,7 +157,9 @@ export class StorageService {
   /**
    * Lê o comprovante: GetObject com credenciais (bucket privado) ou GET HTTP no mesmo host do gateway.
    */
-  async getReceiptBufferByStoredUrl(storedUrl: string): Promise<{ buffer: Buffer; contentType: string }> {
+  async getReceiptBufferByStoredUrl(
+    storedUrl: string,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
     const trimmed = storedUrl.trim();
     if (!trimmed) {
       throw new Error('EMPTY_RECEIPT_URL');
@@ -151,7 +189,9 @@ export class StorageService {
   }
 
   /** Só o host do STORJ_ENDPOINT (evita SSRF). */
-  private async fetchReceiptViaAllowedHttp(url: string): Promise<{ buffer: Buffer; contentType: string }> {
+  private async fetchReceiptViaAllowedHttp(
+    url: string,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
     let parsed: URL;
     try {
       parsed = new URL(url);
@@ -172,7 +212,8 @@ export class StorageService {
     }
     const ab = await res.arrayBuffer();
     const contentType =
-      res.headers.get('content-type')?.split(';')[0]?.trim() ?? 'application/octet-stream';
+      res.headers.get('content-type')?.split(';')[0]?.trim() ??
+      'application/octet-stream';
     return { buffer: Buffer.from(ab), contentType };
   }
 }

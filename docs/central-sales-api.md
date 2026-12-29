@@ -4,7 +4,7 @@ Contrato opt-in para plataformas com WEBHOOK_SECRET cifrado em PlatformIntegrati
 
 - POST /platforms/:tag/links: escopo links:write, CreatePaymentLinkDto, idempotency-key obrigatório. Id do link estável por plataforma/chave; mínimo R$ 14,99, juros do comprador. Retorna data e checkoutUrl.
 - GET/PATCH /platforms/:tag/links/:id: links:read/write, isolamento por dono + tag.
-- POST /platforms/:tag/links/:id/files: links:write, multipart files, PDFs até 20 MB, no máximo 20 por envio. Hash no nome evita duplicidade de conteúdo reenviado.
+- POST /platforms/:tag/links/:id/files: links:write, multipart files, qualquer formato, até 100 MB cada e 10 por oferta. Hash no nome evita duplicidade de conteúdo reenviado.
 - GET /platforms/:tag/pricing/simulation?amountCents=: reports:read. Mesma política de juros da criação canônica.
 - POST /platforms/:tag/payments aceita linkId opcional. Quando presente, link precisa estar ativo, pertencer à plataforma e ter o mesmo valor; consulta devolve netAmountCents.
 - Checkout PIX/cartão aceita tracking no corpo ou query: utm*\*, src, fbclid, fbc, fbp. Allowlist e limite de 500 caracteres por valor. Não aceitar campos financeiros em tracking. `aff` (alias `ref`, normalizado para `aff`, formato `[A-Za-z0-9*-]{3,40}`, descartado em silêncio se inválido) identifica um afiliado da plataforma; vale também no `tracking`de`POST /platforms/:tag/payments` (ver [afiliados](afiliados.md)).

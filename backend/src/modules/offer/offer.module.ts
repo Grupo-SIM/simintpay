@@ -14,6 +14,7 @@ import {
 } from './offer-sales-event-outbox';
 import { OfferLegacyWebhookCron } from './offer-legacy-webhook.cron';
 import { OfferLegacyWebhookSender } from './offer-legacy-webhook.sender';
+import { DeliveryDownloadController } from './delivery-download.controller';
 import { OfferCheckoutService } from './offer-checkout.service';
 import { OfferRenewalService } from './offer-renewal.service';
 import { OfferSubscribeService } from './offer-subscribe.service';
@@ -41,6 +42,7 @@ import { PixelModule } from '../pixel/pixel.module';
 @Module({
   imports: [ApiDomModule, BillingCoreModule, PixelModule],
   controllers: [
+    DeliveryDownloadController,
     OfferSubscribersController,
     OfferController,
     OfferAssetsController,
@@ -73,6 +75,7 @@ import { PixelModule } from '../pixel/pixel.module';
   ],
   exports: [
     OfferService,
+    ProductService,
     OfferCheckoutService,
     OfferSubscribeService,
     OfferRenewalService,

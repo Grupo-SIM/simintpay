@@ -31,6 +31,13 @@ export type FeeIncreaseChange = {
   };
 };
 
+/** Sem `contentType` o tipo é deduzido da extensão do nome. */
+export type EmailAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+};
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
@@ -46,7 +53,9 @@ export class EmailService {
     body: string;
     redirectUrl?: string | null;
     redirectLinks?: { title: string; url: string }[];
-    attachments?: { filename: string; content: Buffer }[];
+    attachments?: EmailAttachment[];
+    /** Arquivos que não vão anexados: um link de download para cada. */
+    downloads?: { fileName: string; url: string }[];
   }): Promise<void> {
     if (
       !process.env.SMTP_HOST ||
@@ -69,6 +78,7 @@ export class EmailService {
       redirectUrl: input.redirectUrl,
       redirectLinks: input.redirectLinks,
       attachmentNames: attachments.map((a) => a.filename),
+      downloads: input.downloads,
       logoSrc: `cid:${SIMINTPAY_EMAIL_LOGO_CID}`,
     });
 
@@ -81,7 +91,7 @@ export class EmailService {
         attachments: attachments.map((a) => ({
           filename: a.filename,
           content: a.content,
-          contentType: 'application/pdf',
+          contentType: a.contentType,
         })),
       });
     } catch (err) {
@@ -491,7 +501,7 @@ export class EmailService {
     to: string;
     customerName: string;
     linkTitle: string;
-    attachments: { filename: string; content: Buffer }[];
+    attachments: EmailAttachment[];
     redirectUrl?: string | null;
   }): Promise<void> {
     if (
@@ -540,12 +550,12 @@ export class EmailService {
         attachments: input.attachments.map((a) => ({
           filename: a.filename,
           content: a.content,
-          contentType: 'application/pdf',
+          contentType: a.contentType,
         })),
       });
     } catch (err) {
       this.logger.error(
-        `Falha ao enviar e-mail com PDFs para ${input.to}: ${String(err)}`,
+        `Falha ao enviar e-mail com arquivos para ${input.to}: ${String(err)}`,
       );
       throw err;
     }

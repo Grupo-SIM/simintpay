@@ -4,16 +4,17 @@
 export const DEFAULT_ACCESS_EMAIL_BODY =
   'Seu pagamento foi aprovado. Seguem os arquivos da compra.';
 
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /** Escapa HTML e renderiza texto simples como parágrafos, com URLs viram links clicáveis. */
 export function renderPlainTextToHtml(text: string): string {
-  const escapeHtml = (s: string): string =>
-    s
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-
   const linkify = (escaped: string): string =>
     escaped.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
       // Não inclui pontuação final comum na URL clicável
@@ -44,6 +45,8 @@ export type AccessEmailInput = {
   /** Vários acessos (um por produto): um botão para cada, identificado pelo título. */
   redirectLinks?: { title: string; url: string }[];
   attachmentNames?: string[];
+  /** Arquivos entregues por link (grandes demais para o e-mail). */
+  downloads?: { fileName: string; url: string }[];
   /** `cid:` no envio real; data URL na pré-visualização. */
   logoSrc: string;
 };
@@ -83,7 +86,19 @@ export function renderAccessEmail(input: AccessEmailInput): {
            <ul style="padding-left: 20px;">${names
              .map(
                (name) =>
-                 `<li style="margin: 4px 0; color: #4c1d95;">${name}</li>`,
+                 `<li style="margin: 4px 0; color: #4c1d95;">${escapeHtml(name)}</li>`,
+             )
+             .join('')}</ul>`
+      : '';
+
+  const downloads = input.downloads ?? [];
+  const downloadList =
+    downloads.length > 0
+      ? `<p style="font-size: 14px; margin: 16px 0 4px;">Arquivos para baixar:</p>
+           <ul style="padding-left: 20px;">${downloads
+             .map(
+               (d) =>
+                 `<li style="margin: 4px 0;"><a href="${escapeHtml(d.url)}" style="color: #6d28d9;">${escapeHtml(d.fileName)}</a></li>`,
              )
              .join('')}</ul>`
       : '';
@@ -100,6 +115,7 @@ export function renderAccessEmail(input: AccessEmailInput): {
               ${bodyHtml}
               ${accessButton}
               ${fileList}
+              ${downloadList}
               <hr style="border: none; border-top: 1px solid #e5e3ff; margin: 24px 0;" />
               <p style="font-size: 12px; color: #9ca3af;">Se você não realizou este pagamento, entre em contato conosco.</p>
             </div>

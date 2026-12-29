@@ -23,7 +23,6 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
 import { createHash } from 'node:crypto';
 import {
   paymentLinkCreated,
@@ -34,6 +33,11 @@ import {
 import { CreatePaymentLinkDto } from '../offer/legacy-dto/create-payment-link.dto';
 import { UpdatePaymentLinkDto } from '../offer/legacy-dto/update-payment-link.dto';
 import { OfferService } from '../offer/offer.service';
+import {
+  deliveryUploadOptions,
+  withDeliveryUpload,
+} from '../offer/delivery-upload';
+import { MAX_FULFILLMENT_FILES } from '../offer/offer-fulfillment';
 import { OfferAssetsService } from '../offer/offer-assets.service';
 import { PlatformAuthGuard } from './platform-auth.guard';
 import type { PlatformContext } from './platform-context.service';
@@ -189,10 +193,7 @@ export class PlatformLinksController {
   @Post('links/:id/files')
   @SetMetadata('platform-operation', 'links:write')
   @UseInterceptors(
-    FilesInterceptor('files', 20, {
-      storage: memoryStorage(),
-      limits: { fileSize: 20 * 1024 * 1024 },
-    }),
+    FilesInterceptor('files', MAX_FULFILLMENT_FILES, deliveryUploadOptions),
   )
   async files(
     @Req() req: Request,
@@ -200,17 +201,14 @@ export class PlatformLinksController {
     @UploadedFiles() files: Express.Multer.File[],
   ) {
     const c = req.platformContext;
-    await this.ownedOffer(c, id);
-    if (!files?.length) throw new BadRequestException('Envie PDFs');
-    for (const file of files)
-      if (
-        file.mimetype !== 'application/pdf' ||
-        file.buffer.subarray(0, 5).toString() !== '%PDF-'
-      )
-        throw new BadRequestException('Apenas PDFs');
-    return this.modules
-      .get(OfferAssetsService, { strict: false })
-      .uploadFiles(this.actor(c), id, files);
+    return withDeliveryUpload(files, async () => {
+      await this.ownedOffer(c, id);
+      if (!files?.length)
+        throw new BadRequestException('Envie ao menos um arquivo');
+      return this.modules
+        .get(OfferAssetsService, { strict: false })
+        .uploadFiles(this.actor(c), id, files);
+    });
   }
 
   @Get('pricing/simulation')

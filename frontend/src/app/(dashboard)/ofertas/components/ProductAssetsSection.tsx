@@ -21,7 +21,7 @@ const sizeLabel = (bytes: number | null) =>
       ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
       : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-/** PDFs entregues ao comprador e imagem exibida no checkout, por produto (`/produtos/:id/...`). */
+/** Arquivos entregues ao comprador e imagem exibida no checkout, por produto (`/produtos/:id/...`). */
 export function ProductAssetsSection({
   productId,
   offerCode = null,
@@ -53,7 +53,7 @@ export function ProductAssetsSection({
   if (!productId)
     return (
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        Salve para anexar PDFs de entrega e a imagem do produto.
+        Salve para anexar os arquivos de entrega e a imagem do produto.
       </p>
     );
 
@@ -106,7 +106,7 @@ export function ProductAssetsSection({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            Arquivos entregues por e-mail (PDF, até 25 MB cada)
+            Arquivos entregues por e-mail (qualquer formato, até 100 MB cada)
           </span>
           <Button
             type="button"
@@ -117,14 +117,13 @@ export function ProductAssetsSection({
             onClick={() => fileInput.current?.click()}
           >
             <Upload aria-hidden className="h-4 w-4" />
-            Enviar PDF
+            Enviar arquivo
           </Button>
           <input
             ref={fileInput}
             type="file"
             multiple
             hidden
-            accept="application/pdf"
             onChange={(event) => upload(event.target.files)}
           />
         </div>

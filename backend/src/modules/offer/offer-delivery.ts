@@ -1,7 +1,11 @@
 import type { Logger } from '@nestjs/common';
-import type { EmailService } from '../../infrastructure/email/email.service';
+import type {
+  EmailAttachment,
+  EmailService,
+} from '../../infrastructure/email/email.service';
 import { DEFAULT_ACCESS_EMAIL_BODY } from '../../infrastructure/email/access-email-template';
 import type { StorageService } from '../../infrastructure/storage/storage.service';
+import { deliveryDownloadUrl } from './delivery-download';
 
 /** Item comprado numa transação de link — enviado aos webhooks para a plataforma saber o que liberar. */
 export type PurchasedItem = {
@@ -25,28 +29,55 @@ export type LinkDelivery = {
   redirectUrl: string | null;
   /** Todos os acessos configurados, um por produto (sem repetir URL). Com mais de um, o e-mail traz um botão para cada. */
   redirects?: { title: string; url: string }[];
-  files: { fileName: string; fileUrl: string }[];
+  files: { fileName: string; fileUrl: string; fileSize?: number }[];
   items: PurchasedItem[];
 };
 
 const DEFAULT_BODY = DEFAULT_ACCESS_EMAIL_BODY;
 
-export async function loadDeliveryAttachments(
+/**
+ * Soma máxima dos anexos de um e-mail. Em base64 vira ~24,6 MB, abaixo dos 25 MB que os
+ * provedores comuns aceitam; o que não cabe vai por link.
+ */
+export const MAX_EMAIL_ATTACHMENTS_BYTES = 18 * 1024 * 1024;
+
+/** Extensões que os provedores de e-mail recusam como anexo (a mensagem inteira voltaria). */
+const BLOCKED_ATTACHMENT =
+  /\.(ade|adp|apk|appx|bat|cab|chm|cmd|com|cpl|dll|dmg|exe|hta|ins|iso|isp|jar|js|jse|lib|lnk|mde|msc|msi|msix|msp|mst|nsh|pif|ps1|rar|scr|sct|shb|sys|vb|vbe|vbs|vhd|vxd|wsc|wsf|wsh|xll|zip|7z)$/i;
+
+/** Separa os arquivos entre anexos e links de download, na ordem recebida. */
+export async function loadDeliveryFiles(
   storage: StorageService | undefined,
   files: LinkDelivery['files'],
+  transactionId: string,
 ) {
-  if (!storage || files.length === 0) return [];
-  return Promise.all(
-    files.map(async (f) => ({
-      filename: f.fileName.replace(/^[a-f0-9]{64}-/, ''),
-      content: (await storage.getReceiptBufferByStoredUrl(f.fileUrl)).buffer,
-    })),
-  );
+  const attachments: EmailAttachment[] = [];
+  const downloads: { fileName: string; url: string }[] = [];
+  if (!storage) return { attachments, downloads };
+  let total = 0;
+  for (const f of files) {
+    const fileName = f.fileName.replace(/^[a-f0-9]{64}-/, '');
+    const fits = (size: number) => total + size <= MAX_EMAIL_ATTACHMENTS_BYTES;
+    if (!BLOCKED_ATTACHMENT.test(fileName) && fits(f.fileSize ?? 0)) {
+      const { buffer } = await storage.getReceiptBufferByStoredUrl(f.fileUrl);
+      // Arquivos antigos não têm o tamanho gravado: confere o real.
+      if (fits(buffer.length)) {
+        total += buffer.length;
+        attachments.push({ filename: fileName, content: buffer });
+        continue;
+      }
+    }
+    downloads.push({
+      fileName,
+      url: deliveryDownloadUrl({ transactionId, fileUrl: f.fileUrl, fileName }),
+    });
+  }
+  return { attachments, downloads };
 }
 
 /**
  * Envia o e-mail de entrega. Mantém o comportamento original do link (mensagem personalizada,
- * só PDFs ou só redirect) e sempre manda e-mail próprio para upsell/downsell com material.
+ * só arquivos ou só redirect) e sempre manda e-mail próprio para upsell/downsell com material.
  */
 export async function sendLinkDelivery(
   deps: { email: EmailService; storage?: StorageService; logger?: Logger },
@@ -59,11 +90,15 @@ export async function sendLinkDelivery(
     );
     return false;
   }
-  const attachments = await loadDeliveryAttachments(deps.storage, d.files);
+  const { attachments, downloads } = await loadDeliveryFiles(
+    deps.storage,
+    d.files,
+    to.transactionId,
+  );
   const customerName = to.name ?? 'Cliente';
 
   const multiRedirect = (d.redirects?.length ?? 0) > 1;
-  if (d.body || d.kind === 'OFFER' || multiRedirect) {
+  if (d.body || d.kind === 'OFFER' || multiRedirect || downloads.length) {
     await deps.email.sendEbookAccessEmail({
       to: to.email,
       customerName,
@@ -72,6 +107,7 @@ export async function sendLinkDelivery(
       redirectUrl: d.redirectUrl,
       ...(multiRedirect ? { redirectLinks: d.redirects } : {}),
       attachments,
+      ...(downloads.length ? { downloads } : {}),
     });
   } else if (attachments.length > 0) {
     await deps.email.sendPaymentLinkFiles({

@@ -22,10 +22,10 @@ import { CurrentUser } from '../../infrastructure/security/decorators/current-us
 import { JwtAuthGuard } from '../../infrastructure/security/guards/jwt-auth.guard';
 import type { JwtPayload } from '../../infrastructure/security/strategies/jwt.strategy';
 import {
-  MAX_FULFILLMENT_FILE_BYTES,
   MAX_FULFILLMENT_FILES,
   MAX_FULFILLMENT_IMAGE_BYTES,
 } from './offer-fulfillment';
+import { deliveryUploadOptions, withDeliveryUpload } from './delivery-upload';
 import { OFFER_IMAGE_MIMES } from './offer-assets.service';
 import type { OfferActor } from './offer.service';
 import {
@@ -101,26 +101,20 @@ export class ProductController {
   }
 
   @Post(':id/arquivos')
-  @ApiOperation({ summary: 'Enviar PDFs entregues ao comprador do produto' })
+  @ApiOperation({
+    summary: 'Enviar arquivos entregues ao comprador do produto',
+  })
   @UseInterceptors(
-    FilesInterceptor('files', MAX_FULFILLMENT_FILES, {
-      storage: memoryStorage(),
-      limits: { fileSize: MAX_FULFILLMENT_FILE_BYTES },
-      fileFilter: (_req, file, cb) =>
-        file.mimetype === 'application/pdf'
-          ? cb(null, true)
-          : cb(
-              new BadRequestException('Apenas arquivos PDF são permitidos'),
-              false,
-            ),
-    }),
+    FilesInterceptor('files', MAX_FULFILLMENT_FILES, deliveryUploadOptions),
   )
   upload(
     @CurrentUser() user: JwtPayload | undefined,
     @Param('id') id: string,
     @UploadedFiles() files: Express.Multer.File[],
   ) {
-    return this.products.uploadFiles(actorOf(user), id, files);
+    return withDeliveryUpload(files, () =>
+      this.products.uploadFiles(actorOf(user), id, files),
+    );
   }
 
   @Delete(':id/arquivos/:fileId')

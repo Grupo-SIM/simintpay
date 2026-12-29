@@ -42,7 +42,7 @@ fontes:
 1. Edite a oferta e abra o bloco **Entrega** ("Configure o redirecionamento e o e-mail enviados após o pagamento.").
 2. **URL de redirecionamento após o pagamento**: ex.: `https://seusite.com/obrigado`.
 3. **Mensagem do e-mail de entrega**: texto enviado ao comprador depois de pago. Há uma **pré-visualização do e-mail** logo abaixo.
-4. **Arquivos entregues por e-mail (PDF, até 25 MB cada)**: botão **Enviar PDF** (aceita vários). Para tirar um arquivo, botão de lixeira ao lado ("Remover NOME").
+4. **Arquivos entregues por e-mail (qualquer formato, até 100 MB cada)**: botão **Enviar arquivo** (aceita vários). Para tirar um arquivo, botão de lixeira ao lado ("Remover NOME").
 5. **Imagem no checkout (PNG, JPG, WEBP ou GIF, até 5 MB)**: **Enviar imagem** / **Trocar imagem** / **Remover**.
 6. **Salvar** a oferta para gravar URL e mensagem. PDFs e imagem são gravados na hora do upload, sem esperar o Salvar.
 
@@ -54,7 +54,8 @@ fontes:
 
 ## Regras e limites
 
-- Até **10 PDFs** por oferta; cada um até **25 MB**; só PDF no campo de arquivos.
+- Até **10 arquivos** por oferta, de qualquer formato (PDF, EPUB, MOBI, ZIP...), cada um até **100 MB**.
+- Os arquivos vão anexados até somarem 18 MB; os que não cabem, e os formatos que provedores de e-mail bloqueiam (ZIP, EXE...), vão como **link de download** no mesmo e-mail. O link para de funcionar se a venda for estornada ou se o arquivo for removido do produto.
 - Imagem: PNG, JPG, WEBP ou GIF, até **5 MB**; aparece no checkout quando a oferta é vendida como bump/upsell/downsell.
 - Mensagem do e-mail: até 20.000 caracteres. URL: até 2048 caracteres, `http` ou `https`, sem usuário/senha e **sem endereços internos** (localhost, redes privadas, `.local`, `.internal`, IPs internos).
 - A entrega é feita na liquidação do pagamento.
@@ -71,13 +72,13 @@ fontes:
 
 ## Perguntas frequentes
 
-**Como entrego um ebook/PDF automaticamente?** Edite a oferta, **Entrega** > **Enviar PDF**. Cada compra aprovada envia o PDF por e-mail.
+**Como entrego um ebook/PDF automaticamente?** Edite a oferta, **Entrega** > **Enviar arquivo**. Cada compra aprovada envia o arquivo por e-mail.
 
 **O comprador diz que não recebeu o e-mail.** Peça para olhar spam; confirme que a compra está aprovada (em **Transações**) e que há mensagem, PDF ou URL configurados. Se tudo estiver certo e o e-mail não chegou, escalar.
 
 **Posso enviar um link em vez de PDF?** Sim: coloque o link na **Mensagem do e-mail de entrega** ou em **URL de redirecionamento após o pagamento**.
 
-**Meu PDF tem mais de 25 MB.** Comprima ou hospede em outro lugar e envie o link na mensagem.
+**Meu arquivo é grande.** Até 100 MB basta enviar normalmente: o comprador recebe um link de download no e-mail. Acima disso, hospede em outro lugar e envie o link na mensagem.
 
 **Por que não consigo subir arquivo ao criar a oferta?** Salve a oferta primeiro; o upload só existe na edição.
 

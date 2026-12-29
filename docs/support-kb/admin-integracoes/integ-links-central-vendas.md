@@ -40,7 +40,7 @@ Criar links de checkout por plataforma, anexar PDFs de entrega e consultar hist�
 
 1. Criar: `POST /platforms/:tag/links` com header **`idempotency-key`** (obrigatório) e corpo no formato `CreatePaymentLinkDto`. Retorna `data` e `checkoutUrl`. Id do link é estável por plataforma + chave.
 2. Consultar/editar: `GET /platforms/:tag/links/:id`, `PATCH /platforms/:tag/links/:id` (isolamento por dono + tag).
-3. Anexar arquivos: `POST /platforms/:tag/links/:id/files` (multipart `files`, apenas PDFs, até 20 MB, máximo 20 por envio; header `x-amount-cents` quando exigido).
+3. Anexar arquivos: `POST /platforms/:tag/links/:id/files` (multipart `files`, qualquer formato, até 100 MB, máximo 10 por oferta; header `x-amount-cents` quando exigido).
 4. Simular preço: `GET /platforms/:tag/pricing/simulation?amountCents=` (`reports:read`), mesma política de juros da criação.
 5. Cobrança canônica vinculada: `POST /platforms/:tag/payments` com `linkId` (link ativo, da plataforma e de mesmo valor).
 6. Histórico: `GET /platforms/:tag/event-history?cursor=` (`events:read`), páginas de 100 snapshots; o stream SSE `/events` continua disponível.
