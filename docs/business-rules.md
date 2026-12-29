@@ -332,6 +332,8 @@ Aliases de criação retornam status financeiro persistido. Resposta `paid` da a
 
 ## Produtos, ofertas e funil
 
+**Marketplace (vendedor como titular)**: em `/platforms/:tag/merchants/:externalMerchantId/{products,offers}` (escopos `catalog:read`/`catalog:write`, nunca padrão) o titular do produto e da oferta é o vendedor vinculado à plataforma, e é ele quem recebe; a oferta leva a tag da plataforma, que define taxas e adquirente. Titular e plataforma vêm da rota e da credencial, nunca do corpo. É a única exceção à regra de que o titular de uma oferta com plataforma é o dono dela.
+
 **Produto** (`Product`) é o item entregável do titular: nome, descrição, imagem, arquivos de qualquer formato, texto do e-mail e redirect. Não confundir com `Platform`, que também é chamada de produto na documentação. O produto tem um **preço padrão** (`Product.amountCents`, em centavos; 0 = sem padrão, só em produtos antigos nunca vendidos). A oferta vende produtos e o funil também; cada vínculo parte desse preço e pode alterá-lo sem mudar o produto.
 
 - **Oferta sem produtos** (cobrança avulsa, ex.: link de pagamento): `products: []` com `amountCents` próprio. Não há `OfferProduct`, entrega nem arquivos; a venda é de um item com o nome da oferta. Uma oferta sem itens continua assim ao ser editada (`amountCents` a reprecifica) e só deixa de ser avulsa quando `products` com itens é enviado.

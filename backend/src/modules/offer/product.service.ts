@@ -72,7 +72,11 @@ export class ProductService {
     @Inject(USER_REPOSITORY) private readonly users: IUserRepository,
   ) {}
 
-  async create(actor: OfferActor, dto: CreateProductDto): Promise<Product> {
+  async create(
+    actor: OfferActor,
+    dto: CreateProductDto,
+    options: { id?: string } = {},
+  ): Promise<Product> {
     const isAdmin = actor.role === 'ADMIN';
     if (!isAdmin && dto.ownerUserId && dto.ownerUserId !== actor.id)
       throw new ForbiddenException('Titular não autorizado');
@@ -82,6 +86,7 @@ export class ProductService {
     assertClientCanCreate(owner);
     return this.prisma.product.create({
       data: {
+        ...(options.id ? { id: options.id } : {}),
         ownerUserId: ownerId,
         name: dto.name.trim(),
         description: dto.description?.trim() || null,

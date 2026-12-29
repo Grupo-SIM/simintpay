@@ -181,6 +181,8 @@ describe('PlatformContextService', () => {
   });
 
   it.each([
+    'catalog:read',
+    'catalog:write',
     'ledger:write',
     'reports:read',
     'sync:run',

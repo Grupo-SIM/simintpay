@@ -231,16 +231,22 @@ export class OfferService {
   async create(
     actor: OfferActor,
     dto: CreateOfferDto,
-    options: { coproduction?: unknown; id?: string } = {},
+    options: {
+      coproduction?: unknown;
+      id?: string;
+      /**
+       * Oferta de um comerciante da plataforma: o titular é o próprio ator, não o dono dela. Só
+       * para chamadores que já validaram o vínculo do comerciante; nunca vem do corpo da API.
+       */
+      merchantPlatformTag?: string;
+    } = {},
   ): Promise<Offer> {
-    const { owner, platformTag, createdByUserId } = await resolveFinancialOwner(
-      this.users,
-      actor.id,
-      {
-        ownerUserId: dto.ownerUserId,
-        platforms: dto.platformTag ? [dto.platformTag] : undefined,
-      },
-    );
+    const { owner, platformTag, createdByUserId } = options.merchantPlatformTag
+      ? await this.merchantOwner(actor, options.merchantPlatformTag)
+      : await resolveFinancialOwner(this.users, actor.id, {
+          ownerUserId: dto.ownerUserId,
+          platforms: dto.platformTag ? [dto.platformTag] : undefined,
+        });
     assertClientCanCreate(owner);
 
     // Itens da oferta: o preço é a soma dos produtos. Sem `products`, o `amountCents` + `name`
@@ -318,6 +324,15 @@ export class OfferService {
       }
     }
     throw new Error('unreachable');
+  }
+
+  private async merchantOwner(actor: OfferActor, platformTag: string) {
+    const owner = await this.users.findById(actor.id);
+    if (!owner || owner.isActive === false || owner.role === 'ADMIN')
+      throw new BadRequestException(
+        'Titular deve ser uma conta não administrativa ativa',
+      );
+    return { owner, platformTag, createdByUserId: actor.id };
   }
 
   async update(
@@ -639,6 +654,13 @@ export class OfferService {
       return null;
     const target =
       dto.platformTag === undefined ? existing.platformTag : dto.platformTag;
+    // Reenviar o destino atual não é reatribuição: vale para a oferta de um comerciante, cujo
+    // titular difere do dono da plataforma.
+    if (
+      (dto.ownerUserId ?? existing.ownerUserId) === existing.ownerUserId &&
+      (target || null) === existing.platformTag
+    )
+      return null;
     const { owner, platformTag } = await resolveFinancialOwner(
       this.users,
       actor.id,

@@ -221,6 +221,8 @@ export class PlatformIntegrationsController {
           .every((scope) =>
             [
               'affiliates:read',
+              'catalog:read',
+              'catalog:write',
               'links:read',
               'links:write',
               'ledger:write',
