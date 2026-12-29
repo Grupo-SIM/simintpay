@@ -34,7 +34,7 @@ const CONSENT_MODES: { value: ConsentMode; label: string; text: string }[] = [
   {
     value: 'unless-rejected',
     label: 'Salvo se recusado',
-    text: 'Envia sempre, menos quando o link traz consent=rejected. Você responde pelo aviso de privacidade ao visitante.',
+    text: 'Envia mesmo sem resposta do visitante, menos quando o link traz consent=rejected. Exige aviso de privacidade e opção de recusa no seu site.',
   },
 ];
 const TONE: Partial<Record<TrackingDelivery['status'], string>> = {
