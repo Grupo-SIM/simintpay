@@ -83,6 +83,14 @@ test('wire format uses basis points and tri-state renewals on offers', () => {
   expect(serializeAffiliates(draft, false).commissionOnRenewals).toBe(false);
 });
 
+test('the owner code sent by the server reaches the agreement', () => {
+  expect(parseAffiliates({ ...saved, ownerCode: 'DONO1234' }).ownerCode).toBe(
+    'DONO1234',
+  );
+  expect(parseAffiliates({ ...saved, ownerCode: null }).ownerCode).toBeNull();
+  expect(() => parseAffiliates({ ...saved, ownerCode: 123 })).toThrow();
+});
+
 test('validation: global fallback, owner, duplicates and link base', () => {
   const base = draftFromAgreement(parseAffiliates(saved), true);
   const opts = { platform: true };

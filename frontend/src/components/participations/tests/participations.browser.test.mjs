@@ -196,6 +196,7 @@ test('one modal without tabs: people list with chips, submodal edit with discard
     const state = {
       co: baseCo([ana(4000)], { mode: 'OWN', effective: null }),
       aff: baseAff([bruno(3000), anaAff(500)], {
+        ownerCode: 'DONO1234',
         inherited: {
           defaultPercentageBps: null,
           commissionOnRenewals: true,
@@ -212,6 +213,14 @@ test('one modal without tabs: people list with chips, submodal edit with discard
     await page.getByText('Coprodutor · Produto 40%').waitFor();
     await page.getByText('Afiliado · Produto 30%', { exact: true }).waitFor();
     await page.getByText('Caio · Afiliado · Produto 5%').waitFor();
+    expect(
+      await page.getByLabel('Código de afiliado do dono').inputValue(),
+    ).toBe('DONO1234');
+    if (process.env.PARTICIPATIONS_SCREENSHOT_CSS)
+      await page.screenshot({
+        path: `${process.env.PARTICIPATIONS_SCREENSHOT_CSS}.owner-code.png`,
+        fullPage: true,
+      });
     // pior caso: 40% + Bruno 30%
     expect(await total(page)).toBe('70%');
     expect(await owner(page)).toBe('30%');

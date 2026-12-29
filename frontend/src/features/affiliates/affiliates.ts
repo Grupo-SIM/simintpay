@@ -47,7 +47,8 @@ export function parseAffiliates(value: unknown): AffiliateAgreement {
     (data.defaultPercentageBps != null &&
       !validBps(data.defaultPercentageBps)) ||
     (data.commissionOnRenewals != null &&
-      typeof data.commissionOnRenewals !== 'boolean')
+      typeof data.commissionOnRenewals !== 'boolean') ||
+    (data.ownerCode != null && typeof data.ownerCode !== 'string')
   )
     throw new Error(
       'O servidor retornou uma configuração de afiliados inválida.',
@@ -90,6 +91,7 @@ export function parseAffiliates(value: unknown): AffiliateAgreement {
     version: Number(data.version),
     defaultPercentageBps: data.defaultPercentageBps ?? null,
     commissionOnRenewals: data.commissionOnRenewals ?? null,
+    ...(data.ownerCode !== undefined ? { ownerCode: data.ownerCode } : {}),
     ...(data.linkBaseUrls !== undefined
       ? { linkBaseUrls: data.linkBaseUrls ?? [] }
       : {}),
