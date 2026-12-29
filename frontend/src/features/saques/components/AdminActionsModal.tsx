@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useApproveSaque, useRejectSaque } from '../hooks/use-saques';
-import { refreshCurrentUser } from '@/hooks/use-current-user';
 import type { Saque } from '../types/saques.types';
 import { formatBRL } from '../utils/saques-format';
 
@@ -47,7 +46,6 @@ export function AdminActionsModal({
             });
             setFile(null);
             onClose();
-            void refreshCurrentUser();
           },
           onError: (err) => {
             toast({
@@ -78,7 +76,6 @@ export function AdminActionsModal({
             });
             setMotivo('');
             onClose();
-            void refreshCurrentUser();
           },
           onError: (err) => {
             toast({

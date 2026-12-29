@@ -55,13 +55,18 @@ export function clearUserCache() {
   cachePromise = null;
 }
 
-/** Revalida o usuário logado (ex.: após saque alterar o saldo da carteira). */
+/** Instâncias montadas do hook: todas precisam receber o usuário revalidado. */
+const listeners = new Set<(user: CurrentUser) => void>();
+
+/** Revalida o usuário logado (ex.: após um saque alterar o saldo) em todas as telas montadas. */
 export async function refreshCurrentUser() {
-  clearUserCache();
-  return fetchCurrentUser().then((u) => {
-    cachedUser = u;
-    return u;
-  });
+  const token = localStorage.getItem('access_token');
+  const user = await fetchCurrentUser();
+  // Falha de rede mantém o usuário atual; troca de sessão durante a busca descarta a resposta.
+  if (!user || localStorage.getItem('access_token') !== token) return;
+  cachedUser = user;
+  cachePromise = Promise.resolve(user);
+  listeners.forEach((listener) => listener(user));
 }
 
 export function useCurrentUser() {
@@ -82,6 +87,11 @@ export function useCurrentUser() {
       setUser(u);
       setLoading(false);
     });
+
+    listeners.add(setUser);
+    return () => {
+      listeners.delete(setUser);
+    };
   }, []);
 
   return { user, loading };

@@ -50,7 +50,17 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
         if (path === '/api/auth/me')
           return route.fulfill({
             json: {
-              data: { id: 'client', isAdmin: false, cpf: '12345678900' },
+              data: {
+                id: 'client',
+                isAdmin: false,
+                cpf: '12345678900',
+                wallet: {
+                  balance: 500,
+                  lockedBalance: requested ? 150 : 0,
+                  availableBalance: requested ? 350 : 500,
+                  netBalance: requested ? 350 : 500,
+                },
+              },
             },
           });
         if (path === '/api/saques/resumo')
@@ -104,6 +114,9 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
       });
 
       await page.goto(`http://127.0.0.1:${server.port}`);
+      const card = (label) =>
+        page.getByText(label, { exact: true }).locator('..');
+      await card('Saldo disponível').getByText('R$ 500,00').waitFor();
       await page.getByRole('button', { name: 'Solicitar saque' }).click();
       await page.getByText('Saldo disponível: R$ 500,00').waitFor();
       await page.getByPlaceholder('0,00').fill('15000');
@@ -118,6 +131,13 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
       await notice.waitFor();
       expect(await notice.textContent()).toMatch(/R\$\s146,50/);
       expect(requested.valor).toBe(150);
+      // The balance cards must drop without reloading the page.
+      await card('Saldo disponível')
+        .getByText('R$ 350,00')
+        .waitFor({ timeout: 5000 });
+      await card('Saldo em processamento')
+        .getByText('R$ 150,00')
+        .waitFor({ timeout: 5000 });
       if (process.env.SAQUES_SCREENSHOT_DIR)
         await page.screenshot({
           path: `${process.env.SAQUES_SCREENSHOT_DIR}/saques-${width}.png`,

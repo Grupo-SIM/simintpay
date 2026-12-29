@@ -5,6 +5,7 @@ import {
   createApiClient,
   getDefaultApiBaseUrl,
 } from '@/services/api/api.client';
+import { refreshCurrentUser } from '@/hooks/use-current-user';
 import {
   listSaques,
   listSaquesAdmin,
@@ -120,6 +121,7 @@ export function useRequestSaque() {
       requestSaque(makeApiClient(), input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['saques'] });
+      void refreshCurrentUser();
     },
   });
 }

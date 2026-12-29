@@ -6,7 +6,7 @@ import { AlertCircle } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { useCurrentUser, refreshCurrentUser } from '@/hooks/use-current-user';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { formatDocument } from '@/lib/utils';
 import { useRequestSaque, useSaquesSummary } from '../hooks/use-saques';
 import { formatBRL } from '../utils/saques-format';
@@ -72,7 +72,6 @@ export function RequestSaqueModal({
             description: `Seu saque de ${formatBRL(res.data.valorBruto - res.data.taxa)} foi enviado para análise.`,
           });
           handleClose();
-          void refreshCurrentUser();
         },
         onError: (err: unknown) => {
           const message =
