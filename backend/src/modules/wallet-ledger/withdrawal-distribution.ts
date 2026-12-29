@@ -8,7 +8,7 @@ import { applyWalletEntry } from './wallet-ledger';
 type Client = Prisma.TransactionClient;
 
 export type WithdrawalShare = {
-  /** Canonical platform tag; null only with `unidentified` (the "Transferências" bucket) or a legacy undistributed log. */
+  /** Canonical platform tag; null only with `unidentified` (the "Outros" bucket) or a legacy undistributed log. */
   platformTag: string | null;
   unidentified: boolean;
   amount: Prisma.Decimal;
@@ -66,7 +66,7 @@ export async function distributeWithdrawal(
 
 /**
  * Splits an administrative debit without a platform like a general withdrawal, but only up to the balance the
- * platforms have: a debit may leave the account negative, and that excess belongs to no platform ("Transferências").
+ * platforms have: a debit may leave the account negative, and that excess belongs to no platform ("Outros").
  */
 export function allocateDebitCents(
   debitCents: number,
