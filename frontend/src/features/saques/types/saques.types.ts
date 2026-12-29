@@ -55,6 +55,8 @@ export type SaquePendente = {
   id: string;
   valor: number;
   valorBruto: number;
+  /** Valor a receber, já descontada a taxa de saque. */
+  valorLiquido: number;
   criadoEm: string;
 };
 

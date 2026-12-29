@@ -494,7 +494,7 @@ function SaquesContent() {
             <div>
               <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
                 Saque em análise —{' '}
-                {formatBRL(pendingData.saquePendente.valorBruto)}
+                {formatBRL(pendingData.saquePendente.valorLiquido)}
               </p>
               <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400/80">
                 Solicitado em {formatDate(pendingData.saquePendente.criadoEm)}.

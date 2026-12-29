@@ -69,7 +69,7 @@ export function RequestSaqueModal({
           toast({
             type: 'success',
             title: 'Saque solicitado!',
-            description: `Seu saque de ${formatBRL(res.data.valorBruto)} foi enviado para análise.`,
+            description: `Seu saque de ${formatBRL(res.data.valorBruto - res.data.taxa)} foi enviado para análise.`,
           });
           handleClose();
         },
