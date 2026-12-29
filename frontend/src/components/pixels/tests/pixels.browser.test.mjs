@@ -726,7 +726,7 @@ test('platform owner picks checkout events and consent (no off switch), sees del
       const save = page.getByRole('button', { name: 'Salvar rastreio' });
       await save.waitFor();
       expect(await save.isDisabled()).toBe(true);
-      expect(await page.getByRole('switch').count()).toBe(9);
+      expect(await page.getByRole('switch').count()).toBe(10);
       await page.getByRole('switch', { name: 'PIX gerado' }).click();
       await page.getByRole('switch', { name: 'Abriu o checkout' }).click();
       await page.getByRole('radio', { name: 'Salvo se recusado' }).check();
