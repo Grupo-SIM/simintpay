@@ -97,6 +97,10 @@ export class ListTransactionsUseCase {
 
     const q = input.query.q?.trim();
     if (q) {
+      const valorDigits = q.replace(/\D/g, '');
+      const valorConditions = valorDigits
+        ? valorAmountFilters(valorDigits)
+        : [];
       and.push({
         OR: [
           { id: { contains: q, mode: Prisma.QueryMode.insensitive } },
@@ -133,6 +137,7 @@ export class ListTransactionsUseCase {
           ...(q.replace(/\D/g, '') && /^[\d\s./-]+$/.test(q)
             ? [{ customerDocument: { contains: q.replace(/\D/g, '') } }]
             : []),
+          ...valorConditions,
         ],
       });
     }
@@ -333,4 +338,27 @@ export class ListTransactionsUseCase {
       limit,
     };
   }
+}
+
+/**
+ * Converte dígitos de um termo de busca nos valores monetários equivalentes,
+ * tratando vírgula/ponto decimal de forma flexível.
+ *
+ * Exemplo: "640" gera [640, 64, 6.4, 0.64], então uma busca por "640" casa com
+ * valores armazenados como 640,00 / 64,0 / 6,40 / 0,64, independentemente de
+ * o usuário ter digitado vírgula ou ponto como separador decimal.
+ */
+function valorAmountFilters(digits: string): Prisma.TransactionWhereInput[] {
+  const n = Number(digits);
+  if (!Number.isFinite(n) || n === 0) return [];
+
+  const candidates = new Set<number>();
+  let value = n;
+  // O valor inteiro e seus deslocamentos da vírgula decimal (até 3 casas).
+  for (let i = 0; i < 4; i++) {
+    candidates.add(Math.round(value * 100) / 100);
+    value /= 10;
+  }
+
+  return [{ amount: { in: [...candidates] } }];
 }

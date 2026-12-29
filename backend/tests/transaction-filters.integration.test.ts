@@ -133,4 +133,33 @@ describe('transaction filter transport and ledger integration', () => {
       request({ dataInicio: '2026-10-31', dataFim: '2026-10-01' }),
     ).rejects.toThrow('Data inicial');
   });
+
+  test('search by valor matches the same amount with any decimal placement', async () => {
+    // '640', '6,40' e '64,0' são a mesma quantidade (640) apenas com a
+    // vírgula/ponto decimal em posições diferentes, então devem gerar os
+    // mesmos candidatos de amount.
+    const plain = await request({ q: '640' });
+    const withComma = await request({ q: '6,40' });
+    const shifted = await request({ q: '64,0' });
+
+    const amountFilter = (predicates: any[]) => {
+      const serialized = JSON.stringify(predicates);
+      const match = serialized.match(/"amount":\{"in":\[([^\]]+)\]}/);
+      return match ? match[1] : null;
+    };
+
+    expect(amountFilter(plain.predicates)).toBe('640,64,6.4,0.64');
+    expect(amountFilter(withComma.predicates)).toBe('640,64,6.4,0.64');
+    expect(amountFilter(shifted.predicates)).toBe('640,64,6.4,0.64');
+
+    // Assim, buscar por "640" casa com valores armazenados como 640,00 /
+    // 64,0 / 6,40.
+    expect(JSON.stringify(plain.predicates)).toContain('"amount"');
+    expect(JSON.stringify(plain.predicates)).toContain('"in"');
+  });
+
+  test('non-numeric search does not add an amount filter', async () => {
+    const { predicates } = await request({ q: 'fulano da silva' });
+    expect(JSON.stringify(predicates)).not.toContain('"amount"');
+  });
 });
