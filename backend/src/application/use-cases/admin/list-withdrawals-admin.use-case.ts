@@ -46,6 +46,7 @@ export class ListWithdrawalsAdminUseCase {
     moduleSlug?: string;
     userId?: string;
     search?: string;
+    semComprovante?: 'com' | 'sem' | 'all';
   }) {
     const skip = (input.page - 1) * input.pageSize;
 
@@ -89,6 +90,12 @@ export class ListWithdrawalsAdminUseCase {
           },
         ],
       });
+    }
+
+    if (input.semComprovante === 'sem') {
+      andConditions.push({ receiptImage: null });
+    } else if (input.semComprovante === 'com') {
+      andConditions.push({ receiptImage: { not: null } });
     }
 
     const where = {

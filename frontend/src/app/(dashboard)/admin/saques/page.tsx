@@ -69,6 +69,9 @@ function AdminSaquesContent() {
   const [moduloFilter, setModuloFilter] = useState(
     () => searchParams.get('search') ?? '',
   );
+  const [semComprovanteFilter, setSemComprovanteFilter] = useState(
+    () => searchParams.get('semComprovante') ?? 'all',
+  );
   const [dateRange, setDateRange] = useState<DateRange>(() =>
     parseDateRangeFromYmd(
       searchParams.get('dataInicio') || undefined,
@@ -118,6 +121,7 @@ function AdminSaquesContent() {
     setPage(Number(searchParams.get('page') ?? 1));
     setStatusFilter(searchParams.get('status') ?? 'all');
     setModuloFilter(searchParams.get('search') ?? '');
+    setSemComprovanteFilter(searchParams.get('semComprovante') ?? 'all');
     setDateRange(
       parseDateRangeFromYmd(
         searchParams.get('dataInicio') || undefined,
@@ -169,6 +173,9 @@ function AdminSaquesContent() {
     () => ({
       ...queryParams,
       search: searchParams.get('search') || undefined,
+      semComprovante:
+        (searchParams.get('semComprovante') as
+          'com' | 'sem' | 'all' | undefined) || 'all',
     }),
     [queryParams, searchParams],
   );
@@ -507,6 +514,24 @@ function AdminSaquesContent() {
               { value: 'REJEITADO', label: 'Recusado' },
             ]}
           />
+          <Dropdown
+            label="Comprovante:"
+            value={semComprovanteFilter}
+            onChange={(v) => {
+              setSemComprovanteFilter(v);
+              setPage(1);
+              updateUrl({
+                semComprovante: v !== 'all' ? v : undefined,
+              });
+            }}
+            theme={fieldTheme}
+            variant="navbar"
+            options={[
+              { value: 'all', label: 'Todos' },
+              { value: 'sem', label: 'Sem comprovante' },
+              { value: 'com', label: 'Com comprovante' },
+            ]}
+          />
           <Input
             label="Pesquisar:"
             placeholder="Nome ou email..."
@@ -527,6 +552,7 @@ function AdminSaquesContent() {
             onClick={() => {
               setStatusFilter('all');
               setModuloFilter('');
+              setSemComprovanteFilter('all');
               setDateRange({ start: null, end: null });
               setPage(1);
               router.push(pathname);

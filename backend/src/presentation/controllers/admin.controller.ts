@@ -5101,6 +5101,12 @@ export class AdminController {
     required: false,
     description: 'Buscar por id, nome ou email do usuário',
   })
+  @ApiQuery({
+    name: 'semComprovante',
+    required: false,
+    enum: ['com', 'sem', 'all'],
+    description: 'Filtrar por presença de comprovante',
+  })
   async saques(
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
@@ -5108,6 +5114,7 @@ export class AdminController {
     @Query('modulo') modulo?: string,
     @Query('userId') userId?: string,
     @Query('search') search?: string,
+    @Query('semComprovante') semComprovante?: 'com' | 'sem' | 'all',
   ) {
     return this.listWithdrawalsAdmin.execute({
       page: Number(page),
@@ -5116,6 +5123,7 @@ export class AdminController {
       moduleSlug: modulo,
       userId,
       search,
+      semComprovante,
     });
   }
 

@@ -66,6 +66,8 @@ export type ListSaquesQuery = {
   dateRange?: string;
   dataInicio?: string;
   dataFim?: string;
+  /** Admin: filtra saques com ou sem comprovante ("com" | "sem" | "all") */
+  semComprovante?: 'com' | 'sem' | 'all';
 };
 
 export type RequestSaqueResult = {

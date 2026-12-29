@@ -36,6 +36,7 @@ export async function listSaquesAdmin(
     status: dated.status,
     modulo: dated.modulo,
     search: dated.search,
+    semComprovante: dated.semComprovante,
     dataInicio: dated.dataInicio,
     dataFim: dated.dataFim,
     dateRange: dated.dateRange,
