@@ -1164,7 +1164,7 @@ function TransacoesContent() {
           )}
           <Input
             label="Buscar transação:"
-            placeholder="ID, referência ou descrição"
+            placeholder="ID, referência, descrição ou valor"
             value={codigoTransacao}
             onChange={setCodigoTransacao}
             theme={fieldTheme}
