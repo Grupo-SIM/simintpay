@@ -156,10 +156,15 @@ function refreshCacheAsync(): void {
   });
 }
 
+/** Mesma normalização de tags de plataforma usada no registro e nas transações (caixa alta, `_` → `-`). */
 export function canonicalPlatformTaxaTag(tag: string): string {
-  const u = String(tag || '').toUpperCase();
+  const u = String(tag || '')
+    .trim()
+    .toUpperCase();
   if (u === 'EBOOKSIM') return 'EBOOK';
-  return u;
+  // Escopos de cliente/usuário carregam e-mail/UUID e não são plataformas.
+  if (/^(CLIENT|USER):/.test(u)) return u;
+  return u.replace(/_/g, '-');
 }
 
 /** Prefixo de tag para taxa personalizada por cliente (e-mail) na SIM INT PAY (GLOBAL). */

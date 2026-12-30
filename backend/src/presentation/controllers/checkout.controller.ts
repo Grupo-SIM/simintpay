@@ -1,4 +1,3 @@
-import { domRealApiUrl } from '../../infrastructure/http/dom-api-url';
 import { parseGatewayPixExpire } from '../../infrastructure/http/dom-pix-expire';
 import { legacyOriginOf } from '../../modules/offer/offer-legacy-origin';
 import {
@@ -14,6 +13,11 @@ import { recoverEbookPayment } from '../../modules/platform-core/ebook-recovery'
 import { timingSafeEqual } from 'node:crypto';
 import { findOfferByCodeOrId } from '../../modules/offer/find-offer-by-code-or-id';
 import { transactionPlatformTagData } from '../../modules/platform-core/transaction-platform';
+import { postDomCheckout } from '../../modules/unified-platform/payments/dom-checkout.acquirer';
+import {
+  canonicalPlatformTaxaTag,
+  isDomCashbackActive,
+} from '../../modules/platform-taxas/platform-taxas.store';
 import {
   loadChargePolicy,
   quoteFinancialCharge,
@@ -224,8 +228,9 @@ export class CheckoutController {
 
     // Loja/tenant desta cobrança — também decide a adquirente (DOM por padrão).
     const storeSlug = String(body.store || 'ebook').toLowerCase();
+    const storeTag = canonicalPlatformTaxaTag(storeSlug);
     const financialQuote = quoteFinancialCharge(
-      await loadChargePolicy(this.prisma, storeSlug.toUpperCase()),
+      await loadChargePolicy(this.prisma, storeTag),
       price,
       'PIX',
     );
@@ -252,11 +257,8 @@ export class CheckoutController {
 
     // Se não encontrou transação existente, cria uma nova com userId genérico da plataforma
     if (!transaction) {
-      const store = String(body.store || 'ebook').toUpperCase();
-      const tenantTag = store || 'EBOOK';
-
       // Usuário genérico por plataforma para transações sem usuário autenticado
-      const platformUserId = getPlatformOwnerId(tenantTag);
+      const platformUserId = getPlatformOwnerId(storeTag);
       if (!platformUserId)
         throw new BadRequestException('Plataforma sem dono ativo cadastrado');
 
@@ -281,8 +283,8 @@ export class CheckoutController {
           totalFee: new Prisma.Decimal(totalFee),
           acquirerFee: new Prisma.Decimal(domFee),
           platformFee: new Prisma.Decimal(platformFee),
-          ...transactionPlatformTagData(tenantTag),
-          description: `${description} [TENANT:${tenantTag}]${orderNumber ? ` [ORDER:${orderNumber}]` : ''}`,
+          ...transactionPlatformTagData(storeTag),
+          description: `${description} [TENANT:${storeTag}]${orderNumber ? ` [ORDER:${orderNumber}]` : ''}`,
           customerName: body.name.trim(),
           customerEmail: body.email.trim(),
           customerDocument: body.document.replace(/\D/g, ''),
@@ -305,6 +307,7 @@ export class CheckoutController {
           financialQuote,
         );
     const payment = await gateway.createPixCheckout(gatewayToken, {
+      cashbackDisabled: !isDomCashbackActive(storeTag),
       codExternal: transaction.id,
       amount: financialQuote?.totalAmount ?? price,
       description,
@@ -446,7 +449,7 @@ export class CheckoutController {
     if (!Number.isFinite(price) || price <= 0)
       throw new BadRequestException('Valor inválido');
 
-    const store = String(body.store || 'GLOBAL').toUpperCase();
+    const store = canonicalPlatformTaxaTag(String(body.store || 'GLOBAL'));
     // Aceita qualquer plataforma configurada; CARDMACHINE sem tag específica cai em GLOBAL
     const tenantTag = store === 'CARDMACHINE' ? 'GLOBAL' : store;
     if (tenantTag !== 'GLOBAL' && !getRegisteredPlatform(tenantTag))
@@ -531,7 +534,7 @@ export class CheckoutController {
       throw new BadRequestException('Documento é obrigatório');
 
     const n = Math.min(Math.max(Number(body.installments) || 1, 1), 12);
-    const store = String(body.store || 'ebook').toUpperCase();
+    const store = canonicalPlatformTaxaTag(String(body.store || 'ebook'));
     const tenantTag = store === 'CARDMACHINE' ? 'GLOBAL' : store;
     if (tenantTag !== 'GLOBAL' && !getRegisteredPlatform(tenantTag))
       throw new BadRequestException('Plataforma não cadastrada');
@@ -615,8 +618,7 @@ export class CheckoutController {
           transaction.id,
           financialQuote,
         );
-    // Chamar DOM API diretamente para criar transação de cartão
-    const domUrl = `${domRealApiUrl()}/transactions`;
+    // Cria a transação de cartão na DOM; o escopo do cashback segue a tag da loja.
     const domBody = {
       cod_external: transaction.id,
       customer: {
@@ -645,17 +647,13 @@ export class CheckoutController {
       },
     };
 
-    const domResponse = await fetch(domUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${domToken}`,
-        accept: 'application/json',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(domBody),
-    });
-
-    const domData = await domResponse.json();
+    const domResponse = await postDomCheckout(domToken, domBody, tenantTag);
+    const domData = domResponse.data as {
+      message?: string;
+      id?: string;
+      status?: string;
+      data?: { id?: string; status?: string };
+    } | null;
     if (!domResponse.ok) {
       throw new BadRequestException(
         domData?.message || 'Erro ao processar pagamento no gateway',
@@ -816,13 +814,14 @@ export class CheckoutController {
       'Taxas de checkout para o comprador e vendedor de uma plataforma (público)',
   })
   async getCcRates(@Param('tag') tag: string) {
-    const context = await loadChargePolicy(this.prisma, tag.toUpperCase());
+    const canonicalTag = canonicalPlatformTaxaTag(tag);
+    const context = await loadChargePolicy(this.prisma, canonicalTag);
     const quotes = Array.from({ length: 12 }, (_, i) =>
       quoteFinancialCharge(context, 100, 'CREDIT_CARD', i + 1),
     );
     if (quotes.some(Boolean)) {
       return {
-        tag: tag.toUpperCase(),
+        tag: canonicalTag,
         version: context.policy.version,
         installments: quotes.map((quote, i) => {
           const key = `${context.acquirer}/CREDIT_CARD/ONLINE/${i + 1}`;

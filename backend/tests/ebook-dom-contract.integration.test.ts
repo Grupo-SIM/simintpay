@@ -15,6 +15,7 @@ import { parseDomEventTimestamp } from '../src/infrastructure/http/dom-event-tim
 import { EbookReceiptOutboxService } from '../src/modules/platform-core/ebook-receipt-outbox.service';
 import { initializePlatformRegistryCache } from '../src/modules/module.registry';
 import { initializePlatformIntegrationsCache } from '../src/modules/platform-integrations/platform-integrations.store';
+import { initializePlatformTaxasCache } from '../src/modules/platform-taxas/platform-taxas.store';
 import { emptyPolicy } from '../src/modules/financial-policy/financial-policy';
 
 /**
@@ -138,6 +139,7 @@ beforeAll(async () => {
     });
   await initializePlatformIntegrationsCache(db);
   await initializePlatformRegistryCache(db);
+  await initializePlatformTaxasCache(db);
 });
 afterAll(async () => {
   delete process.env.DOM_REAL_API_URL;
@@ -197,7 +199,72 @@ run('card charges the DOM selected by DOM_REAL_API_URL', async () => {
     auth: 'Bearer local-fake-token',
   });
   expect(domHits[0].body.payment.payment_method).toBe('credit_card');
+  // Cashback is off for the EBOOK platform, so the charge must declare it per transaction.
+  expect(domHits[0].body.payment.cashback_disabled).toBe(true);
   expect(result.id.startsWith('fake-dom-')).toBe(true);
+});
+
+run('public card and pix honor the platform cashback scope', async () => {
+  const setCashback = async (active: boolean) => {
+    await db!.platformTaxaOverride.upsert({
+      where: {
+        tag_key: { tag: 'EBOOK', key: 'CASHBACK_DOM_ATIVO' },
+      },
+      create: {
+        tag: 'EBOOK',
+        key: 'CASHBACK_DOM_ATIVO',
+        value: active ? 1 : 0,
+      },
+      update: { value: active ? 1 : 0 },
+    });
+    await initializePlatformTaxasCache(db);
+  };
+  try {
+    await setCashback(true);
+    domHits.length = 0;
+    await controller().createPublicCard({
+      ...person,
+      price: 120,
+      description: 'Ebook',
+      holder_name: 'Buyer',
+      token: 'tok',
+      bin: '411111',
+      brand: 'visa',
+      installments: 1,
+    } as any);
+    expect(domHits[0].body.payment.cashback_disabled).toBeUndefined();
+    await controller().createPublicPix({
+      ...person,
+      price: 120,
+      description: 'Ebook',
+    } as any);
+    expect(domHits[1].body.payment.cashback_disabled).toBeUndefined();
+
+    await setCashback(false);
+    domHits.length = 0;
+    await controller().createPublicCard({
+      ...person,
+      price: 120,
+      description: 'Ebook',
+      holder_name: 'Buyer',
+      token: 'tok',
+      bin: '411111',
+      brand: 'visa',
+      installments: 1,
+    } as any);
+    expect(domHits[0].body.payment.cashback_disabled).toBe(true);
+    await controller().createPublicPix({
+      ...person,
+      price: 120,
+      description: 'Ebook',
+    } as any);
+    expect(domHits[1].body.payment.cashback_disabled).toBe(true);
+  } finally {
+    await db!.platformTaxaOverride.deleteMany({
+      where: { tag: 'EBOOK', key: 'CASHBACK_DOM_ATIVO' },
+    });
+    await initializePlatformTaxasCache(db);
+  }
 });
 
 run(

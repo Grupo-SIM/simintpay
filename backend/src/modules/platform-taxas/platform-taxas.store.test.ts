@@ -5,6 +5,8 @@ import {
   getPlatformTaxaEffective,
   getPlatformTaxaSource,
   patchPlatformOverrides,
+  canonicalPlatformTaxaTag,
+  isDomCashbackActive,
 } from './platform-taxas.store';
 import { PLATFORM_TAXA_DEFAULTS } from './platform-taxas.keys';
 import { initializePlatformRegistryCache } from '../module.registry';
@@ -98,5 +100,22 @@ describe('database-only fee inheritance', () => {
         patchPlatformOverrides('ATLAS', { [key]: 0.1 }),
       ).rejects.toThrow('Taxa legada');
     }
+  });
+  test('canonical platform tag treats underscore and hyphen as the same platform', async () => {
+    expect(canonicalPlatformTaxaTag('zero_grau')).toBe('ZERO-GRAU');
+    expect(canonicalPlatformTaxaTag('EBOOKSIM')).toBe('EBOOK');
+    expect(canonicalPlatformTaxaTag('USER:01A1_2')).toBe('USER:01A1_2');
+    await initializePlatformTaxasCache({
+      ...client,
+      platformTaxaOverride: {
+        findMany: async () => [
+          { tag: 'ZERO-GRAU', key: 'CASHBACK_DOM_ATIVO', value: 1 },
+        ],
+      },
+    } as never);
+    expect(isDomCashbackActive('ZERO_GRAU')).toBe(true);
+    expect(getPlatformTaxaSource('ZERO_GRAU', 'CASHBACK_DOM_ATIVO')).toBe(
+      'override',
+    );
   });
 });
