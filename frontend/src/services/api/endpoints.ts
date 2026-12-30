@@ -198,7 +198,6 @@ export const endpoints = {
         `/admin/acquirer-withdrawals/${encodeURIComponent(id)}`,
     },
     transacoesDom: '/admin/transacoes-dom',
-    maquinetas: '/admin/maquinetas',
     criarConta: '/admin/criar-conta',
     cobrancas: {
       clientes: '/admin/cobrancas/clientes',
