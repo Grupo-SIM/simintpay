@@ -1,0 +1,152 @@
+# Guia de integração de plataformas
+
+Como ligar um sistema (marketplace, loja, SaaS) à SimIntPay. Vale para qualquer plataforma nova; o EbookSim é a referência de marketplace. Casos próprios: [Delivery](delivery-canonical-integration.md) e [vendas, eventos e links](../central-sales-api.md).
+
+## Divisão de responsabilidades
+
+| Fica na SimIntPay                              | Fica na plataforma                                                |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| Preço, "de", parcelas, meios de pagamento      | Dados do domínio (no EbookSim: editora, categoria, vídeo, autor…) |
+| Produto entregável: arquivos, e-mail de acesso | Vitrine, busca, avaliações, biblioteca do comprador               |
+| Oferta, order bump, upsell e downsell          | Vínculo entre o item do domínio e os ids da SimIntPay             |
+| Checkout, cobrança, estorno, taxas             | Liberação e revogação de acesso a partir dos eventos              |
+| Coprodução, afiliados, carteira e saque        | Quem pode se afiliar e onde o link é divulgado                    |
+
+Diretrizes:
+
+1. **Um dono por dado.** Não copie preço, comissão ou funil para editar nos dois lados. Cópia para vitrine é só leitura e atualizada pela resposta da API.
+2. **Só o servidor chama a SimIntPay.** O token nunca chega ao navegador ou aplicativo; o front fala com o backend da plataforma, que valida a sessão e o dono do item.
+3. **O checkout é o da SimIntPay.** Não recrie formulário de pagamento nem calcule taxa ou juros.
+4. **Pagamento confirmado é evento assinado, nunca redirect.** A volta do comprador ao site não prova pagamento.
+5. **Valores em centavos inteiros** e percentuais em pontos-base (`1000` = 10%).
+
+## 1. Credencial
+
+O admin cria a plataforma, com dono e tag. O token de integração (`INBOUND_TOKEN`) vai no header `x-access-token`. Guarde-o no cofre de segredos do backend.
+
+Peça só os escopos usados. `INBOUND_OPERATIONS` **substitui** os padrões, então liste todos:
+
+| Uso                                  | Escopos                            |
+| ------------------------------------ | ---------------------------------- |
+| Cadastrar vendedores                 | `merchants:manage`                 |
+| Produtos, ofertas, funil e afiliação | `catalog:read`, `catalog:write`    |
+| Saldo e saque                        | `finance:read`, `finance:withdraw` |
+| Reler eventos perdidos               | `events:read`                      |
+
+## 2. Quem recebe
+
+- **Venda própria:** a plataforma vende em nome do dono dela; use os links em [central-sales-api](../central-sales-api.md).
+- **Marketplace:** cada vendedor é um comerciante e titular das próprias ofertas. O resto deste guia trata deste caso.
+
+Cadastre o vendedor antes do primeiro produto. A chamada é idempotente:
+
+```http
+PUT /platforms/:tag/merchants/:vendedor
+{ "cnpj": "CPF ou CNPJ", "legalName": "Nome", "email": "vendedor@exemplo.com" }
+```
+
+`:vendedor` é um id estável seu (o EbookSim usa CPF/CNPJ só com dígitos). `adoptByEmail` vincula uma conta existente sem documento; envie apenas com e-mail já verificado.
+
+## 3. Produto e oferta
+
+Rotas sob `/platforms/:tag/merchants/:vendedor`. Titular e plataforma vêm da rota e da credencial; no corpo são recusados.
+
+| Rota                                          | Uso                                               |
+| --------------------------------------------- | ------------------------------------------------- |
+| `POST products`, `GET`/`PATCH products/:id`   | Item entregável                                   |
+| `POST products/:id/files` (multipart `files`) | Qualquer formato, até 100 MB cada, 10 por produto |
+| `DELETE products/:id/files/:fileId`           | Remove um arquivo                                 |
+| `POST products/:id/image` (multipart `file`)  | PNG, JPG, WEBP ou GIF                             |
+| `POST offers`, `GET`/`PATCH offers/:id`       | O que é vendido; a resposta traz `checkoutUrl`    |
+| `PUT offers/:id/affiliation`                  | Comissão dos afiliados nesta oferta               |
+| `POST affiliate`                              | Vendedor entra no programa de afiliados           |
+
+Modelagem recomendada: **um produto por item entregável e uma oferta por item à venda**. Um combo é uma oferta com vários produtos, não um produto novo.
+
+```json
+{
+  "name": "Combo Receitas",
+  "acceptedMethods": ["PIX", "CREDIT_CARD"],
+  "maxInstallments": 6,
+  "products": [
+    { "productId": "A", "amountCents": 2990, "originalAmountCents": 4990 },
+    { "productId": "B", "amountCents": 1990 }
+  ],
+  "funnel": [
+    {
+      "role": "BUMP",
+      "productId": "C",
+      "amountCents": 990,
+      "headline": "Leve também"
+    },
+    {
+      "role": "UPSELL",
+      "productId": "D",
+      "amountCents": 1490,
+      "countdownSeconds": 600
+    },
+    { "role": "DOWNSELL", "productId": "D2", "amountCents": 990 }
+  ]
+}
+```
+
+- O preço da oferta é a soma dos itens; `originalAmountCents` ("de") precisa ser maior que o preço e nunca é cobrado.
+- Funil: até 5 bumps, 1 upsell e 1 downsell. Downsell exige upsell e um produto não se repete. `funnel` é a lista completa: enviar `[]` a apaga.
+- `countdownSeconds` (30 a 3600) só em upsell/downsell; `headline` até 120 caracteres.
+- Há um valor mínimo por oferta, calculado das taxas vigentes. Mostre a mensagem do 400 em vez de fixar o número no seu código.
+- Item gratuito não passa pela SimIntPay.
+- Arquivos que não cabem no e-mail ou que provedores bloqueiam (ex.: ZIP) seguem como link de download, válido enquanto a venda estiver paga.
+
+## 4. Abrir o checkout
+
+Redirecione para o `checkoutUrl` da oferta. Parâmetros aceitos: `aff` (código do afiliado) e rastreio (`utm_*`, `src`, `fbclid`…). Nada enviado por ali muda preço ou comissão.
+
+## 5. Afiliados
+
+- O vendedor que entra no programa (`POST affiliate`) recebe **um código por plataforma**, que vale em todas as ofertas abertas. Repetir a chamada devolve o mesmo código.
+- O percentual é **da oferta**: `PUT offers/:id/affiliation` com `{ "percentageBps": 3000 }`. `null` fecha a oferta aos afiliados.
+- A comissão incide sobre o líquido após taxas e sai da parte do vendedor. Deixe essa base clara na sua tela.
+- O próprio vendedor e o comprador que usa o próprio código não geram comissão.
+- Coprodutores e participações na margem são configurados no painel. Regras completas em [afiliados](../afiliados.md).
+
+## 6. Eventos
+
+Configure `WEBHOOK_URL` (HTTPS) e `WEBHOOK_SECRET` na plataforma. Para cada entrega:
+
+1. Calcule o HMAC-SHA256 hexadecimal do **corpo bruto** e compare, em tempo constante, com `x-simintpay-signature`.
+2. Ignore `eventId` já processado; grave-o na mesma transação da liberação de acesso.
+3. Responda 2xx só depois de gravar. Outro status ou demora acima de 10 s gera nova tentativa.
+
+| Evento                                          | Ação                                                   |
+| ----------------------------------------------- | ------------------------------------------------------ |
+| `purchase_approved`                             | Libera **cada** `items[].productId` ao `customerEmail` |
+| `purchase_refunded`, `chargeback`               | Revoga o acesso daquela venda                          |
+| `purchase_partially_refunded`                   | Registra; não revoga sozinho                           |
+| `refund_requested`                              | Venda em disputa; decida se suspende                   |
+| `pix_generated`, `pix_expired`, `card_declined` | Recuperação de venda; nunca libera                     |
+
+Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell/downsell chegam como outra venda. `orderId` identifica a venda e liga o estorno à liberação. Os eventos são montados a cada 30 segundos; para recuperar falhas, leia `GET /platforms/:tag/event-history?cursor=`.
+
+## 7. Repetição e erros
+
+- `POST products` e `POST offers` exigem `idempotency-key` (até 128 caracteres). Use uma chave derivada do seu item, como `livro-42`, e não um valor aleatório por tentativa. Repetir devolve o registro existente **sem** aplicar o corpo novo; para alterar, use `PATCH`.
+- 400: dado inválido, mostre a mensagem. 401/403: token ou escopo. 404: vendedor não cadastrado ou item de outro vendedor. 409: conflito, releia antes de repetir. 5xx ou timeout: repita com a mesma chave.
+- Grave os ids retornados junto do seu item antes de seguir para o próximo passo.
+
+## 8. Migrar um sistema que já vende
+
+1. Cadastre os vendedores e crie produtos e ofertas, sem mudar o checkout.
+2. Confira preço, arquivos e percentual item a item.
+3. Ligue o recebimento de eventos e valide com uma compra real de valor baixo.
+4. Vire o botão de compra por item ou por vendedor, com volta possível.
+5. Mantenha o fluxo antigo até as vendas pendentes, garantias e estornos terminarem. Uma venda pertence a um só fluxo: nunca lance comissão nos dois.
+
+## Antes de ir ao ar
+
+- [ ] Token só no servidor e escopos mínimos listados
+- [ ] Vendedor A não lê nem altera item do vendedor B
+- [ ] Assinatura inválida é recusada e evento repetido não duplica acesso
+- [ ] Bump, upsell e downsell liberam os produtos certos
+- [ ] Estorno revoga o acesso
+- [ ] Venda com e sem `aff` confere com a carteira do vendedor e a do afiliado
+- [ ] Arquivo grande e arquivo bloqueado por e-mail chegam como link

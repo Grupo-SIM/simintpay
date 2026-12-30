@@ -50,7 +50,7 @@ CI uses the template's graph-based affected-package detector for type checks, bu
 
 See [deployment guide](docs/deployment.md). Production configuration contains no embedded credentials. API startup only starts the server; production migrations run in the Compose `migrate` service before it, while baseline reconciliation and seeding require explicit operator actions.
 
-[Business rules](docs/business-rules.md) · [Canonical Delivery integration](docs/guides/delivery-canonical-integration.md)
+[Business rules](docs/business-rules.md) · [Platform integration](docs/guides/platform-integration.md) · [Canonical Delivery integration](docs/guides/delivery-canonical-integration.md)
 
 Checkout setup and public build-time API variables: [checkout guide](checkout/README.md). `bun dev` runs both workspaces. Checkout declares backend as a development dependency; its local Turbo configuration waits for backend OpenAPI export and runs backend dev alongside checkout. `bun turbo -F checkout dev` follows the same dependencies without workspace-specific root aliases. Export runs offline in Nest preview mode and writes `backend/out/openapi.json`.
 

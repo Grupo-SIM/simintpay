@@ -332,7 +332,7 @@ Aliases de criação retornam status financeiro persistido. Resposta `paid` da a
 
 ## Produtos, ofertas e funil
 
-**Marketplace (vendedor como titular)**: em `/platforms/:tag/merchants/:externalMerchantId/{products,offers}` (escopos `catalog:read`/`catalog:write`, nunca padrão) o titular do produto e da oferta é o vendedor vinculado à plataforma, e é ele quem recebe; a oferta leva a tag da plataforma, que define taxas e adquirente. Titular e plataforma vêm da rota e da credencial, nunca do corpo. É a única exceção à regra de que o titular de uma oferta com plataforma é o dono dela.
+**Marketplace (vendedor como titular)**: em `/platforms/:tag/merchants/:externalMerchantId/{products,offers}` (escopos `catalog:read`/`catalog:write`, nunca padrão) o titular do produto e da oferta é o vendedor vinculado à plataforma, e é ele quem recebe; a oferta leva a tag da plataforma, que define taxas e adquirente. Titular e plataforma vêm da rota e da credencial, nunca do corpo. É a única exceção à regra de que o titular de uma oferta com plataforma é o dono dela. As vendas dessas ofertas entram nos eventos da plataforma, com o `productId` de cada item. Ver [guia de integração](guides/platform-integration.md).
 
 **Produto** (`Product`) é o item entregável do titular: nome, descrição, imagem, arquivos de qualquer formato, texto do e-mail e redirect. Não confundir com `Platform`, que também é chamada de produto na documentação. O produto tem um **preço padrão** (`Product.amountCents`, em centavos; 0 = sem padrão, só em produtos antigos nunca vendidos). A oferta vende produtos e o funil também; cada vínculo parte desse preço e pode alterá-lo sem mudar o produto.
 
