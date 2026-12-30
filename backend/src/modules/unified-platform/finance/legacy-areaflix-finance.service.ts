@@ -49,15 +49,6 @@ export class InternalAreaflixFinanceService {
       availableBalance: Number(Math.max(0, balance - locked).toFixed(2)),
     };
   }
-  async accountStatus(cpf: string, _internalToken?: string) {
-    void _internalToken;
-    const userIds = await this.resolveUserIdsByDoc(cpf);
-    return {
-      accountExists: userIds.length > 0,
-      minimumWithdrawalAmount: areaflixWithdrawMin(),
-      withdrawalFeeBrl: areaflixWithdrawFee(),
-    };
-  }
   async withdrawals(
     cpf: string,
     page = '1',

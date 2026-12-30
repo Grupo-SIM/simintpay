@@ -3,7 +3,6 @@ import { initializePlatformRegistryCache } from '../../module.registry';
 import { calculateSellerNetValue } from '../../../application/helpers/transaction-fee.helper';
 import { beforeAll, afterEach, expect, mock, test } from 'bun:test';
 import { PlatformSubscriptionCapabilitiesService } from '../../platform-core/platform-subscription-capabilities.service';
-import { InternalPagatgFinanceService } from './legacy-pagatg-finance.service';
 import { PlatformFinanceService } from './platform-finance.service';
 import { initializePlatformTaxasCache } from '../../platform-taxas/platform-taxas.store';
 beforeAll(async () =>
@@ -42,24 +41,11 @@ function fixture() {
     $transaction: async (f: any) => f(prisma),
   };
   const finance = new PlatformFinanceService(prisma);
-  return {
-    prisma,
-    finance,
-    alias: new InternalPagatgFinanceService(prisma, {} as any, finance),
-  };
+  return { prisma, finance };
 }
-test('PAGATG alias reais and canonical cents produce equivalent ledger and credit', async () => {
-  const old = fixture(),
-    canonical = fixture();
-  const alias = await old.alias.recordTransaction({
-    cpf: '12345678901',
-    domPaymentId: 'invoice',
-    amount: 12.34,
-    netAmount: 12,
-    planDescription: 'Plano',
-    paymentMethod: 'PIX',
-  });
-  const result = await canonical.finance.importEntry(
+test('PAGATG payment import writes the ledger entry and credits the net amount', async () => {
+  const { finance, prisma } = fixture();
+  const result = await finance.importEntry(
     { id: 'platform', tag: 'PAGATG', ownerUserId: 'owner', acquirer: 'DOM' },
     {
       referenceId: 'invoice',
@@ -70,24 +56,19 @@ test('PAGATG alias reais and canonical cents produce equivalent ledger and credi
       description: 'Plano',
     },
   );
-  expect(alias).toEqual(result);
-  const a = old.prisma.transaction.create.mock.calls[0][0].data;
-  const b = canonical.prisma.transaction.create.mock.calls[0][0].data;
-  for (const key of [
-    'userId',
-    'domPaymentId',
-    'status',
-    'paymentMethod',
-    'acquirer',
-  ])
-    expect(a[key]).toEqual(b[key]);
-  for (const key of ['amount', 'netAmount', 'totalFee'])
-    expect(a[key].toString()).toEqual(b[key].toString());
+  expect(result).toMatchObject({ success: true, created: true });
+  const row = prisma.transaction.create.mock.calls[0][0].data;
+  expect(row).toMatchObject({
+    userId: 'owner',
+    status: 'COMPLETED',
+    paymentMethod: 'PIX',
+    acquirer: 'DOM',
+  });
+  expect(Number(row.amount)).toBe(12.34);
+  expect(Number(row.netAmount)).toBe(12);
   expect(
-    old.prisma.balanceLog.create.mock.calls[0][0].data.balanceDelta.toString(),
-  ).toEqual(
-    canonical.prisma.balanceLog.create.mock.calls[0][0].data.balanceDelta.toString(),
-  );
+    Number(prisma.balanceLog.create.mock.calls[0][0].data.balanceDelta),
+  ).toBe(12);
 });
 test('plan mirror rejects global code owned by another product', async () => {
   const { prisma, finance } = fixture();
@@ -106,16 +87,15 @@ test('plan mirror rejects global code owned by another product', async () => {
   expect(prisma.offer.update).not.toHaveBeenCalled();
 });
 
-test('existing Pagatg plan import equals the alias import without creating provider subscriptions', async () => {
-  const old = fixture(),
-    current = fixture();
+test('existing Pagatg plan import creates the offer without creating provider subscriptions', async () => {
+  const current = fixture();
   const context = {
     id: 'platform',
     tag: 'PAGATG',
     ownerUserId: 'owner',
     acquirer: 'DOM' as const,
   };
-  for (const f of [old, current]) {
+  for (const f of [current]) {
     f.prisma.platform.findUnique = async () => ({
       ...context,
       isActive: true,
@@ -131,14 +111,6 @@ test('existing Pagatg plan import equals the alias import without creating provi
     { resolve: async () => context } as any,
     { get: () => current.finance } as any,
   );
-  const before = await old.alias.upsertPlan({
-    cpf: '12345678901',
-    code: 'existing',
-    name: 'Plano',
-    price: 12.34,
-    type: 'MENSAL',
-    domPlanId: 'provider',
-  });
   const after = await canonical.importPlan(context, {
     code: 'existing',
     name: 'Plano',
@@ -146,10 +118,9 @@ test('existing Pagatg plan import equals the alias import without creating provi
     type: 'MONTHLY',
     externalPlanId: 'provider',
   });
-  expect(after).toEqual(before);
-  const a = old.prisma.offer.create.mock.calls[0][0].data,
-    b = current.prisma.offer.create.mock.calls[0][0].data;
-  expect(a).toEqual(b);
+  expect(after).toBeDefined();
+  const b = current.prisma.offer.create.mock.calls[0][0].data;
+  expect(b.code).toBe('existing');
   expect(b.platformTag).toBe('PAGATG');
   expect(b.ownerUserId).toBe('owner');
   await expect(

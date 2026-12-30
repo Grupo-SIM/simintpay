@@ -17,12 +17,6 @@ import {
 export class InternalAtlasFinanceController {
   constructor(private readonly finance: InternalAtlasFinanceService) {}
 
-  @Get('health')
-  @SetMetadata('legacy-public', true)
-  async health() {
-    return this.finance.health();
-  }
-
   @Get('summary')
   async summary(
     @Query('cpf') cpf: string,

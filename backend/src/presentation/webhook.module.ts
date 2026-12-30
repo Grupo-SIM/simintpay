@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { WebhookController } from './controllers/webhook.controller';
-import { InternalReconcileController } from './controllers/internal-reconcile.controller';
 import { RabbitMqModule } from '../infrastructure/queue/rabbitmq.module';
 import { ZeroGrauNotificationConsumer } from '../infrastructure/queue/consumers/zero-grau-notification.consumer';
 import { WebhookConsumer } from '../infrastructure/queue/consumers/webhook.consumer';
@@ -33,7 +32,7 @@ import { CheckoutModule } from './checkout.module';
     ApiDomModule,
     CheckoutModule,
   ],
-  controllers: [WebhookController, InternalReconcileController],
+  controllers: [WebhookController],
   providers: [
     ProcessWebhookUseCase,
     ProcessDomWebhookUseCase,

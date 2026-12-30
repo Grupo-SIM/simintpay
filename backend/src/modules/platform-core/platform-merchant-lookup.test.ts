@@ -54,11 +54,7 @@ test('legacy namespace shared by two products is rejected', async () => {
   });
 });
 
-test('merchant payment status alias and canonical preserve scoped historical financial owner', async () => {
-  const { IntegrationPaymentService } =
-    await import('../integrations/integration-payment.service');
-  const { IntegrationFinanceService } =
-    await import('../integrations/integration-finance.service');
+test('merchant payment status preserves scoped historical financial owner', async () => {
   const { PlatformMerchantsService } =
     await import('./platform-merchants.service');
   const { PlatformFinanceService } =
@@ -93,41 +89,24 @@ test('merchant payment status alias and canonical preserve scoped historical fin
     q.where.integrationKey_externalMerchantId?.integrationKey === 'platform:p'
       ? null
       : merchant;
-  const reconcile = {
-    reconcilePayment: async (id: string, userId: string) => ({
-      paymentId: id,
-      status: 'COMPLETED',
-      userId,
-    }),
-  };
   const previousDomToken = process.env.DOM_TOKEN;
   process.env.DOM_TOKEN = 'mock-only';
   try {
-    const legacy = new IntegrationPaymentService(
-      p,
-      new IntegrationFinanceService(p),
-      reconcile as any,
-    );
     const canonical = new PlatformMerchantsService(
       p,
       {} as any,
       new PlatformFinanceService(p),
     );
-    const old = await legacy.status('old-key', 'external', 'remote');
     const current = await canonical.payment(context, 'external', 'remote');
     expect(current).toMatchObject({
       transactionId: 'local',
-      paymentId: old.paymentId,
-      status: old.status,
+      paymentId: 'remote',
+      status: 'COMPLETED',
       amountCents: 1234,
       coproductionCents: 0,
     });
     expect(payment.userId).toBe('seller');
     payment.platformTag = 'OTHER';
-    expect(await legacy.status('old-key', 'external', 'remote')).toEqual({
-      paymentId: 'remote',
-      status: 'NOT_FOUND',
-    });
     await expect(
       canonical.payment(context, 'external', 'remote'),
     ).rejects.toThrow('Pagamento não encontrado');

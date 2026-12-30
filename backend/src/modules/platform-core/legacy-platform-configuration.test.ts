@@ -33,13 +33,12 @@ function fixture() {
 }
 test('legacy platform fee configuration preserves raw decimal rates and delegates unchanged', async () => {
   const { controller, platformTaxas } = fixture();
-  expect(await controller.listPlatformTaxas()).toEqual({
-    tags: undefined,
-    data: { TAXA_SAQUE_EXTRA: 2, TAXA_SAQUE_PERCENT: 0.01 },
-  });
   expect(
     await controller.getPlatformTaxasByTag('CLIENT:client@example.com'),
-  ).toMatchObject({ tags: ['CLIENT:client@example.com'] });
+  ).toEqual({
+    tags: ['CLIENT:client@example.com'],
+    data: { TAXA_SAQUE_EXTRA: 2, TAXA_SAQUE_PERCENT: 0.01 },
+  });
   const body = { TAXA_SAQUE_EXTRA: 0.29, TAXA_SAQUE_PERCENT: 0.01 };
   expect(await controller.patchPlatformTaxas('SHOP', body)).toEqual({
     tag: 'SHOP',

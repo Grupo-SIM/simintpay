@@ -23,15 +23,6 @@ export class InternalAreaflixFinanceController {
     return this.finance.wallet(cpf, internalToken);
   }
 
-  /** Verifica se existe conta simpay com o CPF/CNPJ informado (para liberar saques). */
-  @Get('account')
-  async accountStatus(
-    @Query('cpf') cpf: string,
-    @Headers('x-internal-token') internalToken?: string,
-  ) {
-    return this.finance.accountStatus(cpf, internalToken);
-  }
-
   @Get('withdrawals')
   async withdrawals(
     @Query('cpf') cpf: string,

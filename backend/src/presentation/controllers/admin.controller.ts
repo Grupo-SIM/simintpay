@@ -4459,19 +4459,6 @@ export class AdminController {
     };
   }
 
-  @Get('plataformas/saldos-resumo')
-  @UseGuards(JwtAuthGuard)
-  @ApiOperation({
-    summary:
-      'Saldo disponível (ao vivo) por plataforma — cards de "Saldos por Plataforma".',
-  })
-  async getPlataformasSaldosResumo() {
-    return new PlatformAdministrationService(
-      this.prisma,
-      this.paymentGateway,
-    ).getPlataformasSaldosResumo();
-  }
-
   @Get('relatorios/transacoes-por-status')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
@@ -6208,19 +6195,6 @@ export class AdminController {
     };
   }
 
-  // ──────────── PLATAFORMAS ────────────
-
-  @Get('plataformas/taxas')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
-  @ApiOperation({
-    summary:
-      'Custos SimIntPay por plataforma cadastrada (banco e padrão global)',
-  })
-  async listPlatformTaxas() {
-    return this.platformTaxas.getTaxasResponse();
-  }
-
   @Patch('plataformas/taxas/:tag')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN)
@@ -7040,98 +7014,6 @@ export class AdminController {
     ).listPlataformas();
   }
 
-  @Get('plataformas/atlas/breakdown')
-  @UseGuards(JwtAuthGuard)
-  @ApiOperation({
-    summary: 'Breakdown de receita Atlas: domínios vs hospedagem, por produto',
-  })
-  @ApiQuery({ name: 'dataInicio', required: false })
-  @ApiQuery({ name: 'dataFim', required: false })
-  async getAtlasBreakdown(
-    @Query('dataInicio') dataInicio?: string,
-    @Query('dataFim') dataFim?: string,
-  ) {
-    return new PlatformAdministrationService(
-      this.prisma,
-      this.paymentGateway,
-    ).getAtlasBreakdown(dataInicio, dataFim);
-  }
-
-  @Get('plataformas/:tag/distribuicao-metodo')
-  @UseGuards(JwtAuthGuard)
-  @ApiOperation({
-    summary:
-      'Distribuição de pagamentos por método para uma plataforma (COMPLETED)',
-  })
-  @ApiQuery({ name: 'dataInicio', required: false })
-  @ApiQuery({ name: 'dataFim', required: false })
-  async getPlataformaDistribuicaoMetodo(
-    @Param('tag') tag: string,
-    @Query('dataInicio') dataInicio?: string,
-    @Query('dataFim') dataFim?: string,
-  ) {
-    return new PlatformAdministrationService(
-      this.prisma,
-      this.paymentGateway,
-    ).getPlataformaDistribuicaoMetodo(tag, dataInicio, dataFim);
-  }
-
-  @Get('plataformas/:tag/transacoes')
-  @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Listar transações de uma plataforma (por tag)' })
-  @ApiQuery({ name: 'page', required: false })
-  @ApiQuery({ name: 'pageSize', required: false })
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'dataInicio', required: false })
-  @ApiQuery({ name: 'dataFim', required: false })
-  @ApiQuery({ name: 'codigoTransacao', required: false })
-  @ApiQuery({ name: 'codigoReferencia', required: false })
-  @ApiQuery({ name: 'compradorNome', required: false })
-  @ApiQuery({ name: 'compradorDocumento', required: false })
-  @ApiQuery({ name: 'compradorEmail', required: false })
-  @ApiQuery({ name: 'periodType', required: false })
-  @ApiQuery({
-    name: 'metodoPagamento',
-    required: false,
-    description: 'PIX | CREDIT_CARD | DEBIT_CARD',
-  })
-  async listPlataformaTransacoes(
-    @Param('tag') tag: string,
-    @Query('page') page = '1',
-    @Query('pageSize') pageSize = '20',
-    @Query('status') status?: string,
-    @Query('dataInicio') dataInicio?: string,
-    @Query('dataFim') dataFim?: string,
-    @Query('codigoTransacao') codigoTransacao?: string,
-    @Query('codigoReferencia') codigoReferencia?: string,
-    @Query('compradorNome') compradorNome?: string,
-    @Query('compradorDocumento') compradorDocumento?: string,
-    @Query('compradorEmail') compradorEmail?: string,
-    @Query('periodType') periodType?: string,
-    @Query('tipoTransacao') tipoTransacao?: string,
-    @Query('metodoPagamento') metodoPagamento?: string,
-  ) {
-    return new PlatformAdministrationService(
-      this.prisma,
-      this.paymentGateway,
-    ).listPlataformaTransacoes(
-      tag,
-      page,
-      pageSize,
-      status,
-      dataInicio,
-      dataFim,
-      codigoTransacao,
-      codigoReferencia,
-      compradorNome,
-      compradorDocumento,
-      compradorEmail,
-      periodType,
-      tipoTransacao,
-      metodoPagamento,
-    );
-  }
-
   @Post('withdrawals/approve-all')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN)
@@ -7516,25 +7398,11 @@ export class AdminController {
     };
   }
 
-  @Get('relatorios/plataforma-consolidado')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
-  @ApiOperation({
-    summary: 'Breakdown DOM/SimIntPay de uma plataforma (exceto ATLAS)',
-  })
-  @ApiQuery({ name: 'tag', required: true })
-  @ApiQuery({ name: 'startDate', required: false })
-  @ApiQuery({ name: 'endDate', required: false })
-  @ApiQuery({
-    name: 'metodoPagamento',
-    required: false,
-    description: 'PIX | CREDIT_CARD | DEBIT_CARD',
-  })
-  async getPlataformaConsolidado(
-    @Query('tag') tagParam?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('metodoPagamento') metodoPagamento?: string,
+  private async getPlataformaConsolidado(
+    tagParam?: string,
+    startDate?: string,
+    endDate?: string,
+    metodoPagamento?: string,
     allowAtlasInternally = false,
   ) {
     return new PlatformAdministrationService(

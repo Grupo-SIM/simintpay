@@ -5,46 +5,22 @@ import { initializePlatformTaxasCache } from '../../platform-taxas/platform-taxa
 import { platformWithdrawalQuote } from '../platform-withdrawal.adapter';
 import { InternalAtlasFinanceService } from '../../unified-platform/finance/legacy-atlas-finance.service';
 import { InternalAtlasFinanceController } from '../../../presentation/controllers/internal-atlas-finance.controller';
-import { InternalBosqueFinanceService } from '../../unified-platform/finance/legacy-bosque-finance.service';
-import { InternalBosqueFinanceController } from '../../../presentation/controllers/internal-bosque-finance.controller';
-import { InternalRenovadaFinanceService } from '../../unified-platform/finance/legacy-renovada-finance.service';
-import { InternalRenovadaFinanceController } from '../../../presentation/controllers/internal-renovada-finance.controller';
-import { InternalPagatgFinanceService } from '../../unified-platform/finance/legacy-pagatg-finance.service';
-import { InternalPagatgFinanceController } from '../../../presentation/controllers/internal-pagatg-finance.controller';
 import { InternalAreaflixFinanceService } from '../../unified-platform/finance/legacy-areaflix-finance.service';
 import { InternalAreaflixFinanceController } from '../../../presentation/controllers/internal-areaflix-finance.controller';
 const definitions = [
-  ['ATLAS', InternalAtlasFinanceService, InternalAtlasFinanceController, true],
-  [
-    'BOSQUE',
-    InternalBosqueFinanceService,
-    InternalBosqueFinanceController,
-    true,
-  ],
-  [
-    'RENOVADA',
-    InternalRenovadaFinanceService,
-    InternalRenovadaFinanceController,
-    true,
-  ],
-  [
-    'PAGATG',
-    InternalPagatgFinanceService,
-    InternalPagatgFinanceController,
-    false,
-  ],
+  ['ATLAS', InternalAtlasFinanceService, InternalAtlasFinanceController],
   [
     'AREAFLIX',
     InternalAreaflixFinanceService,
     InternalAreaflixFinanceController,
-    true,
   ],
 ] as const;
+const products = ['ATLAS', 'AREAFLIX', 'BOSQUE', 'RENOVADA', 'PAGATG'];
 beforeEach(async () =>
   initializePlatformTaxasCache({
     platformTaxaOverride: {
       findMany: async () =>
-        definitions.flatMap(([tag]) => [
+        products.flatMap((tag) => [
           { tag, key: 'TAXA_SAQUE_EXTRA', value: 3.5 },
           { tag, key: 'SAQUE_MIN', value: 100 },
         ]),
@@ -56,7 +32,7 @@ afterEach(async () =>
     platformTaxaOverride: { findMany: async () => [] },
   } as any),
 );
-function fixture(tag: string, Service: any, Controller: any) {
+function fixture(tag: string, Service?: any, Controller?: any) {
   const context = {
     id: 'product',
     tag,
@@ -100,20 +76,36 @@ function fixture(tag: string, Service: any, Controller: any) {
     $transaction: async (fn: any) => fn(p),
   };
   const finance = new PlatformFinanceService(p);
-  const service =
-    tag === 'EBOOK' || tag === 'PAGATG'
-      ? new Service(p, {}, finance)
-      : new Service(p, finance);
-  return { p, platform, finance, controller: new Controller(service), context };
+  const controller = Service && new Controller(new Service(p, finance));
+  return { p, platform, finance, controller, context };
 }
-for (const [tag, Service, Controller, reserves] of definitions) {
+for (const tag of products)
+  test(`${tag} canonical withdrawal records gross, fee and net and reserves once`, async () => {
+    const f = fixture(tag);
+    // The PAGATG minimum applies to the net amount, so the fee goes on top.
+    const gross = tag === 'PAGATG' ? 10350 : 10000;
+    const result = await f.finance.requestWithdrawal(f.context, {
+      amountCents: gross,
+      pixKey: ' key ',
+      idempotencyKey: 'request',
+    });
+    expect(result).toMatchObject({
+      grossAmountCents: gross,
+      amountCents: gross - 350,
+      feeCents: 350,
+    });
+    const row = f.p.withdrawRequest.create.mock.calls[0][0].data;
+    expect(row).toMatchObject({ userId: 'owner', acquirer: 'DOM' });
+    expect(row.platform).toBe(tag);
+    expect(f.p.balanceLog.create).toHaveBeenCalledTimes(1);
+    expect(f.p.wallet.updateMany).not.toHaveBeenCalled();
+  });
+for (const [tag, Service, Controller] of definitions) {
   test(`${tag} withdrawal alias and canonical persist same amounts, fees and registered acquirer`, async () => {
     const a = fixture(tag, Service, Controller),
       b = fixture(tag, Service, Controller);
     const legacyAmount = 100;
-    const netBasis = tag === 'EBOOK' || tag === 'PAGATG';
-    // Percentage withdrawal fee is no longer editable (always 0): net basis adds only the fixed fee.
-    const grossCents = netBasis ? 10350 : 10000;
+    const grossCents = 10000;
     const alias = await a.controller.requestWithdraw({
       cpf: '12345678901',
       userId: 'owner',
@@ -137,9 +129,8 @@ for (const [tag, Service, Controller, reserves] of definitions) {
     expect(current.acquirer).toBe('DOM');
     expect(canonical.grossAmountCents).toBe(grossCents);
     expect(canonical.amountCents + canonical.feeCents).toBe(grossCents);
-    // Legacy no-reservation policies remain confined to inventoried aliases (Atlas reserves: affiliates own their wallet).
     // The wallet is moved by the BalanceLog trigger: a reservation is one WITHDRAW_REQUESTED row.
-    expect(a.p.balanceLog.create).toHaveBeenCalledTimes(reserves ? 1 : 0);
+    expect(a.p.balanceLog.create).toHaveBeenCalledTimes(1);
     expect(b.p.balanceLog.create).toHaveBeenCalledTimes(1);
     expect(b.p.wallet.updateMany).not.toHaveBeenCalled();
   });

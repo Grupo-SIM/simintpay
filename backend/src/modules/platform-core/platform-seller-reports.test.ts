@@ -1,7 +1,6 @@
 import { expect, mock, test } from 'bun:test';
 import { Prisma } from '@prisma/client';
 import { PlatformSellerReports } from './platform-seller-reports';
-import { PlatformDashboardController } from '../renovada/controllers/renovada-dashboard.controller';
 import { PlatformReportProjectionsController } from './platform-report-projections.controller';
 function fixture() {
   const context = {
@@ -41,9 +40,9 @@ function fixture() {
   };
   return { context, platform, prisma };
 }
-test('generic seller listing alias and canonical share scope and monetary units', async () => {
+test('generic seller listing and canonical share scope and monetary units', async () => {
   const { context, prisma } = fixture();
-  const alias = new PlatformDashboardController({} as any, prisma);
+  const alias = new PlatformSellerReports(prisma);
   const canonical = new PlatformReportProjectionsController(prisma, {} as any);
   const old = await alias.getActiveSellers(
     'SHOP',
@@ -94,7 +93,7 @@ test('multiple products expose shared stored owner wallet without recalculating 
   });
 });
 
-test('generic seller stats alias equals scoped canonical projection with real subscriber query', async () => {
+test('generic seller stats equal scoped canonical projection with real subscriber query', async () => {
   const f = fixture();
   f.context.tag = 'AREAFLIX';
   f.platform.tag = 'AREAFLIX';
@@ -109,10 +108,7 @@ test('generic seller stats alias equals scoped canonical projection with real su
             { customerEmail: 'expired@example.com' },
           ],
   };
-  const old = await new PlatformDashboardController(
-    {} as any,
-    p,
-  ).getSellerStats('AREAFLIX');
+  const old = await new PlatformSellerReports(p).getSellerStats('AREAFLIX');
   const current = await new PlatformReportProjectionsController(
     p,
     {} as any,

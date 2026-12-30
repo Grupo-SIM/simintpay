@@ -103,7 +103,7 @@ function fixture() {
     core: new PlatformAdministrationService(p, {} as any),
   };
 }
-test('administrative platform listing and balances preserve actual persisted projections', async () => {
+test('administrative platform listing preserves actual persisted projections', async () => {
   const f = fixture();
   expect(await f.alias.listPlataformas()).toEqual(
     await f.core.listPlataformas(),
@@ -113,25 +113,10 @@ test('administrative platform listing and balances preserve actual persisted pro
     plansCount: 2,
     transactionsCount: 1,
   });
-  expect(await f.alias.getPlataformasSaldosResumo()).toEqual({
-    resumo: [
-      {
-        platform: 'atlas',
-        ownerUserId: 'owner',
-        totalDisponivel: null,
-        totalSaldoAtribuido: 123.45,
-        availabilityStatus: 'not-independent',
-        walletScope: 'beneficiary-platform-attribution',
-        attributionStatus: 'complete',
-        totalBloqueado: 1.23,
-        contas: 1,
-      },
-    ],
-  });
 });
 test('administrative method distribution and Atlas breakdown match canonical amounts and decimal rates', async () => {
   const f = fixture();
-  const old = await f.alias.getPlataformaDistribuicaoMetodo('ATLAS');
+  const old = await f.core.getPlataformaDistribuicaoMetodo('ATLAS');
   const current = await f.canonical.paymentMethods({
     platformContext: f.context,
   });
@@ -143,7 +128,7 @@ test('administrative method distribution and Atlas breakdown match canonical amo
       rate: percentual / 100,
     })),
   );
-  const breakdown = await f.alias.getAtlasBreakdown();
+  const breakdown = await f.core.getAtlasBreakdown();
   const result = await f.canonical.atlasProducts({
     platformContext: f.context,
   });
@@ -157,7 +142,7 @@ test('administrative method distribution and Atlas breakdown match canonical amo
 });
 test('administrative transaction detail projections preserve counts and legacy units', async () => {
   const f = fixture();
-  const transactions = await f.alias.listPlataformaTransacoes('ATLAS');
+  const transactions = await f.core.listPlataformaTransacoes('ATLAS');
   const details = await f.canonical.transactionDetails({
     platformContext: f.context,
   });

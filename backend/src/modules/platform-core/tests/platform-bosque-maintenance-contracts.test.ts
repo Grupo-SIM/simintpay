@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { Prisma } from '@prisma/client';
-import { InternalBosqueFinanceService } from '../../unified-platform/finance/legacy-bosque-finance.service';
-import { InternalBosqueFinanceController } from '../../../presentation/controllers/internal-bosque-finance.controller';
-import { PlatformFinanceService } from '../../unified-platform/finance/platform-finance.service';
 import { PlatformMaintenanceService } from '../../unified-platform/finance/platform-maintenance.service';
 import { initializePlatformTaxasCache } from '../../platform-taxas/platform-taxas.store';
 
@@ -77,134 +74,85 @@ function fixture() {
       return fn(p);
     },
   };
-  const finance = new PlatformFinanceService(p);
   return {
     state,
     p,
     context,
-    alias: new InternalBosqueFinanceController(
-      new InternalBosqueFinanceService(p, finance),
-    ),
     core: new PlatformMaintenanceService(p),
   };
 }
-test('Bosque baseline alias and canonical cents append same accounting deduction without moving cash wallet', async () => {
-  const a = fixture(),
-    b = fixture();
-  const old = await a.alias.zerarDisponivel({
-    userId: 'owner',
-    valor: 30,
+const baseline = (f: ReturnType<typeof fixture>, amountCents: number) =>
+  f.core.run(f.context, 'baseline', {
+    amountCents,
     reason: 'Liquidação externa',
   });
-  const current = await b.core.run(b.context, 'baseline', {
-    amountCents: 3000,
-    reason: 'Liquidação externa',
-  });
-  expect(old).toMatchObject({
-    success: true,
-    antes: 100,
-    abatido: 30,
-    depois: 70,
-  });
-  expect(current).toMatchObject({
+test('Bosque baseline appends an accounting deduction without moving the cash wallet', async () => {
+  const f = fixture();
+  expect(await baseline(f, 3000)).toMatchObject({
     beforeAvailableCents: 10000,
     appliedCents: 3000,
     afterAvailableCents: 7000,
   });
-  expect(a.p.withdrawRequest.create.mock.calls).toEqual(
-    b.p.withdrawRequest.create.mock.calls,
-  );
-  expect(a.p.balanceLog.create.mock.calls).toEqual(
-    b.p.balanceLog.create.mock.calls,
-  );
-  expect(a.p.wallet.updateMany).not.toHaveBeenCalled();
-  expect(b.p.wallet.updateMany).not.toHaveBeenCalled();
+  expect(f.p.withdrawRequest.create).toHaveBeenCalledTimes(1);
+  expect(f.state.withdrawn).toBe(30);
+  expect(f.p.wallet.updateMany).not.toHaveBeenCalled();
 });
 test('Bosque baseline recalculates inside transaction and repeated request cannot over-deduct', async () => {
   const f = fixture();
   f.state.concurrentEarned = 40;
-  expect(
-    await f.alias.zerarDisponivel({ userId: 'owner', valor: 100 }),
-  ).toMatchObject({ antes: 40, abatido: 40, depois: 0 });
-  expect(
-    await f.alias.zerarDisponivel({ userId: 'owner', valor: 100 }),
-  ).toMatchObject({ antes: 0, depois: 0 });
+  expect(await baseline(f, 10000)).toMatchObject({
+    beforeAvailableCents: 4000,
+    appliedCents: 4000,
+    afterAvailableCents: 0,
+  });
+  expect(await baseline(f, 10000)).toMatchObject({
+    beforeAvailableCents: 0,
+    afterAvailableCents: 0,
+  });
   expect(f.p.withdrawRequest.create).toHaveBeenCalledTimes(1);
   expect(f.state.withdrawn).toBe(40);
 });
 test('Bosque baseline consumed before transaction creates no withdrawal or audit', async () => {
   const f = fixture();
   f.state.concurrentEarned = 0;
-  expect(await f.alias.zerarDisponivel({ userId: 'owner' })).toMatchObject({
-    antes: 0,
-    depois: 0,
+  expect(await baseline(f, 10000)).toMatchObject({
+    beforeAvailableCents: 0,
+    afterAvailableCents: 0,
   });
   expect(f.p.withdrawRequest.create).not.toHaveBeenCalled();
   expect(f.p.balanceLog.create).not.toHaveBeenCalled();
 });
-test('Bosque fixed-balance alias and canonical cents persist same correction and return transactional snapshots', async () => {
-  const a = fixture(),
-    b = fixture();
-  const old = await a.alias.fixBalance({
-    userId: 'owner',
-    balance: 50,
-    lockedBalance: 2,
-    reason: 'Correção',
-  });
-  const current = await b.core.run(b.context, 'set-balance', {
+test('Bosque set-balance returns the corrected snapshot and logs the difference', async () => {
+  const f = fixture();
+  const result = await f.core.run(f.context, 'set-balance', {
     balanceCents: 5000,
     lockedBalanceCents: 200,
     reason: 'Correção',
   });
-  expect(a.p.wallet.updateMany.mock.calls).toEqual(
-    b.p.wallet.updateMany.mock.calls,
-  );
-  expect(old).toMatchObject({
-    before: { balance: 100, lockedBalance: 10 },
-    after: { balance: 50, lockedBalance: 2 },
-  });
-  expect(current.after).toEqual({
-    balanceCents: 5000,
-    lockedBalanceCents: 200,
-  });
+  expect(result.after).toEqual({ balanceCents: 5000, lockedBalanceCents: 200 });
+  const audit = (f.p.balanceLog.create.mock.calls as any)[0][0].data;
+  expect(Number(audit.balanceDelta)).toBe(-50);
+  expect(Number(audit.lockedDelta)).toBe(-8);
 });
 test('Bosque delta uses transactional wallet rather than stale pre-read and preserves locked balance', async () => {
-  const a = fixture(),
-    b = fixture();
-  a.state.concurrentWallet = 200;
-  b.state.concurrentWallet = 200;
-  const old = await a.alias.fixBalance({
-    userId: 'owner',
-    delta: 5.25,
-    reason: 'Ajuste',
-  });
-  const current = await b.core.run(b.context, 'adjust-balance', {
+  const f = fixture();
+  f.state.concurrentWallet = 200;
+  const result = await f.core.run(f.context, 'adjust-balance', {
     deltaCents: 525,
     reason: 'Ajuste',
   });
-  expect(old).toMatchObject({
-    before: { balance: 200 },
-    after: { balance: 205.25, lockedBalance: 10 },
-  });
-  expect(current.after).toEqual({
+  expect(result.after).toEqual({
     balanceCents: 20525,
     lockedBalanceCents: 1000,
   });
-  expect(a.p.wallet.updateMany.mock.calls).toEqual(
-    b.p.wallet.updateMany.mock.calls,
-  );
 });
-test('legacy negative correction floor remains confined to alias; canonical rejects negative resulting wallet', async () => {
-  const a = fixture(),
-    b = fixture();
-  expect(
-    await a.alias.fixBalance({ userId: 'owner', delta: -200 }),
-  ).toMatchObject({ after: { balance: 0 } });
+test('negative resulting wallet is rejected without writes', async () => {
+  const f = fixture();
   await expect(
-    b.core.run(b.context, 'adjust-balance', {
+    f.core.run(f.context, 'adjust-balance', {
       deltaCents: -20000,
       reason: 'Ajuste',
     }),
   ).rejects.toThrow('Saldo não pode ser negativo');
-  expect(b.p.wallet.updateMany).not.toHaveBeenCalled();
+  expect(f.p.balanceLog.create).not.toHaveBeenCalled();
 });

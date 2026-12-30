@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { ClienteDashboardController } from '../../cliente/cliente-dashboard.controller';
-import { ClienteDashboardService } from '../../cliente/services/cliente-dashboard.service';
 import { PlatformReportProjectionsController } from '../platform-report-projections.controller';
 import { initializePlatformRegistryCache } from '../../module.registry';
 import { initializePlatformTaxasCache } from '../../platform-taxas/platform-taxas.store';
@@ -81,33 +79,21 @@ function fixture() {
     platform,
     p,
     rows,
-    alias: new ClienteDashboardController(new ClienteDashboardService(p)),
     canonical: new PlatformReportProjectionsController(p, {} as any),
   };
 }
-test('customer alias and product report share projection with preserved reais/cents and count units', async () => {
+test('customer product report projects wallet, profit and refunds in cents with count units', async () => {
   const f = fixture();
-  const old = await f.alias.getDashboard(
-    { sub: 'owner', email: 'owner@example.com', role: 'USER' },
-    'hoje',
-  );
   const current = await f.canonical.customer(
     { platformContext: f.context },
     'hoje',
   );
-  // LIQUIDEZ is no longer an editable override: the legacy alias (no product context) applies the
-  // global default factor, while the product report uses the product's own liquidity rule.
-  expect(old.summary.availableBalance).toBe(83.71);
   expect(current.summary.ownerWalletAvailableBalanceCents).toBe(9000);
-  expect(current.profit.total).toBe(Math.round(old.profit.total * 100));
+  expect(current.profit.total).toBe(1234);
   expect(current.profit.maquinetas).toBe(1234);
   expect(current.profit.offers).toBe(0);
-  expect(current.refunds).toEqual({
-    count: old.estornos.quantidade,
-    netAmountCents: 234,
-  });
-  expect(current.withdrawals).toEqual(old.withdrawals);
-  expect(current.selected.withdrawals).toBe(old.selected.withdrawals);
+  expect(current.refunds).toEqual({ count: 1, netAmountCents: 234 });
+  expect(current.selected.withdrawals).toBe(1);
   expect(current.profit.charts.last30Days).toHaveLength(30);
   expect(current.profit.charts.annualByMonth).toHaveLength(12);
 });

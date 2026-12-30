@@ -2,14 +2,7 @@ import { expect, test } from 'bun:test';
 import { AdminController } from '../../presentation/controllers/admin.controller';
 import { PlatformAdministrationService } from './platform-administration.service';
 const cases: [string, unknown[]][] = [
-  ['getPlataformasSaldosResumo', []],
   ['listPlataformas', []],
-  ['getAtlasBreakdown', ['2026-09-01', '2026-09-30']],
-  ['getPlataformaDistribuicaoMetodo', ['BOSQUE', '2026-09-01', '2026-09-30']],
-  [
-    'listPlataformaTransacoes',
-    ['BOSQUE', '1', '20', 'COMPLETED', 'Buyer', '2026-09-01', '2026-09-30'],
-  ],
   [
     'getPlataformaConsolidado',
     ['BOSQUE', '2026-09-01', '2026-09-30', 'PIX', false],

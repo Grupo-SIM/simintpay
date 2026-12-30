@@ -296,7 +296,7 @@ export class PlatformSellerReports {
     // ── Atlas Hosting ─────────────────────────────────────────────────────────
     // Diferente de EbookSim/Áreaflix: a Atlas NÃO registra os clientes reais como
     // ExternalPlatformUser no nosso banco — só sincroniza ali um usuário sintético
-    // ("Atlas Sistema") com o saldo agregado (ver AtlasDashboardController.syncExternalUser).
+    // ("Atlas Sistema") com o saldo agregado.
     // Os clientes de verdade só existem na API externa da própria Atlas, então este
     // branch sempre busca lá (com ou sem fonteSaldo=carteiras) — usar o branch genérico
     // aqui mostraria só o registro sintético, escondendo os clientes reais.

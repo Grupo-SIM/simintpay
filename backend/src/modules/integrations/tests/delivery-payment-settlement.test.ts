@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { Prisma } from '@prisma/client';
-import { initializePlatformRegistryCache } from '../../module.registry';
-import { IntegrationPaymentService } from '../integration-payment.service';
+import {
+  getModuleConfig,
+  initializePlatformRegistryCache,
+} from '../../module.registry';
+import { deliveryAllocation } from '../delivery-payment-allocation';
 import { LegacyPlatformPaymentCore } from '../../unified-platform/payments/legacy-platform-payment.core';
 import { settleFinalNet } from '../../platform-core/link-settlement';
 
@@ -122,11 +125,21 @@ function fixture() {
     user: { findUnique: async () => null },
     affiliateCommission: { findUnique: async () => null },
   };
-  const service = new IntegrationPaymentService(
-    p,
-    { merchant: async () => merchant } as never,
-    {} as never,
-  );
+  const core = (allocation: any) =>
+    new LegacyPlatformPaymentCore(
+      p,
+      {} as never,
+      platform.tag,
+      getModuleConfig(platform.tag)!,
+      merchant.id,
+      deliveryAllocation(key, allocation),
+    );
+  const service = {
+    pix: async (body: any) =>
+      core(body.allocation).createPaymentPix(merchant.userId, body),
+    card: async (body: any) =>
+      core(body.allocation).createPaymentCreditCard(merchant.userId, body),
+  };
   return { p, service, row: () => ({ ...row }), wallet, logs };
 }
 
@@ -152,7 +165,7 @@ describe('Delivery internal charge and wallet allocation', () => {
         pix_content: 'copy',
       });
       try {
-        await f.service[method](key, 'company', input);
+        await f.service[method](input);
         expect(transport.mock.calls[0][0]).toMatchObject({
           payment: { total: 105.37 },
         });
@@ -190,11 +203,11 @@ describe('Delivery internal charge and wallet allocation', () => {
   test('missing or inconsistent allocation cannot create a charge', async () => {
     const f = fixture();
     await expect(
-      f.service.pix(key, 'company', { ...input, allocation: undefined }),
+      f.service.pix({ ...input, allocation: undefined }),
     ).rejects.toThrow('obrigatória');
-    await expect(
-      f.service.card(key, 'company', { ...input, price: 105 }),
-    ).rejects.toThrow('difere');
+    await expect(f.service.card({ ...input, price: 105 })).rejects.toThrow(
+      'difere',
+    );
     expect(f.p.transaction.create).not.toHaveBeenCalled();
   });
 });

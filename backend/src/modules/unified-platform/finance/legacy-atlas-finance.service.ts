@@ -14,9 +14,6 @@ export class InternalAtlasFinanceService {
     private readonly prisma: PrismaService,
     private readonly finance: PlatformFinanceService,
   ) {}
-  async health() {
-    return { status: 'ok', service: 'atlas-finance-internal' };
-  }
 
   private normalizeDoc(raw: string): string {
     return String(raw ?? '').replace(/\D/g, '');

@@ -1,6 +1,5 @@
 import { expect, mock, test } from 'bun:test';
 import { PlatformReconciliation } from './platform-reconciliation';
-import { InternalReconcileController } from '../../presentation/controllers/internal-reconcile.controller';
 import { ReconcilePendingTransactionsUseCase } from '../../application/use-cases/webhook/reconcile-pending-transactions.use-case';
 function fixture() {
   const context = {
@@ -26,22 +25,13 @@ function fixture() {
     service: new PlatformReconciliation(prisma, reconciliation),
   };
 }
-test('Renovada alias and canonical reconciliation preserve response and scoped options', async () => {
-  const { context, prisma, reconciliation, service } = fixture();
-  const key = process.env.API_MACHINE_INTERNAL_TOKEN;
-  process.env.API_MACHINE_INTERNAL_TOKEN = 'legacy';
+test('canonical reconciliation is scoped to the platform, its owner and the shared credential', async () => {
+  const { context, reconciliation, service } = fixture();
   process.env.DOM_TOKEN = 'global-token';
   try {
-    const legacy = await new InternalReconcileController(
-      reconciliation,
-      prisma,
-    ).reconcile('owner', '720', 'legacy');
-    expect(legacy).toEqual(
+    expect(
       await service.run('RENOVADA', 720, undefined, context),
-    );
-    expect(reconciliation.execute.mock.calls[0]).toEqual(
-      reconciliation.execute.mock.calls[1],
-    );
+    ).toMatchObject({ checked: 1, completed: 1 });
     expect(reconciliation.execute.mock.calls[0][0]).toMatchObject({
       platformTag: 'RENOVADA',
       domToken: 'global-token',
@@ -51,8 +41,6 @@ test('Renovada alias and canonical reconciliation preserve response and scoped o
     });
   } finally {
     delete process.env.DOM_TOKEN;
-    if (key === undefined) delete process.env.API_MACHINE_INTERNAL_TOKEN;
-    else process.env.API_MACHINE_INTERNAL_TOKEN = key;
   }
 });
 test('missing token and unsupported acquirer fail before reconciliation', async () => {

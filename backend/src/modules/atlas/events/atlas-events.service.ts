@@ -6,8 +6,10 @@ import { PlatformEventsService } from '../../platform-core/platform-events.servi
 export class AtlasEventsService {
   constructor(private readonly events: PlatformEventsService) {}
 
-  emitTransaction(data: unknown) { this.events.emit('ATLAS', 'transaction', data); }
-  emitWithdrawal(data: unknown) { this.events.emit('ATLAS', 'withdrawal', data); }
-  getTransactionStream() { return this.events.stream('ATLAS', 'transaction'); }
-  getWithdrawalStream() { return this.events.stream('ATLAS', 'withdrawal'); }
+  emitTransaction(data: unknown) {
+    this.events.emit('ATLAS', 'transaction', data);
+  }
+  emitWithdrawal(data: unknown) {
+    this.events.emit('ATLAS', 'withdrawal', data);
+  }
 }

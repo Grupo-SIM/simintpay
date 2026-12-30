@@ -1,6 +1,6 @@
 # Inventário dos contratos legados de plataformas
 
-Registro de caracterização dos controllers existentes antes da unificação. Cada entrada registra contrato declarado, não execução de serviços externos. Paths sem prefixo global (`main.ts` não define prefixo). A coluna de operação equivalente conserva a família identificada na caracterização original. Mapeamento final dos 115 contratos ativos, rotas canônicas concretas e evidências comportamentais: [legacy-platform-equivalence.md](legacy-platform-equivalence.md). Oito proxies administrativos BetAI, aliases de comunidades/usuários SaaS (plano 0023) e os sete aliases `/internal/ebook/finance/*` (plano 0026) foram retirados; inventário histórico original permanece com 143 entradas.
+Registro de caracterização dos controllers existentes antes da unificação. Cada entrada registra contrato declarado, não execução de serviços externos. Paths sem prefixo global (`main.ts` não define prefixo). A coluna de operação equivalente conserva a família identificada na caracterização original. Mapeamento final dos 36 contratos ativos, rotas canônicas concretas e evidências comportamentais: [legacy-platform-equivalence.md](legacy-platform-equivalence.md). Oito proxies administrativos BetAI, aliases de comunidades/usuários SaaS (plano 0023) os sete aliases `/internal/ebook/finance/*` (plano 0026) e 79 contratos sem consumidor em nenhum repositório da organização foram retirados (lista em `RETIRED_LEGACY_PLATFORM_CONTRACTS`); inventário histórico original permanece com 143 entradas.
 
 ## Convenções preservadas
 

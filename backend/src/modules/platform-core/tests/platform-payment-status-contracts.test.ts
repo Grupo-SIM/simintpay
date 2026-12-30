@@ -6,18 +6,14 @@ import { initializePlatformIntegrationsCache } from '../../platform-integrations
 import { syncStatus } from '../platform-sync.adapter';
 import { AtlasPaymentService } from '../../atlas/services/atlas-payment.service';
 import { AtlasPaymentController } from '../../atlas/controllers/atlas-payment.controller';
-import { BosquePaymentService } from '../../bosque/services/bosque-payment.service';
-import { BosquePaymentController } from '../../bosque/controllers/bosque-payment.controller';
 import { RenovadaPaymentService } from '../../renovada/services/renovada-payment.service';
 import { RenovadaPaymentController } from '../../renovada/controllers/renovada-payment.controller';
-import { ZeroGrauPaymentService } from '../../zero-grau/services/zero-grau-payment.service';
-import { ZeroGrauPaymentController } from '../../zero-grau/controllers/zero-grau-payment.controller';
 
 const definitions = [
   ['ATLAS', AtlasPaymentService, AtlasPaymentController],
-  ['BOSQUE', BosquePaymentService, BosquePaymentController],
+  ['BOSQUE', null, null],
   ['RENOVADA', RenovadaPaymentService, RenovadaPaymentController],
-  ['ZERO-GRAU', ZeroGrauPaymentService, ZeroGrauPaymentController],
+  ['ZERO-GRAU', null, null],
 ] as const;
 beforeEach(async () => {
   await initializePlatformRegistryCache({
@@ -83,11 +79,8 @@ function fixture(tag: string, Service: any, Controller: any) {
       status: 'COMPLETED',
     })),
   };
-  const service = new Service(p, reconcile);
-  const controller =
-    tag === 'ZERO-GRAU'
-      ? new Controller(service, reconcile)
-      : new Controller(service, p);
+  // Products without a live alias are covered through the canonical lookup only.
+  const controller = Service && new Controller(new Service(p, reconcile), p);
   return {
     context,
     platform,
@@ -101,22 +94,27 @@ function fixture(tag: string, Service: any, Controller: any) {
 for (const [tag, Service, Controller] of definitions) {
   test(`${tag} legacy payment status and canonical lookup preserve reference, state and historical owner`, async () => {
     const f = fixture(tag, Service, Controller);
-    const alias = await f.controller.checkStatus('provider');
     const current = await f.canonical.read(f.context, 'provider');
-    expect(alias).toMatchObject({
-      paymentId: current.paymentId,
-      status: current.status,
+    expect(current).toMatchObject({
+      paymentId: 'provider',
+      status: 'COMPLETED',
     });
+    if (f.controller)
+      expect(await f.controller.checkStatus('provider')).toMatchObject({
+        paymentId: 'provider',
+        status: 'COMPLETED',
+      });
     expect(current).toMatchObject({ amountCents: 1234, netAmountCents: 1111 });
     expect(f.payment.userId).toBe('historic-owner');
   });
   test(`${tag} absent or ambiguous payment retains legacy missing response without exposing another product`, async () => {
     const f = fixture(tag, Service, Controller);
     f.payment.platformTag = 'OTHER';
-    expect(await f.controller.checkStatus('provider')).toEqual({
-      paymentId: 'provider',
-      status: ['BOSQUE', 'RENOVADA'].includes(tag) ? 'PENDING' : 'NOT_FOUND',
-    });
+    if (f.controller)
+      expect(await f.controller.checkStatus('provider')).toEqual({
+        paymentId: 'provider',
+        status: tag === 'RENOVADA' ? 'PENDING' : 'NOT_FOUND',
+      });
     await expect(f.canonical.read(f.context, 'provider')).rejects.toThrow(
       'Pagamento não encontrado',
     );
@@ -125,15 +123,16 @@ for (const [tag, Service, Controller] of definitions) {
   test(`${tag} inactive platform blocks both payment status contracts before querying transaction`, async () => {
     const f = fixture(tag, Service, Controller);
     f.platform.isActive = false;
-    await expect(f.controller.checkStatus('provider')).rejects.toThrow(
-      'alterado/inativo',
-    );
+    if (f.controller)
+      await expect(f.controller.checkStatus('provider')).rejects.toThrow(
+        'alterado/inativo',
+      );
     await expect(f.canonical.read(f.context, 'provider')).rejects.toThrow(
       'alterado/inativo',
     );
     expect(f.p.transaction.findFirst).not.toHaveBeenCalled();
   });
-  if (tag === 'ATLAS' || tag === 'ZERO-GRAU')
+  if (tag === 'ATLAS')
     test(`${tag} direct PIX status preserves provider contract and normalizes to same canonical financial state`, async () => {
       const f = fixture(tag, Service, Controller);
       const http = spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -143,13 +142,7 @@ for (const [tag, Service, Controller] of definitions) {
         const direct = await f.controller.checkPixStatusDirect('provider');
         const canonical = await f.canonical.read(f.context, 'provider');
         expect(syncStatus(direct.status)).toBe(canonical.status);
-        if (tag === 'ATLAS') expect(http).toHaveBeenCalledTimes(1);
-        else
-          expect(f.reconcile.reconcilePayment).toHaveBeenCalledWith(
-            'provider',
-            'historic-owner',
-            'mock-dom-token',
-          );
+        expect(http).toHaveBeenCalledTimes(1);
       } finally {
         http.mockRestore();
       }

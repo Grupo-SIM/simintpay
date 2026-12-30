@@ -1,4 +1,11 @@
-import { Controller, Post, Body, Get, Param, NotFoundException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  NotFoundException,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { CheckoutPixDto } from '../dtos/checkout-pix.dto';
 import { CheckoutCreditCardDto } from '../dtos/checkout-credit-card.dto';
@@ -15,9 +22,16 @@ export class RenovadaPaymentController {
 
   private async ownerUserId(): Promise<string> {
     const platform = await this.prisma.platform.findFirst({
-      where: { tag: { equals: 'RENOVADA', mode: 'insensitive' }, isActive: true, owner: { isActive: true, isPurged: false } },
+      where: {
+        tag: { equals: 'RENOVADA', mode: 'insensitive' },
+        isActive: true,
+        owner: { isActive: true, isPurged: false },
+      },
     });
-    if (!platform) throw new NotFoundException('Plataforma não cadastrada com dono no admin.');
+    if (!platform)
+      throw new NotFoundException(
+        'Plataforma não cadastrada com dono no admin.',
+      );
     return platform.ownerUserId;
   }
 
@@ -30,23 +44,17 @@ export class RenovadaPaymentController {
   @Post('credit-card')
   @ApiOperation({ summary: '[RENOVADA] Criar pagamento com Cartão de Crédito' })
   async createCreditCard(@Body() body: CheckoutCreditCardDto) {
-    return this.paymentService.createPaymentCreditCard(await this.ownerUserId(), body);
+    return this.paymentService.createPaymentCreditCard(
+      await this.ownerUserId(),
+      body,
+    );
   }
 
   @Get('status/:paymentId')
-  @ApiOperation({ summary: '[RENOVADA] Verificar status de pagamento por domPaymentId' })
+  @ApiOperation({
+    summary: '[RENOVADA] Verificar status de pagamento por domPaymentId',
+  })
   async checkStatus(@Param('paymentId') paymentId: string) {
     return this.paymentService.checkStatus(paymentId);
-  }
-
-  @Get('test')
-  @ApiOperation({ summary: '[RENOVADA] Testar endpoint de pagamentos' })
-  async test() {
-    return {
-      message: '[RENOVADA] Payments API working',
-      timestamp: new Date().toISOString(),
-      environment: process.env.NODE_ENV || 'development',
-      module: 'Renovada',
-    };
   }
 }

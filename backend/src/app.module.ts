@@ -36,10 +36,8 @@ import { BosqueModule } from './modules/bosque/bosque.module';
 import { PagatgModule } from './modules/pagatg/pagatg.module';
 import { MasterModule } from './modules/master/master.module';
 import { AtlasModule } from './modules/atlas/atlas.module';
-import { ZeroGrauModule } from './modules/zero-grau/zero-grau.module';
 import { CheckoutModule } from './presentation/checkout.module';
 import { ClienteModule } from './presentation/cliente.module';
-import { ClienteDashboardModule } from './modules/cliente/cliente-dashboard.module';
 import { VoucherModule } from './presentation/voucher.module';
 import { BillingModule } from './presentation/billing.module';
 import { IntegrationFinanceModule } from './modules/integrations/integration-finance.module';
@@ -89,9 +87,7 @@ import { IntegrationFinanceModule } from './modules/integrations/integration-fin
     PagatgModule,
     MasterModule,
     AtlasModule,
-    ZeroGrauModule,
     ClienteModule,
-    ClienteDashboardModule,
     VoucherModule,
     BillingModule,
     IntegrationFinanceModule,

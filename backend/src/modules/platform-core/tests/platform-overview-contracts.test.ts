@@ -75,7 +75,8 @@ function fixture() {
     rows,
     withdrawals,
     p,
-    alias: new PlatformDashboardController(new PlatformDashboardService(p), p),
+    alias: new PlatformDashboardController(new PlatformDashboardService(p)),
+    reports: new PlatformDashboardService(p),
     canonical: new PlatformReportProjectionsController(p, {} as any),
   };
 }
@@ -97,9 +98,9 @@ test('generic dashboard alias and canonical overview preserve financial projecti
     Math.round(old.summary.availableBalance * 100),
   );
 });
-test('generic withdrawal detail alias and canonical preserve recorded fees, count and cents', async () => {
+test('generic withdrawal detail and canonical preserve recorded fees, count and cents', async () => {
   const f = fixture();
-  const old = await f.alias.getSaques('ATLAS');
+  const old = await f.reports.getSaquesDetalhados('ATLAS');
   const current = await f.canonical.withdrawalFees({
     platformContext: f.context,
   });

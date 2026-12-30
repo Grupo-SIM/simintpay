@@ -6,8 +6,10 @@ import { PlatformEventsService } from '../../platform-core/platform-events.servi
 export class BosqueEventsService {
   constructor(private readonly events: PlatformEventsService) {}
 
-  emitTransaction(data: unknown) { this.events.emit('BOSQUE', 'transaction', data); }
-  emitWithdrawal(data: unknown) { this.events.emit('BOSQUE', 'withdrawal', data); }
-  getTransactionStream() { return this.events.stream('BOSQUE', 'transaction'); }
-  getWithdrawalStream() { return this.events.stream('BOSQUE', 'withdrawal'); }
+  emitTransaction(data: unknown) {
+    this.events.emit('BOSQUE', 'transaction', data);
+  }
+  emitWithdrawal(data: unknown) {
+    this.events.emit('BOSQUE', 'withdrawal', data);
+  }
 }

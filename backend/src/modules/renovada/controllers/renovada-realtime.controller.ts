@@ -9,11 +9,10 @@ export class RenovadaRealtimeController {
 
   @Sse('transactions')
   sseTransactions(@Res({ passthrough: true }) res: Response) {
-    return legacyPlatformStream(this.events.getTransactionStream(), 'transaction', res);
-  }
-
-  @Sse('withdrawals')
-  sseWithdrawals(@Res({ passthrough: true }) res: Response) {
-    return legacyPlatformStream(this.events.getWithdrawalStream(), 'withdrawal', res, true);
+    return legacyPlatformStream(
+      this.events.getTransactionStream(),
+      'transaction',
+      res,
+    );
   }
 }

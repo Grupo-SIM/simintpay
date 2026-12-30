@@ -1,7 +1,5 @@
 import { expect, test } from 'bun:test';
 import { PlatformOwnerMirror } from './platform-owner-mirror';
-import { AtlasDashboardController } from '../atlas/controllers/atlas-dashboard.controller';
-import { RevalidaDashboardController } from '../revalida/controllers/revalida-dashboard.controller';
 function fixture(tag: string) {
   const writes: unknown[] = [];
   const context = {
@@ -33,32 +31,11 @@ function fixture(tag: string) {
   };
   return { p, context, writes };
 }
-for (const [tag, Controller] of [
-  ['ATLAS', AtlasDashboardController],
-  ['REVALIDA', RevalidaDashboardController],
-] as const) {
-  test(`${tag} owner-mirror alias preserves canonical projection and writes`, async () => {
-    const a = fixture(tag),
-      b = fixture(tag);
-    const result = await new Controller(
-      {} as any,
-      {} as any,
-      a.p,
-    ).syncExternalUser();
-    expect(result).toEqual(
-      await new PlatformOwnerMirror(b.p).sync(tag, b.context),
-    );
-    expect(
-      a.writes.map((q: any) => ({
-        ...q,
-        update: { ...q.update, updatedAt: undefined },
-      })),
-    ).toEqual(
-      b.writes.map((q: any) => ({
-        ...q,
-        update: { ...q.update, updatedAt: undefined },
-      })),
-    );
+for (const tag of ['ATLAS', 'REVALIDA']) {
+  test(`${tag} owner mirror reports the stored wallet as an owner aggregate without writing`, async () => {
+    const f = fixture(tag);
+    const result = await new PlatformOwnerMirror(f.p).sync(tag, f.context);
+    expect(f.writes).toHaveLength(0);
     expect(result).toMatchObject({
       balance: 12.34,
       balanceScope: 'USER_WALLET_AGGREGATE',

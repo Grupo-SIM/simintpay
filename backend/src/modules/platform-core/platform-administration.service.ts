@@ -1,5 +1,4 @@
 import { legacyOriginWhere } from '../offer/offer-legacy-origin';
-import { readPlatformBalanceSummary } from './platform-balance-summary';
 import {
   coproductionOwnerNet,
   snapshotFrom,
@@ -77,10 +76,6 @@ export class PlatformAdministrationService {
     private readonly paymentGateway: IPaymentGateway,
     private readonly expectedContext?: PlatformContext,
   ) {}
-
-  async getPlataformasSaldosResumo() {
-    return { resumo: await readPlatformBalanceSummary(this.prisma) };
-  }
 
   async listPlataformas() {
     const platforms = await this.prisma.platform.findMany({

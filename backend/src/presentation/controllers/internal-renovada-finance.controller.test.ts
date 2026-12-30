@@ -20,7 +20,7 @@ test('withdrawal fees preserve global inheritance and explicit Renovada zero ove
   cache.GLOBAL = { TAXA_SAQUE_EXTRA: 5, TAXA_SAQUE_PERCENT: 1, SAQUE_MIN: 80 };
   cache.RENOVADA = { TAXA_SAQUE_EXTRA: 0 };
   cache.BOSQUE = { SAQUE_MIN: 999 };
-  const controller = new InternalRenovadaFinanceController(undefined as never);
+  const controller = new InternalRenovadaFinanceController();
   expect(controller.fees()).toEqual({
     taxaFixa: 0,
     taxaPercent: 0,

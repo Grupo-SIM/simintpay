@@ -1416,9 +1416,93 @@ export const ORIGINAL_LEGACY_PLATFORM_CONTRACTS = [
   },
 ] as const;
 
+// No caller in any repository of the organization; removed together, canonical routes cover them.
+const WITHOUT_CONSUMER = new Set<string>([
+  'GET /dashboard/atlas/stats',
+  'GET /dashboard/atlas/sales',
+  'GET /dashboard/atlas/withdrawals',
+  'GET /dashboard/atlas/summary',
+  'POST /dashboard/atlas/setup',
+  'POST /dashboard/atlas/sync-external-user',
+  'POST /dashboard/atlas/sync-full',
+  'POST /dashboard/atlas/wallet-balance',
+  'POST /dashboard/atlas/wallet-zerar',
+  'POST /atlas/mail/vm-access',
+  'GET /admin/atlas/real-time/transactions',
+  'GET /admin/atlas/real-time/withdrawals',
+  'POST /bosque/payments/pix',
+  'POST /bosque/payments/credit-card',
+  'GET /bosque/payments/status/:paymentId',
+  'GET /bosque/payments/test',
+  'GET /admin/bosque/real-time/transactions',
+  'GET /admin/bosque/real-time/withdrawals',
+  'GET /admin/plataformas/cliente/dashboard',
+  'PUT /internal/integrations/:integrationKey/merchants/:externalMerchantId',
+  'POST /internal/integrations/:integrationKey/merchants/:externalMerchantId/payments/pix',
+  'POST /internal/integrations/:integrationKey/merchants/:externalMerchantId/payments/credit-card',
+  'GET /internal/integrations/:integrationKey/merchants/:externalMerchantId/payments/:paymentId',
+  'GET /internal/integrations/:integrationKey/merchants/:externalMerchantId/finance/summary',
+  'POST /internal/integrations/:integrationKey/merchants/:externalMerchantId/finance/withdrawals/quote',
+  'POST /internal/integrations/:integrationKey/merchants/:externalMerchantId/finance/withdrawals',
+  'GET /internal/integrations/:integrationKey/merchants/:externalMerchantId/finance/withdrawals',
+  'GET /internal/integrations/:integrationKey/merchants/:externalMerchantId/finance/withdrawals/:withdrawalId',
+  'POST /internal/integrations/:integrationKey/merchants/:externalMerchantId/finance/reconciliation/payments',
+  'GET /admin/plataformas/:tag/saques',
+  'GET /admin/plataformas/:tag/seller-stats',
+  'GET /admin/plataformas/:tag/sellers-ativos',
+  'GET /renovada/payments/test',
+  'GET /admin/renovada/real-time/withdrawals',
+  'GET /dashboard/revalida/stats',
+  'GET /dashboard/revalida/summary',
+  'POST /dashboard/revalida/setup',
+  'POST /dashboard/revalida/sync-external-user',
+  'POST /dashboard/revalida/sync-full',
+  'POST /dashboard/revalida/wallet-balance',
+  'POST /dashboard/revalida/wallet-zerar',
+  'GET /admin/revalida/real-time/transactions',
+  'GET /admin/revalida/real-time/withdrawals',
+  'POST /zero-grau/payments/pix',
+  'POST /zero-grau/payments/credit-card',
+  'GET /zero-grau/payments/status/:paymentId',
+  'GET /zero-grau/payments/pix-status/:domPaymentId',
+  'GET /admin/plataformas/saldos-resumo',
+  'GET /admin/plataformas/taxas',
+  'GET /admin/plataformas/atlas/breakdown',
+  'GET /admin/plataformas/:tag/distribuicao-metodo',
+  'GET /admin/plataformas/:tag/transacoes',
+  'GET /admin/relatorios/plataforma-consolidado',
+  'GET /internal/areaflix/finance/account',
+  'GET /internal/atlas/finance/health',
+  'GET /internal/bosque/finance/summary',
+  'GET /internal/bosque/finance/transactions',
+  'GET /internal/bosque/finance/withdrawals',
+  'POST /internal/bosque/finance/withdraw',
+  'POST /internal/bosque/finance/zerar-disponivel',
+  'GET /internal/bosque/finance/wallet',
+  'POST /internal/bosque/finance/fix-balance',
+  'GET /internal/bosque/finance/reconcile',
+  'GET /internal/pagatg/finance/summary',
+  'GET /internal/pagatg/finance/transactions',
+  'GET /internal/pagatg/finance/withdrawals',
+  'POST /internal/pagatg/finance/withdraw',
+  'POST /internal/pagatg/finance/plans',
+  'POST /internal/pagatg/finance/record-transaction',
+  'GET /internal/pagatg/finance/vouchers',
+  'POST /internal/pagatg/finance/vouchers',
+  'POST /internal/pagatg/finance/vouchers/validate',
+  'POST /internal/pagatg/finance/vouchers/update/:id',
+  'POST /internal/pagatg/finance/vouchers/delete/:id',
+  'POST /internal/renovada/finance/reconcile',
+  'GET /internal/renovada/finance/summary',
+  'GET /internal/renovada/finance/transactions',
+  'GET /internal/renovada/finance/withdrawals',
+  'POST /internal/renovada/finance/withdraw',
+]);
+
 // Retained only as historical inventory. Removed by explicit product decision:
 // upstream mensalidade endpoints do not exist and the system is offline.
-const isRetired = (path: string) =>
+const isRetired = ({ method, path }: { method: string; path: string }) =>
+  WITHOUT_CONSUMER.has(`${method} ${path}`) ||
   path.startsWith('/admin/betai/') ||
   // Community and CONTROLE-*/BETAI provisioning were discontinued (plan 0023).
   path.startsWith('/internal/betai/') ||
@@ -1430,10 +1514,6 @@ const isRetired = (path: string) =>
   // Ebook migrated to canonical per-merchant finance routes (plan 0026).
   path.startsWith('/internal/ebook/finance/');
 export const RETIRED_LEGACY_PLATFORM_CONTRACTS =
-  ORIGINAL_LEGACY_PLATFORM_CONTRACTS.filter((contract) =>
-    isRetired(contract.path),
-  );
+  ORIGINAL_LEGACY_PLATFORM_CONTRACTS.filter((contract) => isRetired(contract));
 export const LEGACY_PLATFORM_CONTRACTS =
-  ORIGINAL_LEGACY_PLATFORM_CONTRACTS.filter(
-    (contract) => !isRetired(contract.path),
-  );
+  ORIGINAL_LEGACY_PLATFORM_CONTRACTS.filter((contract) => !isRetired(contract));

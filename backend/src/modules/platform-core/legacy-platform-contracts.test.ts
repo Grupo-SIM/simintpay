@@ -75,31 +75,22 @@ for (const contract of LEGACY_PLATFORM_CONTRACTS) {
       expect(status).toBe(Number(contract.response.split(' ')[0]));
     if (contract.auth === 'anônimo') {
       // Public legacy access is intentional; class-level guards would change old consumers.
-      if (
-        !call(handler, 'SetMetadata')
-          ?.getText()
-          .includes("'legacy-public', true")
-      )
-        expect(call(controller, 'UseGuards')).toBeUndefined();
+      expect(call(controller, 'UseGuards')).toBeUndefined();
       expect(call(handler, 'UseGuards')).toBeUndefined();
     }
     if (contract.auth === 'guard explícito')
       expect(
         call(handler, 'UseGuards') ?? call(controller, 'UseGuards'),
       ).toBeDefined();
-    if (contract.path === '/atlas/mail/vm-access')
-      expect(call(handler, 'UseGuards')?.arguments[0]?.getText()).toBe(
-        'InternalTokenGuard',
-      );
   });
 }
-test('inventory preserves 138 historical contracts and 115 active contracts synchronized with documentation', () => {
+test('inventory preserves 138 historical contracts and 36 active contracts synchronized with documentation', () => {
   expect(ORIGINAL_LEGACY_PLATFORM_CONTRACTS).toHaveLength(138);
-  expect(RETIRED_LEGACY_PLATFORM_CONTRACTS).toHaveLength(23);
-  expect(LEGACY_PLATFORM_CONTRACTS).toHaveLength(115);
+  expect(RETIRED_LEGACY_PLATFORM_CONTRACTS).toHaveLength(102);
+  expect(LEGACY_PLATFORM_CONTRACTS).toHaveLength(36);
   expect(
     new Set(LEGACY_PLATFORM_CONTRACTS.map((c) => `${c.method} ${c.path}`)).size,
-  ).toBe(115);
+  ).toBe(36);
   const documentation = readFileSync(
     '../docs/legacy-platform-routes.md',
     'utf8',

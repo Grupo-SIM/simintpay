@@ -128,7 +128,6 @@ export const endpoints = {
     dashboard: '/relatorios/dashboard',
     dashboardRenovada: '/admin/plataformas/renovada/dashboard',
     dashboardRevalida: '/admin/plataformas/revalida/dashboard',
-    dashboardCliente: '/admin/plataformas/cliente/dashboard',
     consolidado: '/admin/relatorios/consolidado',
     taxaSaque: '/admin/relatorios/taxa-saque',
     lucroSaque: '/admin/relatorios/lucro-saque',
@@ -139,13 +138,10 @@ export const endpoints = {
       '/admin/relatorios/quantidade-usuarios-externos',
     mensal: '/admin/relatorios/mensal',
     atlasConsolidado: '/admin/relatorios/atlas-consolidado',
-    plataformaConsolidado: '/admin/relatorios/plataforma-consolidado',
   },
   revalida: {
     sales: '/dashboard/revalida/sales',
     withdrawals: '/dashboard/revalida/withdrawals',
-    summary: '/dashboard/revalida/summary',
-    setup: '/dashboard/revalida/setup',
   },
   configuracoes: {
     perfil: '/configuracoes/perfil',
@@ -211,14 +207,8 @@ export const endpoints = {
     },
     plataformas: {
       list: '/admin/plataformas',
-      transacoes: (tag: string) => `/admin/plataformas/${tag}/transacoes`,
       dashboard: (tag: string) => `/admin/plataformas/${tag}/dashboard`,
-      saques: (tag: string) => `/admin/plataformas/${tag}/saques`,
-      distribuicaoMetodo: (tag: string) =>
-        `/admin/plataformas/${tag}/distribuicao-metodo`,
-      atlasBreakdown: '/admin/plataformas/atlas/breakdown',
       /** Taxas por plataforma (equivalente às variáveis `{TAG}_*` do .env). */
-      taxasList: '/admin/plataformas/taxas',
       taxasUpdate: (tag: string) =>
         `/admin/plataformas/taxas/${encodeURIComponent(tag)}`,
       taxasByTag: (tag: string) =>
@@ -243,10 +233,5 @@ export const endpoints = {
     areaflix: {
       orders: '/admin/areaflix/orders',
     },
-  },
-  internalStats: {
-    sellerStats: (tag: string) => `/admin/plataformas/${tag}/seller-stats`,
-    sellersAtivos: (tag: string) => `/admin/plataformas/${tag}/sellers-ativos`,
-    saldosResumo: `/admin/plataformas/saldos-resumo`,
   },
 } as const;

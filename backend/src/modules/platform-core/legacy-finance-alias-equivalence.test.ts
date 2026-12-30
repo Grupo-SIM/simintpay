@@ -2,17 +2,11 @@ import { expect, test } from 'bun:test';
 import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 import { InternalAtlasFinanceController } from '../../presentation/controllers/internal-atlas-finance.controller';
-import { InternalBosqueFinanceController } from '../../presentation/controllers/internal-bosque-finance.controller';
-import { InternalRenovadaFinanceController } from '../../presentation/controllers/internal-renovada-finance.controller';
 import { InternalAreaflixFinanceController } from '../../presentation/controllers/internal-areaflix-finance.controller';
-import { InternalPagatgFinanceController } from '../../presentation/controllers/internal-pagatg-finance.controller';
 import { LEGACY_PLATFORM_CONTRACTS } from './legacy-platform-contracts';
 const controllers = {
   atlas: InternalAtlasFinanceController,
-  bosque: InternalBosqueFinanceController,
-  renovada: InternalRenovadaFinanceController,
   areaflix: InternalAreaflixFinanceController,
-  pagatg: InternalPagatgFinanceController,
 };
 for (const [tag, Controller] of Object.entries(controllers)) {
   const contracts = LEGACY_PLATFORM_CONTRACTS.filter((c) =>

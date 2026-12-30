@@ -1,5 +1,6 @@
 import { beforeAll, expect, mock, test } from 'bun:test';
-import { AtlasDashboardService } from '../atlas/services/atlas-dashboard.service';
+import { PlatformDashboardReports } from './platform-dashboard-reports';
+import { platformDashboardRules } from './platform-dashboard.adapter';
 import { RevalidaDashboardService } from '../revalida/services/revalida-dashboard.service';
 import { PlatformFinanceService } from '../unified-platform/finance/platform-finance.service';
 import { initializePlatformTaxasCache } from '../platform-taxas/platform-taxas.store';
@@ -44,13 +45,17 @@ function fixture() {
   };
   return { prisma, finance: new PlatformFinanceService(prisma) };
 }
-for (const [tag, Service] of [
-  ['ATLAS', AtlasDashboardService],
-  ['REVALIDA', RevalidaDashboardService],
+for (const [tag, reports] of [
+  [
+    'ATLAS',
+    (p: any) =>
+      new PlatformDashboardReports(p, platformDashboardRules('ATLAS')),
+  ],
+  ['REVALIDA', (p: any) => new RevalidaDashboardService(p)],
 ] as const) {
-  test(`${tag} dashboard alias and canonical preserve projection and monetary conversion`, async () => {
+  test(`${tag} dashboard projection and canonical preserve projection and monetary conversion`, async () => {
     const { prisma, finance } = fixture();
-    const alias = new Service(prisma);
+    const alias = reports(prisma);
     const context = {
       id: 'p',
       tag,

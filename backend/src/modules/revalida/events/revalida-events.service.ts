@@ -6,8 +6,10 @@ import { PlatformEventsService } from '../../platform-core/platform-events.servi
 export class RevalidaEventsService {
   constructor(private readonly events: PlatformEventsService) {}
 
-  emitTransaction(data: unknown) { this.events.emit('REVALIDA', 'transaction', data); }
-  emitWithdrawal(data: unknown) { this.events.emit('REVALIDA', 'withdrawal', data); }
-  getTransactionStream() { return this.events.stream('REVALIDA', 'transaction'); }
-  getWithdrawalStream() { return this.events.stream('REVALIDA', 'withdrawal'); }
+  emitTransaction(data: unknown) {
+    this.events.emit('REVALIDA', 'transaction', data);
+  }
+  emitWithdrawal(data: unknown) {
+    this.events.emit('REVALIDA', 'withdrawal', data);
+  }
 }

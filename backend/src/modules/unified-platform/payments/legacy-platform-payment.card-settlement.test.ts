@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test';
 import { initializePlatformTaxasCache } from '../../platform-taxas/platform-taxas.store';
-import { ZeroGrauPaymentService } from './zero-grau-payment.service';
+import { ZeroGrauConfig } from '../../zero-grau/zero-grau.config';
+import { LegacyPlatformPaymentCore } from './legacy-platform-payment.core';
 
 beforeAll(async () => {
   await initializePlatformTaxasCache({
@@ -100,9 +101,11 @@ function fixture(gatewayStatus: string, localStatus: string) {
     paymentId: 'dom-card',
     status: localStatus,
   }));
-  const service = new ZeroGrauPaymentService(
+  const service = new LegacyPlatformPaymentCore(
     prisma as never,
     { reconcilePayment } as never,
+    'ZERO-GRAU',
+    ZeroGrauConfig,
   );
   // Isolate the gateway transport: no real charge or database connection.
   Object.assign(service, {
