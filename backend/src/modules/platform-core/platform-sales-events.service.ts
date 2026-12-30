@@ -81,6 +81,7 @@ async function offerSalesByTransaction(
       items: items.map((i) => ({
         tipo: OFFER_ITEM_TYPE[i.role as 'MAIN' | 'BUMP'] ?? i.role,
         ...(i.role === 'MAIN' ? {} : { offerId: i.offerId }),
+        ...(i.productId ? { productId: i.productId } : {}),
         titulo: i.title,
         valor: i.amountCents / 100,
       })),
@@ -172,13 +173,30 @@ export class PlatformSalesEventsService {
     });
     for (const p of platforms) {
       if (!p.owner.isActive || p.owner.isPurged) continue;
+      // Sales of a merchant's own platform offer belong to the merchant, not to the platform owner.
+      const merchantKeys = [
+        `platform:${p.id}`,
+        ...(p.integrations
+          .find((i) => i.key === 'LEGACY_MERCHANT_KEYS')
+          ?.url?.split(',')
+          .map((key) => key.trim())
+          .filter(Boolean) ?? []),
+      ];
       let cursor = '';
       for (;;) {
         const transactions = await this.prisma.transaction.findMany({
           where: {
-            userId: p.ownerUserId,
             id: { gt: cursor },
-            OR: [whereTransactionPlatform(p.tag)],
+            ...whereTransactionPlatform(p.tag),
+            OR: [
+              { userId: p.ownerUserId },
+              {
+                user: {
+                  integrationMerchant: { integrationKey: { in: merchantKeys } },
+                },
+                offer: { platformTag: p.tag },
+              },
+            ],
           },
           include: {
             statusHistory: { orderBy: { createdAt: 'asc' } },

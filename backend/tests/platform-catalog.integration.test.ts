@@ -4,6 +4,8 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaUserRepository } from '../src/infrastructure/database/repositories/prisma-user.repository';
 import { OfferService } from '../src/modules/offer/offer.service';
 import { ProductService } from '../src/modules/offer/product.service';
+import { PlatformSalesEventsService } from '../src/modules/platform-core/platform-sales-events.service';
+import { encryptPlatformSecret } from '../src/modules/platform-integrations/platform-secrets';
 import { PlatformCatalogController } from '../src/modules/platform-core/platform-catalog.controller';
 
 const url = process.env.OFFER_TEST_DATABASE_URL;
@@ -175,5 +177,84 @@ run(
         platformTag: tag,
       }),
     ).rejects.toThrow();
+  },
+);
+
+const bookOffer = async (key: string) => {
+  const book = await product(key);
+  const offer = await catalog.createOffer(req, 'seller', key, {
+    ...pix,
+    name: key,
+    products: [{ productId: book.data.id }],
+  });
+  return { book: book.data, offer: offer.data };
+};
+
+run(
+  'the platform hears about its merchants sales, and only those',
+  async () => {
+    process.env.PLATFORM_CONFIG_ENCRYPTION_KEY = 'a'.repeat(64);
+    const platformId = req.platformContext.id;
+    await db!.platformIntegration.createMany({
+      data: [
+        {
+          platformId,
+          key: 'WEBHOOK_SECRET',
+          encryptedValue: encryptPlatformSecret('segredo'),
+        },
+        { platformId, key: 'WEBHOOK_URL', url: 'https://ebook.test/webhook' },
+      ],
+    });
+    const { book, offer } = await bookOffer('vendido');
+    const transaction = (offerId?: string) =>
+      db!.transaction.create({
+        data: {
+          userId: seller.id,
+          offerId,
+          amount: 30,
+          netAmount: 27,
+          status: 'COMPLETED',
+          paymentMethod: 'PIX',
+          platformTag: tag,
+          customerEmail: 'comprador@test.dev',
+        } as never,
+      });
+    const sold = await transaction(offer.id);
+    const unrelated = await transaction();
+    await db!.charge.create({
+      data: {
+        offerId: offer.id,
+        ownerUserId: seller.id,
+        amountCents: 3000,
+        currency: 'BRL',
+        method: 'PIX',
+        transactionId: sold.id,
+        snapshot: {
+          items: [
+            {
+              role: 'MAIN',
+              offerId: offer.id,
+              productId: book.id,
+              title: 'vendido',
+              amountCents: 3000,
+            },
+          ],
+        },
+      } as never,
+    });
+    await new PlatformSalesEventsService(db as never).capture();
+    const { events } = await new PlatformSalesEventsService(
+      db as never,
+    ).history(req.platformContext, '');
+    const approved = (events as any[]).filter(
+      (e) => e.event === 'purchase_approved',
+    );
+    expect(approved.map((e) => e.orderId)).toEqual([sold.id]);
+    expect(approved[0]).toMatchObject({
+      offerId: offer.id,
+      customerEmail: 'comprador@test.dev',
+      items: [{ tipo: 'PRINCIPAL', productId: book.id }],
+    });
+    expect(approved.some((e) => e.orderId === unrelated.id)).toBe(false);
   },
 );
