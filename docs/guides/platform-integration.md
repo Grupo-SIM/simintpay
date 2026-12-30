@@ -24,14 +24,14 @@ Diretrizes:
 
 O admin cria a plataforma, com dono e tag. O token de integração (`INBOUND_TOKEN`) vai no header `x-access-token`. Guarde-o no cofre de segredos do backend.
 
-Peça só os escopos usados. `INBOUND_OPERATIONS` **substitui** os padrões, então liste todos:
+Os escopos padrão já incluem catálogo, afiliados, finanças, links, pagamentos, pixels, assinaturas e vouchers, e valem enquanto a plataforma não tiver `INBOUND_OPERATIONS`. Com a lista configurada, ela **substitui** os padrões, então liste todos os que usa:
 
-| Uso                                  | Escopos                            |
-| ------------------------------------ | ---------------------------------- |
-| Cadastrar vendedores                 | `merchants:manage`                 |
-| Produtos, ofertas, funil e afiliação | `catalog:read`, `catalog:write`    |
-| Saldo e saque                        | `finance:read`, `finance:withdraw` |
-| Reler eventos perdidos               | `events:read`                      |
+| Uso                                            | Escopos                            |
+| ---------------------------------------------- | ---------------------------------- |
+| Cadastrar vendedores                           | `merchants:manage`                 |
+| Produtos, ofertas, funil, afiliação e carrinho | `catalog:read`, `catalog:write`    |
+| Saldo e saque                                  | `finance:read`, `finance:withdraw` |
+| Reler eventos perdidos                         | `events:read`                      |
 
 ## 2. Quem recebe
 
@@ -155,7 +155,7 @@ Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell
 
 ## Antes de ir ao ar
 
-- [ ] Token só no servidor e escopos mínimos listados
+- [ ] Token só no servidor; escopos padrão ou lista explícita conferida
 - [ ] Vendedor A não lê nem altera item do vendedor B
 - [ ] Assinatura inválida é recusada e evento repetido não duplica acesso
 - [ ] Bump, upsell e downsell liberam os produtos certos

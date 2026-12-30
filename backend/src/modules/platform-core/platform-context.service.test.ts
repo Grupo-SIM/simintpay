@@ -159,6 +159,8 @@ describe('PlatformContextService', () => {
 
   it.each([
     'affiliates:read',
+    'catalog:read',
+    'catalog:write',
     'costs:read',
     'costs:write',
     'events:read',
@@ -181,8 +183,6 @@ describe('PlatformContextService', () => {
   });
 
   it.each([
-    'catalog:read',
-    'catalog:write',
     'ledger:write',
     'reports:read',
     'sync:run',

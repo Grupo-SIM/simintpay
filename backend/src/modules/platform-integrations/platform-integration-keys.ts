@@ -1,6 +1,8 @@
 /** Used when no explicit INBOUND_OPERATIONS configuration exists. */
 export const DEFAULT_INBOUND_OPERATIONS = [
   'affiliates:read',
+  'catalog:read',
+  'catalog:write',
   'costs:read',
   'costs:write',
   'events:read',
