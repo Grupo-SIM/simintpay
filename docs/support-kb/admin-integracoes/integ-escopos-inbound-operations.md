@@ -45,7 +45,7 @@ Explicar quais operações o `INBOUND_TOKEN` pode executar e como resolver `403 
 
 - **Sem `INBOUND_OPERATIONS` configurado**, valem os escopos padrão: `affiliates:read`, `events:read`, `finance:read`, `finance:withdraw`, `links:read`, `links:write`, `payments:create`, `payments:read`, `pixels:read`, `subscriptions:read`, `subscriptions:write`, `vouchers:read`, `vouchers:write`.
 - **Com `INBOUND_OPERATIONS` configurado**, a lista (separada por vírgulas) **substitui** os padrões; lista vazia = nenhum escopo.
-- Escopos adicionais citados nas regras: `catalog:read`, `catalog:write` (produtos, ofertas e afiliação em nome dos vendedores da plataforma; já liberados para a EBOOK por migration), `billing:read`, `billing:write` (BETAI/Ebook), `ledger:write` (importar lançamentos, exige vínculo explícito), `sync:run` (sincronizar/reconciliar), `mail:send` (e-mail VM Atlas), `reports:read` (simulação de preço), `customers:manage`, `cards:tokenize`, `payments:allocate`, `merchants:manage` (credencial delegada Delivery).
+- Escopos adicionais citados nas regras: `catalog:read`, `catalog:write` (produtos, ofertas e afiliação em nome dos vendedores da plataforma; incluir na plataforma que os usa), `billing:read`, `billing:write` (BETAI/Ebook), `ledger:write` (importar lançamentos, exige vínculo explícito), `sync:run` (sincronizar/reconciliar), `mail:send` (e-mail VM Atlas), `reports:read` (simulação de preço), `customers:manage`, `cards:tokenize`, `payments:allocate`, `merchants:manage` (credencial delegada Delivery).
 - Rotas de manutenção (`maintenance:*`) e `ledger:write` exigem **sessão de admin**, nunca token de integração.
 
 ## Regras e limites

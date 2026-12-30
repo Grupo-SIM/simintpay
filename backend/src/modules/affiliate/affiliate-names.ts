@@ -37,7 +37,6 @@ export async function affiliateNames(
       AND u."isActive" AND NOT u."isPurged" AND u."clientStatus" = 'APPROVED'
       AND (
         c."userId" = (SELECT "ownerUserId" FROM "Platform" WHERE id = c."platformId")
-        OR c."openMember"
         OR EXISTS (SELECT 1 FROM "AffiliateAgreement" a
           WHERE a.product = 'plataformas' AND a."productId" = c."platformId"
             AND a.affiliates @> jsonb_build_array(jsonb_build_object('userId', c."userId")))

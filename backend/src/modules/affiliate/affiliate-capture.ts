@@ -139,8 +139,8 @@ async function captureNetAffiliate(
       : await platformIdOfOffer(db, ctx.productId, ctx.platformTag);
   if (!platformId) return snapshot;
   const users = await db.$queryRaw<
-    { userId: string; name: string; email: string; openMember: boolean }[]
-  >`SELECT c."userId", c."openMember", u.name, u.email FROM "AffiliateCode" c JOIN "User" u ON u.id = c."userId" WHERE c."platformId" = ${platformId} AND c.code = ${code} AND u."isActive" = true AND u."isPurged" = false AND u."clientStatus" = 'APPROVED'`;
+    { userId: string; name: string; email: string }[]
+  >`SELECT c."userId", u.name, u.email FROM "AffiliateCode" c JOIN "User" u ON u.id = c."userId" WHERE c."platformId" = ${platformId} AND c.code = ${code} AND u."isActive" = true AND u."isPurged" = false AND u."clientStatus" = 'APPROVED'`;
   const user = users[0];
   if (!user || user.userId === ctx.ownerUserId) return snapshot;
   if (
@@ -153,12 +153,7 @@ async function captureNetAffiliate(
     product === 'ofertas'
       ? await readAffiliateConfig(db, 'ofertas', ctx.productId)
       : null;
-  const effective = effectivePercentage(
-    user.userId,
-    offer,
-    platform,
-    user.openMember,
-  );
+  const effective = effectivePercentage(user.userId, offer, platform);
   if (!effective) return snapshot;
   return attach(
     snapshot,
@@ -178,8 +173,7 @@ async function captureNetAffiliate(
     product,
     ctx.productId,
     ctx.ownerUserId,
-    // Nobody reviewed an open member against this offer: a bad sum must not block the buyer.
-    user.openMember ? 'drop' : 'throw',
+    'throw',
   );
 }
 

@@ -116,8 +116,8 @@ export async function myParticipation(
   ]);
   const membership = (
     await tx.$queryRaw<
-      { code: string; openMember: boolean }[]
-    >`SELECT code, "openMember" FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId}`
+      { code: string }[]
+    >`SELECT code FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId}`
   )[0];
   const items = [{ id: platform.id }, ...offers];
   const [platformCopro, offerCopro, ownOfferCopro] = await Promise.all([
@@ -144,12 +144,7 @@ export async function myParticipation(
     const coproducerBps =
       (offer ? offerCopro.get(offer.id) : platformCopro.get(platform.id))
         ?.myPercentageBps ?? null;
-    const affiliate = effectivePercentage(
-      userId,
-      offerAffiliates,
-      affiliates,
-      membership?.openMember,
-    );
+    const affiliate = effectivePercentage(userId, offerAffiliates, affiliates);
     const marginCoproducerBps =
       effectiveCoproducers(offerMargin, margin).find((c) => c.userId === userId)
         ?.percentageBps ?? null;

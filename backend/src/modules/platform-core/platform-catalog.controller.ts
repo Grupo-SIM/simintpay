@@ -21,7 +21,7 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ApiProperty, OmitType } from '@nestjs/swagger';
-import { IsInt, Max, Min, ValidateIf } from 'class-validator';
+import { IsInt, IsString, Max, Min, ValidateIf } from 'class-validator';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import type { Offer } from '@prisma/client';
 import { memoryStorage } from 'multer';
@@ -65,6 +65,13 @@ class OfferAffiliationDto {
   @Min(1)
   @Max(10000)
   percentageBps!: number | null;
+}
+
+class JoinOfferDto {
+  /** Id externo do comerciante que divulga a oferta. */
+  @ApiProperty()
+  @IsString()
+  merchantId!: string;
 }
 
 type Request = { platformContext: PlatformContext };
@@ -318,7 +325,7 @@ export class PlatformCatalogController {
     return this.offerResponse(await this.offerOf(req, actor, id));
   }
 
-  /** Percentual que qualquer afiliado da plataforma ganha nesta oferta; `null` a fecha para eles. */
+  /** Percentual padrão dos afiliados desta oferta; `null` a fecha para novos afiliados. */
   @Put('offers/:id/affiliation')
   @Operation('catalog:write')
   async setAffiliation(
@@ -338,19 +345,25 @@ export class PlatformCatalogController {
     };
   }
 
-  /** O comerciante entra no programa aberto da plataforma; repetir devolve o mesmo código. */
-  @Post('affiliate')
+  /**
+   * Outro comerciante da plataforma vira afiliado desta oferta, pelo percentual padrão dela;
+   * repetir devolve o mesmo código.
+   */
+  @Post('offers/:id/affiliates')
   @Operation('catalog:write')
-  async joinAffiliates(
+  async joinOffer(
     @Req() req: Request,
     @Param('externalMerchantId') merchantId: string,
+    @Param('id') id: string,
+    @Body() body: JoinOfferDto,
   ) {
-    const actor = await this.actor(req, merchantId);
+    const [owner, affiliate] = await Promise.all([
+      this.actor(req, merchantId),
+      this.actor(req, body.merchantId),
+    ]);
+    await this.offerOf(req, owner, id);
     return {
-      data: await this.affiliates.joinOpenProgramme(
-        req.platformContext.id,
-        actor.id,
-      ),
+      data: await this.affiliates.joinOffer(owner.id, id, affiliate.id),
     };
   }
 }

@@ -1471,8 +1471,6 @@ model AffiliateCode {
   platformId String
   userId String
   code String
-  /// Joined the platform's open programme: earns the offer's default percentage without being listed.
-  openMember Boolean @default(false)
   createdAt DateTime @default(now())
   @@id([platformId, userId])
   @@unique([platformId, code])

@@ -46,6 +46,9 @@ export type AffiliateInput = {
   affiliates: { email: string; percentageBps: number | null }[];
 };
 
+/** The list is one JSON rewritten on every change. */
+export const MAX_OFFER_AFFILIATES = 2000;
+
 export const emptyConfig = (product: AffiliateProduct): AffiliateConfig => ({
   version: 0,
   defaultPercentageBps: null,
@@ -99,7 +102,9 @@ export function validateAffiliateInput(
       throw new BadRequestException('Link base duplicado');
     linkBaseUrls.push(url.toString());
   }
-  if (!Array.isArray(row.affiliates) || row.affiliates.length > 200)
+  // On a marketplace the affiliates of an offer enrol themselves, so its list grows further.
+  const max = product === 'ofertas' ? MAX_OFFER_AFFILIATES : 200;
+  if (!Array.isArray(row.affiliates) || row.affiliates.length > max)
     throw new BadRequestException('Configuração inválida');
   const seen = new Set<string>();
   const affiliates = row.affiliates.map((entry) => {
@@ -138,21 +143,15 @@ export function validateAffiliateInput(
 /**
  * Percentage of one person: person in the offer, offer default, person in the platform,
  * platform default. Platform and offer lists add up; the offer level wins for the same person.
- * An open member of the platform is on no list and earns only the offer default, so offers
- * without one stay closed to them.
  */
 export function effectivePercentage(
   userId: string,
   offer: AffiliateConfig | null,
   platform: AffiliateConfig | null,
-  openMember = false,
 ): { percentageBps: number; level: 'offer' | 'platform' } | null {
   const inOffer = offer?.affiliates.find((a) => a.userId === userId);
   const inPlatform = platform?.affiliates.find((a) => a.userId === userId);
-  if (!inOffer && !inPlatform)
-    return openMember && offer?.defaultPercentageBps != null
-      ? { percentageBps: offer.defaultPercentageBps, level: 'offer' }
-      : null;
+  if (!inOffer && !inPlatform) return null;
   if (inOffer?.percentageBps != null)
     return { percentageBps: inOffer.percentageBps, level: 'offer' };
   if (offer?.defaultPercentageBps != null)
@@ -231,13 +230,10 @@ export function worstCaseBps(
   offer: AffiliateConfig | null,
   platform: AffiliateConfig | null,
   snapshot: Snapshot | null,
-  /** The platform has open members: anyone may earn the offer default. */
-  openMembers = false,
 ): number {
   const total = (s: Snapshot | null) =>
     (s?.participants ?? []).reduce((sum, p) => sum + p.percentageBps, 0);
-  let worst =
-    total(snapshot) + (openMembers ? (offer?.defaultPercentageBps ?? 0) : 0);
+  let worst = total(snapshot);
   const ids = new Set([
     ...(offer?.affiliates ?? []).map((a) => a.userId),
     ...(platform?.affiliates ?? []).map((a) => a.userId),

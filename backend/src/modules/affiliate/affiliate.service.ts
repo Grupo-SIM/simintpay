@@ -16,6 +16,7 @@ import {
 } from '../coproduction/coproduction.service';
 import { productTables } from '../coproduction/coproduction';
 import {
+  MAX_OFFER_AFFILIATES,
   emptyConfig,
   validateAffiliateInput,
   type AffiliateConfig,
@@ -370,18 +371,21 @@ export class AffiliateService {
   }
 
   /**
-   * Self-enrolment in the platform's open programme, for trusted server-side callers. A row per
-   * person instead of an entry in the agreement list: a marketplace has thousands of affiliates
-   * and the list is rewritten whole, with a revision, on every change.
+   * Self-enrolment of an approved account as affiliate of one offer, for trusted server-side
+   * callers. The person is listed without an own percentage, so the offer default applies and
+   * changes for everybody at once. Idempotent; an offer without a default is closed.
    */
-  async joinOpenProgramme(platformId: string, userId: string) {
+  async joinOffer(ownerId: string, offerId: string, userId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const [user, platform] = await Promise.all([
-        tx.user.findUnique({ where: { id: userId } }),
-        tx.platform.findUnique({ where: { id: platformId } }),
-      ]);
-      if (!platform?.isActive)
-        throw new NotFoundException('Plataforma não encontrada');
+      const scope = await this.authorize(tx, ownerId, 'ofertas', offerId);
+      const { platformId } = scope;
+      if (!platformId)
+        throw new BadRequestException(
+          'Afiliados exigem uma oferta vinculada a uma plataforma ativa',
+        );
+      if (userId === scope.ownerId)
+        throw new BadRequestException('Proprietário não pode ser afiliado');
+      const user = await tx.user.findUnique({ where: { id: userId } });
       if (
         !user?.isActive ||
         user.isPurged ||
@@ -392,9 +396,33 @@ export class AffiliateService {
           code: 'AFFILIATE_ACCOUNT_NOT_ELIGIBLE',
           message: 'Afiliado deve ter uma conta cliente ativa e aprovada',
         });
-      const code = await ensureAffiliateCode(tx, platformId, userId);
-      await tx.$executeRaw`UPDATE "AffiliateCode" SET "openMember" = true WHERE "platformId" = ${platformId} AND "userId" = ${userId} AND NOT "openMember"`;
-      return { code };
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`affiliate:${platformId}`}, 0))::text`;
+      const previous = await readAffiliateConfig(tx, 'ofertas', offerId);
+      if (previous?.defaultPercentageBps == null)
+        throw new ConflictException('Oferta fechada para afiliados');
+      if (!previous.affiliates.some((a) => a.userId === userId)) {
+        if (previous.affiliates.length >= MAX_OFFER_AFFILIATES)
+          throw new ConflictException('Limite de afiliados da oferta atingido');
+        await this.commit(
+          tx,
+          'ofertas',
+          offerId,
+          ownerId,
+          { ...scope, platformId },
+          {
+            ...previous,
+            version: previous.version + 1,
+            affiliates: [
+              ...previous.affiliates,
+              { userId, percentageBps: null },
+            ],
+          },
+        );
+      }
+      return {
+        code: await ensureAffiliateCode(tx, platformId, userId),
+        percentageBps: previous.defaultPercentageBps,
+      };
     });
   }
 

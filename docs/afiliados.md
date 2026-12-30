@@ -54,21 +54,18 @@ cadastro, `AffiliateCommission`) e da co-produção. Código e implementação: 
 - Ebook (`EBOOK_V1`): o acerto é por manifesto, com afiliados do próprio manifesto; os afiliados
   deste contrato **não** se aplicam a ele.
 
-## Programa aberto (marketplace)
+## Afiliação por oferta em marketplace
 
-Em um marketplace qualquer vendedor pode divulgar qualquer item aberto, então o cadastro é da **plataforma** e o
-percentual é da **oferta**:
+Regra do dono da plataforma: o afiliado é **da oferta** (no EbookSim, do livro), nunca da plataforma inteira.
 
-- `POST /platforms/:tag/merchants/:externalMerchantId/affiliate` (`catalog:write`) marca `AffiliateCode.openMember` e
-  devolve o código. É uma linha por pessoa, e não uma entrada em `AffiliateAgreement.affiliates`: essa lista aceita 200
-  pessoas e é regravada inteira, com revisão, a cada mudança.
-- Um membro aberto que não está em nenhuma lista ganha **só** o percentual global da oferta. Oferta sem percentual
-  global é fechada para ele; o global da plataforma não se aplica. Quem também está em uma lista segue as regras dela.
 - `PUT /platforms/:tag/merchants/:externalMerchantId/offers/:id/affiliation` (`catalog:write`,
-  `{ percentageBps: 1..10000 | null }`) altera só o percentual global, com o mesmo lock, revisão e limite conjunto do PUT
-  do dono. Havendo membros abertos, o pior caso inclui esse percentual mesmo com a lista vazia.
-- Se ainda assim a soma estourar na venda, ela segue sem comissão em vez de ser recusada.
-- Sem efeito em plataformas que não usam a rota. O programa não alcança a margem SimIntPay.
+  `{ percentageBps: 1..10000 | null }`) define o percentual padrão da oferta, com o mesmo lock, revisão e limite
+  conjunto do PUT do dono. `null` fecha a oferta: quem está na lista deixa de ganhar e ninguém novo entra.
+- `POST /platforms/:tag/merchants/:externalMerchantId/offers/:id/affiliates` (`catalog:write`, `{ merchantId }`) inclui
+  outro comerciante da plataforma na lista da oferta, **sem percentual próprio**: vale o padrão, e mudá-lo muda para
+  todos. Idempotente; devolve `{ code, percentageBps }`. Oferta fechada: 409.
+- O código continua único por pessoa e plataforma, mas só gera comissão nas ofertas em que a pessoa entrou.
+- A lista de uma oferta aceita até 2000 pessoas (a da plataforma, 200).
 
 ## Código padrão do dono
 

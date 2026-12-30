@@ -211,57 +211,61 @@ const sale = (offerId: string, aff: string, buyerEmail = 'b@test.dev') =>
     buyerEmail,
   });
 
-run(
-  'one code sells every open book at the percentage of that book',
-  async () => {
-    const [cheap, generous, closed] = await Promise.all(
-      ['aberto-10', 'aberto-30', 'fechado'].map(bookOffer),
-    );
-    await catalog.setAffiliation(req, 'seller', cheap.offer.id, {
+const joinOffer = (offerId: string, merchantId = 'other') =>
+  catalog.joinOffer(req, 'seller', offerId, { merchantId });
+
+run('an affiliate sells only the books it joined', async () => {
+  const [joined, notJoined, closed] = await Promise.all(
+    ['aderido', 'nao-aderido', 'fechado'].map(bookOffer),
+  );
+  for (const { offer } of [joined, notJoined])
+    await catalog.setAffiliation(req, 'seller', offer.id, {
       percentageBps: 1000,
     });
-    await catalog.setAffiliation(req, 'seller', generous.offer.id, {
-      percentageBps: 3000,
-    });
-    const [first, again] = await Promise.all([
-      catalog.joinAffiliates(req, 'other'),
-      catalog.joinAffiliates(req, 'other'),
-    ]);
-    const { code } = first.data;
-    expect(again.data.code).toBe(code);
+  const [first, again] = await Promise.all([
+    joinOffer(joined.offer.id),
+    joinOffer(joined.offer.id),
+  ]);
+  const { code } = first.data;
+  expect(again.data.code).toBe(code);
+  expect((await sale(joined.offer.id, code))?.affiliate).toMatchObject({
+    percentageBps: 1000,
+    level: 'offer',
+  });
+  expect(await sale(notJoined.offer.id, code)).toBeNull();
+  await expect(joinOffer(closed.offer.id)).rejects.toThrow('fechada');
 
-    expect((await sale(cheap.offer.id, code))?.affiliate).toMatchObject({
-      percentageBps: 1000,
-      level: 'offer',
-    });
-    expect((await sale(generous.offer.id, code))?.affiliate).toMatchObject({
-      percentageBps: 3000,
-    });
-    expect(await sale(closed.offer.id, code)).toBeNull();
+  // The percentage belongs to the book: changing it changes for who already joined.
+  await catalog.setAffiliation(req, 'seller', joined.offer.id, {
+    percentageBps: 3000,
+  });
+  expect((await sale(joined.offer.id, code))?.affiliate).toMatchObject({
+    percentageBps: 3000,
+  });
+  await catalog.setAffiliation(req, 'seller', joined.offer.id, {
+    percentageBps: null,
+  });
+  expect(await sale(joined.offer.id, code)).toBeNull();
+  expect(
+    await affiliateNames(db!, req.platformContext.id, [code]),
+  ).toHaveLength(1);
+});
 
-    await catalog.setAffiliation(req, 'seller', cheap.offer.id, {
-      percentageBps: null,
-    });
-    expect(await sale(cheap.offer.id, code)).toBeNull();
-    expect(
-      await affiliateNames(db!, req.platformContext.id, [code]),
-    ).toHaveLength(1);
-  },
-);
-
-run('a seller earns no commission on the own book', async () => {
+run('a seller cannot join the own book', async () => {
   const { offer } = await bookOffer('proprio');
   await catalog.setAffiliation(req, 'seller', offer.id, {
     percentageBps: 1000,
   });
-  const { data } = await catalog.joinAffiliates(req, 'seller');
-  expect(await sale(offer.id, data.code)).toBeNull();
+  await expect(joinOffer(offer.id, 'seller')).rejects.toThrow('Proprietário');
 });
 
-run('coproducers plus the open percentage never pass 100%', async () => {
+run('coproducers plus the affiliate never pass 100%', async () => {
   const { offer } = await bookOffer('limite');
   const partner = await user();
-  await catalog.joinAffiliates(req, 'other');
+  await catalog.setAffiliation(req, 'seller', offer.id, {
+    percentageBps: 2000,
+  });
+  await joinOffer(offer.id);
   await new CoproductionService(db as never).save(
     seller.id,
     'ofertas',
@@ -276,9 +280,6 @@ run('coproducers plus the open percentage never pass 100%', async () => {
   await expect(
     catalog.setAffiliation(req, 'seller', offer.id, { percentageBps: 3000 }),
   ).rejects.toThrow('limite de 100%');
-  await catalog.setAffiliation(req, 'seller', offer.id, {
-    percentageBps: 2000,
-  });
 });
 
 run('another merchant cannot change the percentage', async () => {
