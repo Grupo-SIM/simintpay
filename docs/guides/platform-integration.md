@@ -94,7 +94,7 @@ Modelagem recomendada: **um produto por item entregável e uma oferta por item �
 - Funil: até 5 bumps, 1 upsell e 1 downsell. Downsell exige upsell e um produto não se repete. `funnel` é a lista completa: enviar `[]` a apaga.
 - `countdownSeconds` (30 a 3600) só em upsell/downsell; `headline` até 120 caracteres.
 - Há um valor mínimo por oferta, calculado das taxas vigentes. Mostre a mensagem do 400 em vez de fixar o número no seu código.
-- Item gratuito não passa pela SimIntPay.
+- Brinde: produto com preço 0 ou item de funil de 0 centavo acompanha itens pagos. Uma oferta só de brindes não passa pelo piso de valor mínimo.
 - Arquivos que não cabem no e-mail ou que provedores bloqueiam (ex.: ZIP) seguem como link de download, válido enquanto a venda estiver paga.
 
 ## 4. Carrinho (opcional)

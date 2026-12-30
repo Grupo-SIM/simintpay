@@ -51,8 +51,11 @@ function priceIssues(
   item: Pick<OfferProductInput, 'amountCents' | 'originalAmountCents'>,
 ): string[] {
   const issues: string[] = [];
-  if (!isInt(item.amountCents, 1))
-    issues.push(`${label}: o preço deve ser um inteiro maior que zero`);
+  // Zero is a gift item: it adds delivery without changing what the buyer pays.
+  if (!isInt(item.amountCents, 0))
+    issues.push(
+      `${label}: o preço deve ser um inteiro igual ou maior que zero`,
+    );
   else if (
     item.originalAmountCents != null &&
     !(

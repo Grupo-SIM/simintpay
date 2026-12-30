@@ -28,9 +28,11 @@ export class OfferPreviewBumpDto {
   @ApiProperty({ description: 'Produto do item do funil' })
   @IsString()
   productId!: string;
-  @ApiProperty({ description: 'Preço do item no funil, em centavos' })
+  @ApiProperty({
+    description: 'Preço do item no funil, em centavos (0 = brinde)',
+  })
   @IsInt()
-  @Min(1)
+  @Min(0)
   amountCents!: number;
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
@@ -73,11 +75,11 @@ export class OfferProductItemDto {
   name?: string;
   @ApiPropertyOptional({
     description:
-      'Preço do item em centavos. Omitido, vale o preço padrão do produto (`productId`)',
+      'Preço do item em centavos (0 = brinde). Omitido, vale o preço padrão do produto (`productId`)',
   })
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @Min(0)
   amountCents?: number;
   @ApiPropertyOptional({
     type: Number,

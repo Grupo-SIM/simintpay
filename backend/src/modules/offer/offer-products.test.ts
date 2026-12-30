@@ -16,8 +16,12 @@ describe('offerProductIssues', () => {
       'informe productId ou name',
     );
     expect(
-      offerProductIssues([{ name: 'A', amountCents: 0 }]).join('|'),
+      offerProductIssues([{ name: 'A', amountCents: -1 }]).join('|'),
     ).toContain('maior que zero');
+    // Brinde: o item entra na oferta sem mudar o preço cobrado.
+    expect(offerProductIssues([{ name: 'Brinde', amountCents: 0 }])).toEqual(
+      [],
+    );
     expect(offerProductIssues([{ name: 'A', amountCents: 1000 }])).toEqual([]);
   });
 

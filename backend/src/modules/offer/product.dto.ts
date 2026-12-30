@@ -48,11 +48,11 @@ export class UpdateProductDto {
 
   @ApiPropertyOptional({
     description:
-      'Preço padrão em centavos; ofertas e funis partem dele e podem alterá-lo',
+      'Preço padrão em centavos (0 = brinde); ofertas e funis partem dele e podem alterá-lo',
   })
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @Min(0)
   amountCents?: number;
 
   @ApiPropertyOptional()
@@ -88,10 +88,10 @@ export class CreateProductDto {
 
   @ApiProperty({
     description:
-      'Preço padrão em centavos; ofertas e funis partem dele e podem alterá-lo',
+      'Preço padrão em centavos (0 = brinde); ofertas e funis partem dele e podem alterá-lo',
   })
   @IsInt()
-  @Min(1)
+  @Min(0)
   amountCents!: number;
 
   @ApiPropertyOptional({ description: 'Admin: titular do produto' })

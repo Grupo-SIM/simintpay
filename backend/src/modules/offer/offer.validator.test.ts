@@ -38,6 +38,10 @@ describe('validateOfferInput', () => {
     expect(issues({ amountCents: 999, minAmountCents: 1000 })).toContain(
       'R$ 10,00',
     );
+    // Só brindes: a oferta não pode ser vendida de graça pelo checkout.
+    expect(issues({ amountCents: 0, minAmountCents: 900 })).toContain(
+      'R$ 9,00',
+    );
     expect(issues({ amountCents: 1000.5, minAmountCents: 1000 })).toContain(
       'R$ 10,00',
     );
