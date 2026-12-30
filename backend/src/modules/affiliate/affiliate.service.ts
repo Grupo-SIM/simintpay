@@ -370,6 +370,72 @@ export class AffiliateService {
   }
 
   /**
+   * Self-enrolment in the platform's open programme, for trusted server-side callers. A row per
+   * person instead of an entry in the agreement list: a marketplace has thousands of affiliates
+   * and the list is rewritten whole, with a revision, on every change.
+   */
+  async joinOpenProgramme(platformId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const [user, platform] = await Promise.all([
+        tx.user.findUnique({ where: { id: userId } }),
+        tx.platform.findUnique({ where: { id: platformId } }),
+      ]);
+      if (!platform?.isActive)
+        throw new NotFoundException('Plataforma não encontrada');
+      if (
+        !user?.isActive ||
+        user.isPurged ||
+        user.clientStatus !== 'APPROVED' ||
+        user.role !== 'USER'
+      )
+        throw new UnprocessableEntityException({
+          code: 'AFFILIATE_ACCOUNT_NOT_ELIGIBLE',
+          message: 'Afiliado deve ter uma conta cliente ativa e aprovada',
+        });
+      const code = await ensureAffiliateCode(tx, platformId, userId);
+      await tx.$executeRaw`UPDATE "AffiliateCode" SET "openMember" = true WHERE "platformId" = ${platformId} AND "userId" = ${userId} AND NOT "openMember"`;
+      return { code };
+    });
+  }
+
+  /**
+   * Sets only the default percentage of an offer, keeping its list and options. Same lock,
+   * revision and joint limit as the owner's PUT; repeating the value writes nothing.
+   */
+  async setOfferDefault(
+    actorId: string,
+    offerId: string,
+    percentageBps: number | null,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const scope = await this.authorize(tx, actorId, 'ofertas', offerId);
+      const { platformId } = scope;
+      if (!platformId)
+        throw new BadRequestException(
+          'Afiliados exigem uma oferta vinculada a uma plataforma ativa',
+        );
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`affiliate:${platformId}`}, 0))::text`;
+      const previous =
+        (await readAffiliateConfig(tx, 'ofertas', offerId)) ??
+        emptyConfig('ofertas');
+      if (previous.defaultPercentageBps !== percentageBps)
+        await this.commit(
+          tx,
+          'ofertas',
+          offerId,
+          actorId,
+          { ...scope, platformId },
+          {
+            ...previous,
+            version: previous.version + 1,
+            defaultPercentageBps: percentageBps,
+          },
+        );
+      return { percentageBps };
+    });
+  }
+
+  /**
    * Commissions of one affiliate on one platform, for trusted server-side callers. Same source and
    * states as `receipts`; nothing about the buyer is read.
    */

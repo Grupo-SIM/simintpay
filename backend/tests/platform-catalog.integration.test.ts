@@ -2,6 +2,10 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { PrismaUserRepository } from '../src/infrastructure/database/repositories/prisma-user.repository';
+import { AffiliateService } from '../src/modules/affiliate/affiliate.service';
+import { affiliateNames } from '../src/modules/affiliate/affiliate-names';
+import { captureAffiliate } from '../src/modules/affiliate/affiliate-capture';
+import { CoproductionService } from '../src/modules/coproduction/coproduction.service';
 import { OfferService } from '../src/modules/offer/offer.service';
 import { ProductService } from '../src/modules/offer/product.service';
 import { PlatformSalesEventsService } from '../src/modules/platform-core/platform-sales-events.service';
@@ -44,7 +48,15 @@ beforeAll(async () => {
   catalog = new PlatformCatalogController(
     db as never,
     {
-      get: (type: unknown) => (type === OfferService ? offers : products),
+      get: (type: unknown) =>
+        type === OfferService
+          ? offers
+          : type === AffiliateService
+            ? new AffiliateService(
+                db as never,
+                new CoproductionService(db as never),
+              )
+            : products,
     } as never,
   );
   const owner = await user();
@@ -189,6 +201,92 @@ const bookOffer = async (key: string) => {
   });
   return { book: book.data, offer: offer.data };
 };
+const sale = (offerId: string, aff: string, buyerEmail = 'b@test.dev') =>
+  captureAffiliate(db!, null, {
+    product: 'ofertas',
+    productId: offerId,
+    ownerUserId: seller.id,
+    platformTag: tag,
+    tracking: { aff },
+    buyerEmail,
+  });
+
+run(
+  'one code sells every open book at the percentage of that book',
+  async () => {
+    const [cheap, generous, closed] = await Promise.all(
+      ['aberto-10', 'aberto-30', 'fechado'].map(bookOffer),
+    );
+    await catalog.setAffiliation(req, 'seller', cheap.offer.id, {
+      percentageBps: 1000,
+    });
+    await catalog.setAffiliation(req, 'seller', generous.offer.id, {
+      percentageBps: 3000,
+    });
+    const [first, again] = await Promise.all([
+      catalog.joinAffiliates(req, 'other'),
+      catalog.joinAffiliates(req, 'other'),
+    ]);
+    const { code } = first.data;
+    expect(again.data.code).toBe(code);
+
+    expect((await sale(cheap.offer.id, code))?.affiliate).toMatchObject({
+      percentageBps: 1000,
+      level: 'offer',
+    });
+    expect((await sale(generous.offer.id, code))?.affiliate).toMatchObject({
+      percentageBps: 3000,
+    });
+    expect(await sale(closed.offer.id, code)).toBeNull();
+
+    await catalog.setAffiliation(req, 'seller', cheap.offer.id, {
+      percentageBps: null,
+    });
+    expect(await sale(cheap.offer.id, code)).toBeNull();
+    expect(
+      await affiliateNames(db!, req.platformContext.id, [code]),
+    ).toHaveLength(1);
+  },
+);
+
+run('a seller earns no commission on the own book', async () => {
+  const { offer } = await bookOffer('proprio');
+  await catalog.setAffiliation(req, 'seller', offer.id, {
+    percentageBps: 1000,
+  });
+  const { data } = await catalog.joinAffiliates(req, 'seller');
+  expect(await sale(offer.id, data.code)).toBeNull();
+});
+
+run('coproducers plus the open percentage never pass 100%', async () => {
+  const { offer } = await bookOffer('limite');
+  const partner = await user();
+  await catalog.joinAffiliates(req, 'other');
+  await new CoproductionService(db as never).save(
+    seller.id,
+    'ofertas',
+    offer.id,
+    {
+      version: 0,
+      mode: 'OWN',
+      basis: 'NET',
+      participants: [{ email: partner.email, percentageBps: 8000 }],
+    },
+  );
+  await expect(
+    catalog.setAffiliation(req, 'seller', offer.id, { percentageBps: 3000 }),
+  ).rejects.toThrow('limite de 100%');
+  await catalog.setAffiliation(req, 'seller', offer.id, {
+    percentageBps: 2000,
+  });
+});
+
+run('another merchant cannot change the percentage', async () => {
+  const { offer } = await bookOffer('alheio');
+  await expect(
+    catalog.setAffiliation(req, 'other', offer.id, { percentageBps: 1 }),
+  ).rejects.toThrow('Oferta não encontrada');
+});
 
 run(
   'the platform hears about its merchants sales, and only those',

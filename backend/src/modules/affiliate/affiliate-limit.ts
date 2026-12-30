@@ -51,11 +51,17 @@ export async function assertJointLimit(
     'plataformas',
     scope.product === 'plataformas' ? scope.id : scope.platformId,
   );
+  const platformId =
+    scope.product === 'plataformas' ? scope.id : scope.platformId;
+  const [{ open }] = await tx.$queryRaw<
+    { open: boolean }[]
+  >`SELECT EXISTS (SELECT 1 FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "openMember") AS open`;
   if (scope.product === 'ofertas') {
     const worst = worstCaseBps(
       await readAffiliateConfig(tx, 'ofertas', scope.id),
       platform,
       await capture(tx, 'ofertas', scope.id, scope.ownerId, tag),
+      open,
     );
     if (worst > 10000) fail(worst);
     return;
@@ -84,6 +90,7 @@ export async function assertJointLimit(
       await readAffiliateConfig(tx, 'ofertas', offer.id),
       platform,
       snapshot,
+      open,
     );
     if (worst > 10000) fail(worst);
   }

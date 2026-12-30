@@ -138,15 +138,21 @@ export function validateAffiliateInput(
 /**
  * Percentage of one person: person in the offer, offer default, person in the platform,
  * platform default. Platform and offer lists add up; the offer level wins for the same person.
+ * An open member of the platform is on no list and earns only the offer default, so offers
+ * without one stay closed to them.
  */
 export function effectivePercentage(
   userId: string,
   offer: AffiliateConfig | null,
   platform: AffiliateConfig | null,
+  openMember = false,
 ): { percentageBps: number; level: 'offer' | 'platform' } | null {
   const inOffer = offer?.affiliates.find((a) => a.userId === userId);
   const inPlatform = platform?.affiliates.find((a) => a.userId === userId);
-  if (!inOffer && !inPlatform) return null;
+  if (!inOffer && !inPlatform)
+    return openMember && offer?.defaultPercentageBps != null
+      ? { percentageBps: offer.defaultPercentageBps, level: 'offer' }
+      : null;
   if (inOffer?.percentageBps != null)
     return { percentageBps: inOffer.percentageBps, level: 'offer' };
   if (offer?.defaultPercentageBps != null)
@@ -225,10 +231,13 @@ export function worstCaseBps(
   offer: AffiliateConfig | null,
   platform: AffiliateConfig | null,
   snapshot: Snapshot | null,
+  /** The platform has open members: anyone may earn the offer default. */
+  openMembers = false,
 ): number {
   const total = (s: Snapshot | null) =>
     (s?.participants ?? []).reduce((sum, p) => sum + p.percentageBps, 0);
-  let worst = total(snapshot);
+  let worst =
+    total(snapshot) + (openMembers ? (offer?.defaultPercentageBps ?? 0) : 0);
   const ids = new Set([
     ...(offer?.affiliates ?? []).map((a) => a.userId),
     ...(platform?.affiliates ?? []).map((a) => a.userId),

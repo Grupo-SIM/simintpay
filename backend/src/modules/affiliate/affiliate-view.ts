@@ -23,7 +23,7 @@ export async function affiliatePlatformIds(
     UNION
     SELECT p.id FROM "AffiliateAgreement" a
     JOIN "Offer" o ON o.id = a."productId"
-    JOIN "Platform" p ON p.tag = o."platformTag" AND p."ownerUserId" = o."ownerUserId"
+    JOIN "Platform" p ON p.tag = o."platformTag"
     WHERE a.product = 'ofertas' AND a.affiliates @> ${listed}::jsonb
     UNION
     SELECT "productId" AS id FROM "MarginAffiliateAgreement"
@@ -32,7 +32,7 @@ export async function affiliatePlatformIds(
     UNION
     SELECT p.id FROM "MarginAffiliateAgreement" a
     JOIN "Offer" o ON o.id = a."productId"
-    JOIN "Platform" p ON p.tag = o."platformTag" AND p."ownerUserId" = o."ownerUserId"
+    JOIN "Platform" p ON p.tag = o."platformTag"
     WHERE a.product = 'ofertas'
       AND (a.affiliates @> ${listed}::jsonb OR a.coproducers @> ${listed}::jsonb)`);
   return rows.map((row) => row.id);
@@ -47,7 +47,7 @@ export async function coproducedOfferPlatformIds(
   const rows = await db.$queryRaw<
     { id: string }[]
   >(Prisma.sql`SELECT DISTINCT p.id FROM "Offer" o
-    JOIN "Platform" p ON p.tag = o."platformTag" AND p."ownerUserId" = o."ownerUserId"
+    JOIN "Platform" p ON p.tag = o."platformTag"
     WHERE o.id IN (${Prisma.join(offerIds)})`);
   return rows.map((row) => row.id);
 }

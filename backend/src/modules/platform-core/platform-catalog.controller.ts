@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   SetMetadata,
   UploadedFile,
@@ -19,7 +20,8 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { OmitType } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { IsInt, Max, Min, ValidateIf } from 'class-validator';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import type { Offer } from '@prisma/client';
 import { memoryStorage } from 'multer';
@@ -38,6 +40,7 @@ import { CreateOfferDto, UpdateOfferDto } from '../offer/offer.dto';
 import { OfferService, type OfferActor } from '../offer/offer.service';
 import { CreateProductDto, UpdateProductDto } from '../offer/product.dto';
 import { ProductService } from '../offer/product.service';
+import { AffiliateService } from '../affiliate/affiliate.service';
 import { PlatformAuthGuard } from './platform-auth.guard';
 import type { PlatformContext } from './platform-context.service';
 import { platformMerchant } from './platform-merchant-lookup';
@@ -54,6 +57,15 @@ class MerchantOfferUpdateDto extends OmitType(UpdateOfferDto, [
   'ownerUserId',
   'platformTag',
 ] as const) {}
+
+class OfferAffiliationDto {
+  @ApiProperty({ nullable: true, minimum: 1, maximum: 10000 })
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  percentageBps!: number | null;
+}
 
 type Request = { platformContext: PlatformContext };
 const Operation = (operation: 'catalog:read' | 'catalog:write') =>
@@ -83,6 +95,10 @@ export class PlatformCatalogController {
   }
   private get offers() {
     return this.modules.get(OfferService, { strict: false });
+  }
+
+  private get affiliates() {
+    return this.modules.get(AffiliateService, { strict: false });
   }
 
   private async actor(req: Request, merchantId: string): Promise<OfferActor> {
@@ -300,5 +316,41 @@ export class PlatformCatalogController {
     await this.offerOf(req, actor, id);
     await this.offers.update(actor, id, body);
     return this.offerResponse(await this.offerOf(req, actor, id));
+  }
+
+  /** Percentual que qualquer afiliado da plataforma ganha nesta oferta; `null` a fecha para eles. */
+  @Put('offers/:id/affiliation')
+  @Operation('catalog:write')
+  async setAffiliation(
+    @Req() req: Request,
+    @Param('externalMerchantId') merchantId: string,
+    @Param('id') id: string,
+    @Body() body: OfferAffiliationDto,
+  ) {
+    const actor = await this.actor(req, merchantId);
+    await this.offerOf(req, actor, id);
+    return {
+      data: await this.affiliates.setOfferDefault(
+        actor.id,
+        id,
+        body.percentageBps,
+      ),
+    };
+  }
+
+  /** O comerciante entra no programa aberto da plataforma; repetir devolve o mesmo código. */
+  @Post('affiliate')
+  @Operation('catalog:write')
+  async joinAffiliates(
+    @Req() req: Request,
+    @Param('externalMerchantId') merchantId: string,
+  ) {
+    const actor = await this.actor(req, merchantId);
+    return {
+      data: await this.affiliates.joinOpenProgramme(
+        req.platformContext.id,
+        actor.id,
+      ),
+    };
   }
 }
