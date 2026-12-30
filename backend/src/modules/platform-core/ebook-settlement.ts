@@ -43,14 +43,17 @@ export function buildEbookFunding(
   for (const item of manifest.items) {
     const owner = identities[item.owner.externalUserId];
     if (!owner) throw new ConflictException('Identidade do vendedor ausente');
+    // The commission is a percentage of what is left after fees, as in every other platform.
+    const afterFees = item.grossCents - fees.get(item.itemId)!;
+    if (afterFees < 0)
+      throw new ConflictException('EBOOK_INSUFFICIENT_CURRENT_SALE');
     const affiliate = item.affiliate
       ? Number(
-          (BigInt(item.grossCents) * BigInt(item.affiliate.commissionRateBps)) /
+          (BigInt(afterFees) * BigInt(item.affiliate.commissionRateBps)) /
             10000n,
         )
       : 0;
-    const net = item.grossCents - fees.get(item.itemId)! - affiliate;
-    if (net < 0) throw new ConflictException('EBOOK_INSUFFICIENT_CURRENT_SALE');
+    const net = afterFees - affiliate;
     const add = (
       role: EbookAllocation['role'],
       userId: string,

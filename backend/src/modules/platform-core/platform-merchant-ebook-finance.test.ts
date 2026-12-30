@@ -189,7 +189,13 @@ test('merchant transactions are scoped to the merchant account and EBOOK tag, in
     description: 'ALL',
   });
   const where = (findMany.mock.calls[0] as any)[0].where;
-  expect(where.userId).toBe('seller');
+  expect(where.OR).toEqual([
+    { userId: 'seller', cartId: null },
+    {
+      cartId: { not: null },
+      cart: { items: { some: { offer: { ownerUserId: 'seller' } } } },
+    },
+  ]);
   expect(where.status).toBe('COMPLETED');
   expect(where.platformTag).toBeDefined();
   expect(where.description).toBeUndefined();

@@ -122,7 +122,7 @@ afterAll(async () => {
   await db?.$disconnect();
 });
 run(
-  'gross affiliate precedes copro; duplicates/concurrent payment, mediation and reversal conserve allocations',
+  'affiliate over the net precedes copro; duplicates/concurrent payment, mediation and reversal conserve allocations',
   async () => {
     const results = await Promise.all(
       Array.from({ length: 5 }, () =>
@@ -138,22 +138,22 @@ run(
         }),
       );
     expect(await balances()).toEqual([
-      [35, 0],
-      [20, 0],
-      [35, 0],
+      [36, 0],
+      [18, 0],
+      [36, 0],
     ]);
     expect(await db!.balanceLog.count({ where: { transactionId } })).toBe(3);
     await settleEbookPayment(db!, 'fake-provider-payment', 'in_mediation');
     expect(await balances()).toEqual([
-      [0, 35],
-      [0, 20],
-      [0, 35],
+      [0, 36],
+      [0, 18],
+      [0, 36],
     ]);
     await settleEbookPayment(db!, 'fake-provider-payment', 'paid');
     expect(await balances()).toEqual([
-      [35, 0],
-      [20, 0],
-      [35, 0],
+      [36, 0],
+      [18, 0],
+      [36, 0],
     ]);
     await settleEbookPayment(db!, 'fake-provider-payment', 'chargeback');
     expect(await balances()).toEqual([
@@ -640,8 +640,8 @@ run(
         t.id,
         {
           totalAmount: 100,
-          netAmount: 10,
-          financialSnapshot: { fixedFeeCents: 9000 },
+          netAmount: -1,
+          financialSnapshot: { fixedFeeCents: 10100 },
         },
       );
     for (const bad of ['', 'forged-token'])
@@ -686,8 +686,8 @@ run(
         t.id,
         {
           totalAmount: 100,
-          netAmount: 10,
-          financialSnapshot: { fixedFeeCents: 9000 },
+          netAmount: -1,
+          financialSnapshot: { fixedFeeCents: 10100 },
         },
       ),
     ).rejects.toThrow('INSUFFICIENT');
@@ -706,6 +706,6 @@ run(
 );
 run('insufficient current sale fails without looking at seller wallet', () => {
   expect(() =>
-    buildEbookFunding(manifest, 9000, { owner, affiliate }, [], {}),
+    buildEbookFunding(manifest, 10100, { owner, affiliate }, [], {}),
   ).toThrow('EBOOK_INSUFFICIENT_CURRENT_SALE');
 });

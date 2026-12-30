@@ -104,7 +104,9 @@ export function makeOfferDb(
             (!where.code?.in || where.code.in.includes(o.code)),
         ),
       updateMany: async ({ where, data }: any) => {
-        const o = offers.find((x) => x.id === where.id);
+        const o = offers.find((x) =>
+          where.id?.in ? where.id.in.includes(x.id) : x.id === where.id,
+        );
         if (!o) return { count: 0 };
         if (where.isActive && !o.isActive) return { count: 0 };
         if (

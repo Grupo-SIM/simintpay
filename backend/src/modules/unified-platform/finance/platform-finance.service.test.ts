@@ -94,7 +94,19 @@ describe('Shared platform finance', () => {
     const { service, prisma } = fixture();
     await service.transactions(context);
     expect(prisma.transaction.findMany.mock.calls[0][0]).toMatchObject({
-      where: { userId: 'owner', platformTag: 'SHOP' },
+      where: {
+        platformTag: 'SHOP',
+        // Own sales, plus cart sales where one of the items is the owner's.
+        OR: [
+          { userId: 'owner', cartId: null },
+          {
+            cartId: { not: null },
+            cart: {
+              items: { some: { offer: { ownerUserId: 'owner' } } },
+            },
+          },
+        ],
+      },
     });
     await service.report(context);
     expect(prisma.transaction.findMany.mock.calls[1][0]).toMatchObject({

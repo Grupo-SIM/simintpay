@@ -52,7 +52,8 @@ cadastro, `AffiliateCommission`) e da co-produção. Código e implementação: 
   Mudar a opção depois vale só para novas assinaturas. Renovações marcam `isRenewal`.
 - Oferta fora de qualquer plataforma ativa não aceita afiliados (PUT 400).
 - Ebook (`EBOOK_V1`): o acerto é por manifesto, com afiliados do próprio manifesto; os afiliados
-  deste contrato **não** se aplicam a ele.
+  deste contrato **não** se aplicam a ele. A comissão também incide sobre o **líquido após taxas** do
+  item, para acertos calculados desde 2026-12-30; os anteriores mantêm o rateio gravado (sobre o bruto).
 
 ## Afiliação por oferta em marketplace
 

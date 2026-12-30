@@ -551,7 +551,8 @@ run(
       owner: m.owner,
       affiliate: m.affiliate,
     });
-    expect(perUser.affiliate).toBe(COMMISSION);
+    // 10% of what is left after fees, not of the gross.
+    expect(perUser.affiliate).toBe((GROSS - m.feeCents / 100) / 10);
     expect(total).toBeCloseTo(GROSS - m.feeCents / 100, 2);
     expect(total).toBeLessThan(GROSS);
     console.log('PROOF E:', JSON.stringify(perUser), 'total', total);
@@ -567,7 +568,8 @@ run(
       affiliate: m.affiliate,
       partner: m.partner,
     });
-    expect(perUser.affiliate).toBe(COMMISSION);
+    // 10% of what is left after fees, not of the gross.
+    expect(perUser.affiliate).toBe((GROSS - m.feeCents / 100) / 10);
     expect(perUser.partner).toBeGreaterThan(0);
     expect(total).toBeCloseTo(GROSS - m.feeCents / 100, 2);
     expect(logs.every((l) => l.platformTag === 'EBOOK')).toBe(true);
