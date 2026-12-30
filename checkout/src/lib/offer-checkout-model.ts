@@ -35,6 +35,8 @@ export type PublicOffer = {
   originalAmountCents?: number | null;
   /** Itens do funil da oferta (`GET /ofertas/public/:code`); `code` = id do produto. */
   bumps?: PublicBump[];
+  /** Carrinho: vários produtos, possivelmente de vendedores diferentes. */
+  cart?: boolean;
 };
 
 /** Item principal de uma oferta (`products[]` do GET público). */
@@ -63,6 +65,8 @@ export type PublicBump = {
   originalAmountCents?: number | null;
   /** Prazo da condição em segundos (upsell/downsell); ausente = sem timer. */
   countdownSeconds?: number | null;
+  /** Só no carrinho: código da oferta dona do item, que cobra o upsell/downsell. */
+  offerCode?: string;
 };
 
 /** Order bumps oferecidos no checkout (avulsos; upsell/downsell são pós-compra). */

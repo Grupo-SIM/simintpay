@@ -1,5 +1,9 @@
 import type { Prisma } from '@prisma/client';
-import { affiliateAmount, snapshotFrom } from '../coproduction/coproduction';
+import {
+  affiliateAmount,
+  affiliateShares,
+  snapshotFrom,
+} from '../coproduction/coproduction';
 
 /**
  * Affiliate block of the sales API events: public code, commission of this very sale and the
@@ -23,4 +27,19 @@ export function saleAffiliateEvent(sale: {
   } catch {
     return undefined;
   }
+}
+
+/** The same block for each item of a cart, which may come from different affiliates. */
+export function cartAffiliateEvents(sale: {
+  financialSnapshot: Prisma.JsonValue | null;
+  netAmount: Prisma.Decimal | null;
+}) {
+  const snapshot = snapshotFrom(sale.financialSnapshot);
+  if (!snapshot || sale.netAmount === null) return [];
+  return affiliateShares(snapshot, sale.netAmount).map((share) => ({
+    offerId: share.productId,
+    code: share.code,
+    commissionCents: share.amount.mul(100).toNumber(),
+    ...(share.name ? { name: share.name } : {}),
+  }));
 }

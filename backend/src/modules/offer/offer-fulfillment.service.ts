@@ -171,7 +171,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     const charge = await this.prisma.charge.findUnique({
       where: { transactionId: event.transactionId },
     });
-    if (!charge?.offerId) return 'skipped';
+    if (!charge?.offerId && !charge?.cartId) return 'skipped';
     const tx = await this.prisma.transaction.findUnique({
       where: { id: event.transactionId },
     });
@@ -194,6 +194,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     // O cupom só consome um uso depois do pagamento aprovado; repetir o evento não conta de novo.
     if (!refunded && snap.voucher?.voucherId)
       await this.recordVoucherUse(charge, tx, snap.voucher);
+    if (!charge.offerId) return this.deliverCart(charge, tx, refunded);
     const offer = await this.prisma.offer.findUnique({
       where: { id: charge.offerId },
     });
@@ -280,6 +281,49 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     }))
       ? 'done'
       : 'retry';
+  }
+
+  /**
+   * Carrinho: um e-mail com o material de todos os itens. Os avisos saem pelo canal assinado da
+   * plataforma; não há URL própria de oferta a chamar.
+   */
+  private async deliverCart(
+    charge: Charge,
+    tx: Transaction,
+    refunded: boolean,
+  ): Promise<DeliveryOutcome> {
+    if (refunded || !charge.customerEmail || !this.email) return 'done';
+    const { items = [] } = (charge.snapshot ?? {}) as { items?: ChargeItem[] };
+    const delivery = await this.buildDelivery(
+      {
+        id: charge.cartId!,
+        name: items[0]?.title ?? 'Sua compra',
+        amountCents: charge.amountCents,
+        fulfillment: null,
+      },
+      items,
+    );
+    let sent = false;
+    const claimed = await this.markers.claim(charge.id, 'email');
+    if (!claimed) return 'done';
+    try {
+      const empty =
+        !delivery.body && !delivery.files.length && !delivery.redirectUrl;
+      sent =
+        empty ||
+        (await sendLinkDelivery(
+          { email: this.email, storage: this.storage, logger: this.logger },
+          {
+            email: charge.customerEmail,
+            name: charge.customerName,
+            transactionId: tx.id,
+          },
+          delivery,
+        ));
+    } finally {
+      if (!sent) await this.markers.release(charge.id, 'email');
+    }
+    return sent ? 'done' : 'retry';
   }
 
   /**
@@ -672,7 +716,7 @@ export class OfferFulfillmentService implements OnModuleInit, OnModuleDestroy {
     return {
       kind: 'MAIN',
       title: extras.length
-        ? `${main.name} + ${extras.map((b) => b.title).join(' + ')}`
+        ? [main.name, ...extras.map((b) => b.title)].join(' + ')
         : main.name,
       body: sections.join('\n\n') || null,
       redirectUrl: redirects[0]?.url ?? null,

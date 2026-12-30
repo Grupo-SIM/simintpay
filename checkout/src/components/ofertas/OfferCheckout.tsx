@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Checkout público de oferta avulsa (`?oferta=`): PIX, crédito (com parcelas), débito e boleto.
+ * Checkout público de oferta avulsa (`?oferta=`) ou carrinho (`?carrinho=`): PIX, crédito (com
+ * parcelas), débito e boleto. O carrinho responde pelas mesmas rotas, no formato de uma oferta.
  * Lê `GET /ofertas/public/:code` e cobra em `POST /ofertas/public/:code/charge`, reutilizando
  * CheckoutFlow, os campos de vidro, o cartão ilustrado e o PIX do restante do checkout.
  * Ofertas recorrentes (`renewalMode` AUTO_CHARGE com cartão, MANUAL_PAY com PIX) usam
@@ -50,10 +51,9 @@ import {
   type AcceptedFunnelOffer,
 } from './OfferFunnelScreen';
 import {
-  firstFunnelStage,
-  funnelOfferOf,
-  nextFunnelStage,
-  type FunnelStage,
+  firstFunnelStep,
+  nextFunnelStep,
+  type FunnelStep,
 } from '@/lib/offer-funnel-model';
 import { OfferVoucherField } from './OfferVoucherField';
 import { voucherField, type AppliedVoucher } from '@/lib/offer-voucher-model';
@@ -147,7 +147,9 @@ export default function OfferCheckout({
   previewPricing?: (bumpCodes: string[]) => Promise<OfferCheckoutPricing>;
 } = {}) {
   const searchParams = useSearchParams();
-  const code = searchParams.get('oferta');
+  const cartCode = searchParams.get('carrinho');
+  const isCart = Boolean(cartCode);
+  const code = cartCode ?? searchParams.get('oferta');
   const [offer, setOffer] = useState<PublicOffer | null>(previewOffer ?? null);
   const [fetching, setFetching] = useState(!previewOffer && Boolean(code));
   const [offerError, setOfferError] = useState('');
@@ -180,7 +182,7 @@ export default function OfferCheckout({
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
   const [blocked, setBlocked] = useState(false);
   // Funil pós-compra: o pedido principal já está pago, mas o resumo só aparece ao fim do funil.
-  const [funnelStage, setFunnelStage] = useState<FunnelStage | null>(null);
+  const [funnelStep, setFunnelStep] = useState<FunnelStep | null>(null);
   const [parentChargeId, setParentChargeId] = useState<string | null>(null);
   const [mainPaid, setMainPaid] = useState<number | null>(null);
   const [funnelAccepted, setFunnelAccepted] = useState<AcceptedFunnelOffer[]>(
@@ -250,9 +252,16 @@ export default function OfferCheckout({
   useEffect(() => {
     if (previewOffer || !code) return;
     fetch(`${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}`)
-      .then((r) => {
-        if (!r.ok) throw new Error('Esta oferta não está disponível.');
-        return r.json();
+      .then(async (r) => {
+        const body = await r.json().catch(() => null);
+        // O carrinho explica o motivo: já pago ou qual item saiu de venda.
+        if (!r.ok)
+          throw new Error(
+            isCart && typeof body?.message === 'string'
+              ? body.message
+              : 'Esta oferta não está disponível.',
+          );
+        return body;
       })
       .then((data: PublicOffer) => {
         setOffer(data);
@@ -261,7 +270,7 @@ export default function OfferCheckout({
       })
       .catch((err: Error) => setOfferError(err.message))
       .finally(() => setFetching(false));
-  }, [code, previewOffer]);
+  }, [code, isCart, previewOffer]);
 
   useEffect(() => {
     if (previewOffer || !offer || !code) return;
@@ -300,7 +309,7 @@ export default function OfferCheckout({
   // O mesmo SSE/polling do PIX serve ao boleto: a chave é o id do pagamento no gateway.
   usePixConfirmation(
     pix?.id ?? boleto?.paymentId ?? null,
-    paidAmount !== null || funnelStage !== null,
+    paidAmount !== null || mainPaid !== null,
     () => {
       if (order) tracking.paid(order);
       confirmMainPayment(
@@ -511,17 +520,17 @@ export default function OfferCheckout({
 
   /** Pedido principal pago: abre o funil (upsell/downsell) ou mostra o resumo final. */
   function confirmMainPayment(amount: number, chargeId: string | null) {
-    const stage = offer ? firstFunnelStage(offer, method, chargeId) : 'done';
+    const step = offer ? firstFunnelStep(offer, method, chargeId) : null;
     setMainPaid(amount);
-    if (stage === 'done') setPaidAmount(amount);
-    else setFunnelStage(stage);
+    if (step) setFunnelStep(step);
+    else setPaidAmount(amount);
   }
 
   function advanceFunnel(accepted: boolean) {
-    if (!offer || !funnelStage) return;
-    const next = nextFunnelStage(offer, funnelStage, accepted);
-    setFunnelStage(next);
-    if (next === 'done') setPaidAmount(mainPaid ?? offerAmount(offer));
+    if (!offer || !funnelStep) return;
+    const next = nextFunnelStep(offer, funnelStep, accepted);
+    setFunnelStep(next);
+    if (!next) setPaidAmount(mainPaid ?? offerAmount(offer));
   }
 
   async function handleSubmit() {
@@ -657,7 +666,7 @@ export default function OfferCheckout({
   if (offerError || !offer)
     return (
       <CheckoutErrorScreen
-        title="Oferta não encontrada"
+        title={isCart ? 'Carrinho indisponível' : 'Oferta não encontrada'}
         message={offerError || 'Esta oferta não está disponível.'}
       />
     );
@@ -690,49 +699,41 @@ export default function OfferCheckout({
             ? (activePricing?.boletoAmount ?? base - discount)
             : base - discount;
 
-  if (
-    (funnelStage === 'upsell' || funnelStage === 'downsell') &&
-    parentChargeId
-  ) {
-    const funnelBump = funnelOfferOf(
-      offer,
-      funnelStage === 'upsell' ? 'UPSELL' : 'DOWNSELL',
+  if (funnelStep && parentChargeId) {
+    return (
+      <OfferFunnelScreen
+        offerCode={funnelStep.offerCode ?? code ?? ''}
+        tracking={tracking}
+        key={`${funnelStep.offerCode}-${funnelStep.bump.code}`}
+        stage={funnelStep.stage}
+        bump={funnelStep.bump}
+        method={method}
+        customer={{
+          name,
+          email,
+          document: docDigits,
+          phone: phone.replace(/\D/g, ''),
+        }}
+        parentChargeId={parentChargeId}
+        card={
+          isCard
+            ? {
+                holderName,
+                holderDocument: holderDigits,
+                number: cardNumber,
+                cvv: cardCvv,
+                month: cardMonth,
+                year: cardYear,
+              }
+            : null
+        }
+        onAccepted={(accepted) => {
+          setFunnelAccepted((prev) => [...prev, accepted]);
+          advanceFunnel(true);
+        }}
+        onDeclined={() => advanceFunnel(false)}
+      />
     );
-    if (funnelBump)
-      return (
-        <OfferFunnelScreen
-          offerCode={code ?? ''}
-          tracking={tracking}
-          key={funnelBump.code}
-          stage={funnelStage}
-          bump={funnelBump}
-          method={method}
-          customer={{
-            name,
-            email,
-            document: docDigits,
-            phone: phone.replace(/\D/g, ''),
-          }}
-          parentChargeId={parentChargeId}
-          card={
-            isCard
-              ? {
-                  holderName,
-                  holderDocument: holderDigits,
-                  number: cardNumber,
-                  cvv: cardCvv,
-                  month: cardMonth,
-                  year: cardYear,
-                }
-              : null
-          }
-          onAccepted={(accepted) => {
-            setFunnelAccepted((prev) => [...prev, accepted]);
-            advanceFunnel(true);
-          }}
-          onDeclined={() => advanceFunnel(false)}
-        />
-      );
   }
 
   if (paidAmount !== null && recurring) {
@@ -1021,17 +1022,20 @@ export default function OfferCheckout({
       }
       pagamento={
         <div className="flex flex-col gap-3 pt-1">
-          {code && !previewOffer && !(recurring && trialDaysOf(offer) > 0) && (
-            <OfferVoucherField
-              offerCode={code}
-              applied={voucher}
-              onChange={(next) => {
-                setVoucher(next);
-                setInstallments(1);
-              }}
-              disabled={Boolean(pix) || Boolean(boleto) || loading}
-            />
-          )}
+          {code &&
+            !previewOffer &&
+            !offer.cart &&
+            !(recurring && trialDaysOf(offer) > 0) && (
+              <OfferVoucherField
+                offerCode={code}
+                applied={voucher}
+                onChange={(next) => {
+                  setVoucher(next);
+                  setInstallments(1);
+                }}
+                disabled={Boolean(pix) || Boolean(boleto) || loading}
+              />
+            )}
           <div
             role="radiogroup"
             aria-label="Forma de pagamento"

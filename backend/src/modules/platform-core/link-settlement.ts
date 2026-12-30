@@ -117,11 +117,14 @@ export async function settleFinalNet(
   return true;
 }
 
-type LinkRef = { offerId?: string | null };
+type LinkRef = { offerId?: string | null; cartId?: string | null };
 
 /** Same product on both sides (`Offer.id` keeps the id of the old link). */
 export function sameLinkOwner(a: LinkRef, b: LinkRef): boolean {
-  return (a.offerId ?? null) === (b.offerId ?? null);
+  return (
+    (a.offerId ?? null) === (b.offerId ?? null) &&
+    (a.cartId ?? null) === (b.cartId ?? null)
+  );
 }
 
 /** Unique gateway reference arbitrates response/webhook/polling races; existing ownership and snapshots are immutable. */

@@ -28,6 +28,15 @@ Checkout consumidor precisa encaminhar tracking ao criar cobrança. Patch reprod
 
 Vendas de ofertas da plataforma cujo titular é um comerciante dela (`platform:<id>` ou `LEGACY_MERCHANT_KEYS`) também geram eventos. Outras vendas do comerciante, sem oferta da plataforma, não. `items[].productId` identifica o produto de cada item (principal e bump); vendas anteriores aos produtos não o têm.
 
+Venda de carrinho leva `cartId`, `items[]` com `offerId` e `productId` em todos os itens, e `affiliates[]` (`offerId`, `code`, `commissionCents`, `name?`), já que cada item pode ter o seu; `offerId` e `affiliate` não vêm.
+
+## Carrinhos
+
+- `POST /platforms/:tag/carts` (`catalog:write`): `{ items: [{ offerId, affiliateCode? }] }`. Devolve `{ data: { id, code, items, … }, checkoutUrl }`.
+- `GET /platforms/:tag/carts/:id` (`catalog:read`) e `PUT /platforms/:tag/carts/:id` (`catalog:write`, lista completa).
+
+Regras em [carrinho](business-rules.md#carrinho).
+
 ## Webhook do link da oferta (contrato legado)
 
 Além do canal assinado, cada oferta pode ter uma URL própria em `Offer.metadata.webhookUrl` (gravada por `webhookUrl` em `/links-pagamento` e `/links-assinatura`, ou pela importação de plano da plataforma). Ela recebe o mesmo `POST` JSON que o link legado enviava, com o header `x-simpay-token` igual ao `WEBHOOK_SECRET` da plataforma da oferta (nunca o `SIMPAY_WEBHOOK_TOKEN` global; sem segredo configurado o header é omitido). Valores em **reais**, sem sufixo `Cents`; `linkId` é o `Offer.id` (igual ao id do link migrado); o CPF/CNPJ do comprador vai como `cpf`/`cnpj` (só dígitos), como no legado. Implementação: `modules/offer/offer-legacy-webhook*.ts`, chamada pelo `OfferFulfillmentService`.

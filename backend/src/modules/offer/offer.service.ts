@@ -68,6 +68,7 @@ import {
   pickWebhookUrl,
   withoutLegacyOrigin,
 } from './offer-legacy-origin';
+import { isCartCode, loadCart } from './cart';
 import {
   OfferValidationError,
   validateOfferInput,
@@ -95,6 +96,8 @@ export type PublicBump = {
   originalAmountCents: number | null;
   /** Segundos do cronômetro (só UPSELL/DOWNSELL); null sem cronômetro. */
   countdownSeconds: number | null;
+  /** Só no carrinho: a oferta dona do item, que cobra o upsell/downsell. */
+  offerCode?: string;
 };
 
 /** Produto principal exibido no checkout, com o preço do item. */
@@ -895,13 +898,11 @@ export class OfferService {
   }
 
   async publicPricing(code: string, bumpCodes: string[] = []) {
-    await this.getPublicByCode(code);
-    const offer = await this.prisma.offer.findUniqueOrThrow({
-      where: { code },
-    });
-    const available = (await this.publicBumps(offer)).filter(
-      (b) => b.role === 'BUMP',
-    );
+    const { bumps } = await this.getPublicByCode(code);
+    const offer = isCartCode(code)
+      ? (await loadCart(this.prisma, code)).sale
+      : await this.prisma.offer.findUniqueOrThrow({ where: { code } });
+    const available = bumps.filter((b) => b.role === 'BUMP');
     const chosen = [...new Set(bumpCodes)].map((c) => {
       const bump = available.find((b) => b.code === c);
       if (!bump) throw new BadRequestException('Order bump indisponível');
@@ -927,6 +928,7 @@ export class OfferService {
   }
 
   async getPublicByCode(code: string, now = new Date()) {
+    if (isCartCode(code)) return this.publicCart(code, now);
     const offer = await findOfferByCodeOrId(this.prisma, code);
     const unavailable =
       !offer ||
@@ -952,6 +954,30 @@ export class OfferService {
         originalAmountCents: i.originalAmountCents,
       })),
     );
+  }
+
+  /** O carrinho no mesmo formato de uma oferta, para o checkout ser um só. */
+  private async publicCart(code: string, now: Date) {
+    const cart = await loadCart(this.prisma, code, now);
+    return {
+      ...toPublicOffer(
+        cart.sale,
+        cart.funnel.map((f) => ({
+          ...toPublicBump(f.offer, f),
+          offerCode: f.offer.code,
+        })),
+        null,
+        cart.products.map((p) => ({
+          code: p.productId,
+          name: p.name,
+          description: p.description,
+          amountCents: p.amountCents,
+          originalAmountCents: p.originalAmountCents,
+        })),
+      ),
+      imageUrl: null,
+      cart: true,
+    };
   }
 
   /** Bumps/upsell/downsell vendáveis, só com dados seguros (sem entrega, titular ou id interno). */

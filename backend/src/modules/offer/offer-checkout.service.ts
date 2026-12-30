@@ -51,6 +51,14 @@ import {
   type FunnelSale,
 } from './offer-sale-items';
 import {
+  captureCart,
+  cartChargeItems,
+  isCartCode,
+  loadCart,
+  withAffiliate,
+  type CartSale,
+} from './cart';
+import {
   readOfferFulfillment,
   type ChargeItem,
   type FulfillmentRole,
@@ -106,6 +114,19 @@ function mapGatewayStatus(status: string | null | undefined) {
   return TransactionStatus.PENDING;
 }
 
+function chosenBumps<T extends FunnelSale>(
+  input: Pick<OfferChargeDto, 'bumpCodes'>,
+  available: readonly T[],
+): T[] {
+  return [...new Set(input.bumpCodes ?? [])].map((code) => {
+    const bump = available.find(
+      (f) => f.role === 'BUMP' && f.productId === code,
+    );
+    if (!bump) throw new BadRequestException('Order bump indisponível');
+    return bump;
+  });
+}
+
 /**
  * Checkout público de uma Offer avulsa (renewalMode NONE): PIX, cartão e boleto. Espelha o fluxo
  * corrigido do link de pagamento (taxas, rascunho FINAL_NET, persistência, coprodução) e
@@ -126,7 +147,14 @@ export class OfferCheckoutService {
     input: OfferChargeDto & { client?: CheckoutClient },
     now = new Date(),
   ): Promise<OfferChargeResult> {
-    const offer = await this.findCheckoutOffer(code, now);
+    const cart = isCartCode(code)
+      ? await loadCart(this.prisma, code, now)
+      : null;
+    if (cart && (input.parentChargeId || input.voucherCode?.trim()))
+      throw new BadRequestException(
+        'Carrinho não aceita cupom, e o upsell é cobrado na oferta do item',
+      );
+    const offer = cart?.sale ?? (await this.findCheckoutOffer(code, now));
     const isFunnel = Boolean(input.parentChargeId);
     // Upsell/downsell não consome a cota da oferta (como no link legado).
     if (!isFunnel && offer.maxUses !== null && offer.usedCount >= offer.maxUses)
@@ -186,28 +214,38 @@ export class OfferCheckoutService {
     const funnel = isFunnel ? await this.resolveFunnel(offer, input) : null;
     if (funnel && input.bumpCodes?.length)
       throw new BadRequestException('Upsell/downsell não aceita order bumps');
-    const bumps = funnel ? [] : await this.resolveBumps(offer, input);
+    const cartBumps = cart ? chosenBumps(input, cart.funnel) : [];
+    const bumps = cart
+      ? cartBumps
+      : funnel
+        ? []
+        : await this.resolveBumps(offer, input);
     // Um pedido pode levar vários produtos: um item `MAIN` por produto da oferta, mais os bumps.
-    const items: ChargeItem[] = funnel
-      ? [
-          {
-            role: funnel.role,
-            offerId: offer.id,
-            productId: funnel.productId,
-            title: funnel.name,
-            amountCents: funnel.amountCents,
-          },
-        ]
-      : [
-          ...mainChargeItems(offer.id, await loadSaleItems(this.prisma, offer)),
-          ...bumps.map((b): ChargeItem => ({
-            role: 'BUMP',
-            offerId: offer.id,
-            productId: b.productId,
-            title: b.name,
-            amountCents: b.amountCents,
-          })),
-        ];
+    const items: ChargeItem[] = cart
+      ? cartChargeItems(cart, cartBumps)
+      : funnel
+        ? [
+            {
+              role: funnel.role,
+              offerId: offer.id,
+              productId: funnel.productId,
+              title: funnel.name,
+              amountCents: funnel.amountCents,
+            },
+          ]
+        : [
+            ...mainChargeItems(
+              offer.id,
+              await loadSaleItems(this.prisma, offer),
+            ),
+            ...bumps.map((b): ChargeItem => ({
+              role: 'BUMP',
+              offerId: offer.id,
+              productId: b.productId,
+              title: b.name,
+              amountCents: b.amountCents,
+            })),
+          ];
     const itemsCents = items.reduce((n, i) => n + i.amountCents, 0);
     // Cupom: o desconto sai do valor da venda, antes das taxas (taxas e coprodução incidem sobre
     // o valor já descontado). O uso só é consumido quando a Charge é paga.
@@ -233,24 +271,33 @@ export class OfferCheckoutService {
       financialQuote;
 
     const key = coproductionKeyFor(offer);
-    const coproduction = await captureAffiliate(
-      this.prisma,
-      await captureCoproduction(
-        this.prisma,
-        key.product,
-        key.productId,
-        offer.ownerUserId,
-        platformTag,
-      ),
-      {
-        product: key.product,
-        productId: key.productId,
-        ownerUserId: offer.ownerUserId,
-        platformTag,
-        tracking: input.tracking,
-        buyerEmail: input.customerEmail,
-      },
-    );
+    const coproduction = cart
+      ? await captureCart(this.prisma, cart, items, {
+          tracking: input.tracking,
+          email: input.customerEmail,
+        })
+      : await captureAffiliate(
+          this.prisma,
+          await captureCoproduction(
+            this.prisma,
+            key.product,
+            key.productId,
+            offer.ownerUserId,
+            platformTag,
+          ),
+          {
+            product: key.product,
+            productId: key.productId,
+            ownerUserId: offer.ownerUserId,
+            platformTag,
+            // Upsell of a cart item: the affiliate that brought the item.
+            tracking: withAffiliate(
+              input.tracking,
+              funnel?.affiliateCode ?? null,
+            ),
+            buyerEmail: input.customerEmail,
+          },
+        );
 
     const document = input.customerDocument.replace(/\D/g, '');
     const phone = (input.customerPhone ?? '').replace(/\D/g, '');
@@ -259,14 +306,18 @@ export class OfferCheckoutService {
       : offer.name;
     const baseDescription = funnel
       ? `${mainDescription} | ${funnel.name} | ${funnel.role === 'UPSELL' ? 'Upsell' : 'Downsell'}`
-      : `${mainDescription}${bumps.map((b) => ` + ${b.name}`).join('')}`;
+      : cart
+        ? `Carrinho: ${items.map((i) => i.title).join(' + ')}`.slice(0, 250)
+        : `${mainDescription}${bumps.map((b) => ` + ${b.name}`).join('')}`;
     const txId = randomUUID();
+    const saleRef = cart ? { cartId: offer.id } : { offerId: offer.id };
+    const claimed = cart ? cart.items.map((i) => i.offer) : [offer];
     const snapshot = {
       financialSnapshot: withCoproduction(
         financialQuote.financialSnapshot,
         coproduction,
       ),
-      offerId: offer.id,
+      ...saleRef,
       userId: offer.ownerUserId,
       amount: new Prisma.Decimal(totalAmount),
       netAmount: new Prisma.Decimal(netAmount),
@@ -293,23 +344,27 @@ export class OfferCheckoutService {
       acquirer,
       domToken,
       gateway,
+      cart,
     );
 
     // ── Reserva de uso + Charge PENDING + rascunho FINAL_NET (tudo ou nada) ──
     const charge = await this.prisma.$transaction(async (p) => {
       if (!funnel) {
-        const claimed = await p.offer.updateMany({
-          where: {
-            id: offer.id,
-            isActive: true,
-            ...(offer.maxUses !== null
-              ? { usedCount: { lt: offer.maxUses } }
-              : {}),
-          },
-          data: { usedCount: { increment: 1 } },
-        });
-        if (claimed.count !== 1)
-          throw new BadRequestException('Limite de usos da oferta atingido');
+        // Fixed order: two carts sharing offers never wait on each other.
+        for (const { id, maxUses } of [...claimed].sort((a, b) =>
+          a.id.localeCompare(b.id),
+        )) {
+          const { count } = await p.offer.updateMany({
+            where: {
+              id,
+              isActive: true,
+              ...(maxUses !== null ? { usedCount: { lt: maxUses } } : {}),
+            },
+            data: { usedCount: { increment: 1 } },
+          });
+          if (count !== 1)
+            throw new BadRequestException('Limite de usos da oferta atingido');
+        }
       }
       await p.wallet.upsert({
         where: { userId: offer.ownerUserId },
@@ -326,7 +381,7 @@ export class OfferCheckoutService {
       });
       return p.charge.create({
         data: {
-          offerId: offer.id,
+          ...saleRef,
           ownerUserId: offer.ownerUserId,
           amountCents: Math.round(totalAmount * 100),
           currency: offer.currency,
@@ -406,7 +461,10 @@ export class OfferCheckoutService {
             await p.charge.deleteMany({ where: { transactionId: txId } });
             if (!funnel)
               await p.offer.updateMany({
-                where: { id: offer.id, usedCount: { gt: 0 } },
+                where: {
+                  id: { in: claimed.map((o) => o.id) },
+                  usedCount: { gt: 0 },
+                },
                 data: { usedCount: { decrement: 1 } },
               });
             return p.transaction.deleteMany(args);
@@ -617,13 +675,11 @@ export class OfferCheckoutService {
     offer: Offer,
     input: OfferChargeDto,
   ): Promise<FunnelSale[]> {
-    const codes = [...new Set(input.bumpCodes ?? [])];
-    if (codes.length === 0) return [];
-    const available = await loadFunnelSales(this.prisma, offer, 'BUMP');
-    const chosen = codes.map((c) => available.find((f) => f.productId === c));
-    if (chosen.some((f) => !f))
-      throw new BadRequestException('Order bump indisponível');
-    return chosen as FunnelSale[];
+    if (!input.bumpCodes?.length) return [];
+    return chosenBumps(
+      input,
+      await loadFunnelSales(this.prisma, offer, 'BUMP'),
+    );
   }
 
   /**
@@ -640,11 +696,24 @@ export class OfferCheckoutService {
     productId: string;
     name: string;
     amountCents: number;
+    affiliateCode: string | null;
   }> {
     const parent = await this.prisma.charge.findUnique({
       where: { id: input.parentChargeId! },
     });
-    if (!parent || parent.status !== 'PAID' || parent.offerId !== offer.id)
+    // In a cart the paid order holds this offer among its items.
+    const inCart = parent?.cartId
+      ? await this.prisma.cartItem.findUnique({
+          where: {
+            cartId_offerId: { cartId: parent.cartId, offerId: offer.id },
+          },
+        })
+      : null;
+    if (
+      !parent ||
+      parent.status !== 'PAID' ||
+      (parent.offerId !== offer.id && !inCart)
+    )
       throw new BadRequestException('Pedido principal não aprovado');
     if (
       (parent.customerEmail ?? '').trim().toLowerCase() !==
@@ -677,6 +746,7 @@ export class OfferCheckoutService {
       productId: link.productId,
       name: link.name,
       amountCents: link.amountCents,
+      affiliateCode: inCart?.affiliateCode ?? null,
     };
   }
 
@@ -706,8 +776,9 @@ export class OfferCheckoutService {
     acquirer: string,
     domToken: string,
     gateway: ReturnType<PaymentGatewayResolver['byAcquirer']>,
+    cart: CartSale | null,
   ): Promise<string> {
-    const target = { entityType: 'Offer', entityId: offer.id };
+    const target = { entityType: cart ? 'Cart' : 'Offer', entityId: offer.id };
     const known = await this.refs.externalIdFor(
       target,
       acquirer,

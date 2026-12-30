@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  firstFunnelStage,
+  firstFunnelStep,
   funnelChargeBody,
   funnelAmount,
-  nextFunnelStage,
+  nextFunnelStep,
 } from './offer-funnel-model';
 import type { PublicOffer } from './offer-checkout-model';
 
@@ -30,18 +30,54 @@ const offer = (roles: ('BUMP' | 'UPSELL' | 'DOWNSELL')[]): PublicOffer => ({
 describe('offer funnel', () => {
   test('starts on the upsell only with a paid parent and a supported method', () => {
     const o = offer(['BUMP', 'UPSELL']);
-    expect(firstFunnelStage(o, 'pix', 'ch1')).toBe('upsell');
-    expect(firstFunnelStage(o, 'boleto', 'ch1')).toBe('done');
-    expect(firstFunnelStage(o, 'pix', null)).toBe('done');
-    expect(firstFunnelStage(offer(['BUMP']), 'pix', 'ch1')).toBe('done');
+    expect(firstFunnelStep(o, 'pix', 'ch1')).toMatchObject({
+      stage: 'upsell',
+      bump: { code: 'B1' },
+    });
+    expect(firstFunnelStep(o, 'boleto', 'ch1')).toBeNull();
+    expect(firstFunnelStep(o, 'pix', null)).toBeNull();
+    expect(firstFunnelStep(offer(['BUMP']), 'pix', 'ch1')).toBeNull();
   });
 
   test('declining the upsell offers the downsell, everything else ends', () => {
     const o = offer(['UPSELL', 'DOWNSELL']);
-    expect(nextFunnelStage(o, 'upsell', false)).toBe('downsell');
-    expect(nextFunnelStage(o, 'upsell', true)).toBe('done');
-    expect(nextFunnelStage(o, 'downsell', false)).toBe('done');
-    expect(nextFunnelStage(offer(['UPSELL']), 'upsell', false)).toBe('done');
+    const upsell = firstFunnelStep(o, 'pix', 'ch1')!;
+    const downsell = nextFunnelStep(o, upsell, false)!;
+    expect(downsell).toMatchObject({ stage: 'downsell', bump: { code: 'B1' } });
+    expect(nextFunnelStep(o, upsell, true)).toBeNull();
+    expect(nextFunnelStep(o, downsell, false)).toBeNull();
+    expect(nextFunnelStep(offer(['UPSELL']), upsell, false)).toBeNull();
+  });
+
+  test('a cart walks the funnel of each item, charging on its own offer', () => {
+    const of = (offerCode: string, item: ReturnType<typeof bump>) => ({
+      ...item,
+      offerCode,
+    });
+    const cart: PublicOffer = {
+      ...offer([]),
+      cart: true,
+      bumps: [
+        of('A', bump('UPSELL', 'up-a')),
+        of('A', bump('DOWNSELL', 'down-a')),
+        of('B', bump('BUMP', 'bump-b')),
+        of('C', bump('DOWNSELL', 'orphan')),
+        of('D', bump('UPSELL', 'up-d')),
+      ],
+    };
+    const seen: string[] = [];
+    let step = firstFunnelStep(cart, 'pix', 'ch1');
+    while (step) {
+      seen.push(`${step.offerCode}:${step.bump.code}`);
+      step = nextFunnelStep(cart, step, false);
+    }
+    expect(seen).toEqual(['A:up-a', 'A:down-a', 'D:up-d']);
+    const accepted = nextFunnelStep(
+      cart,
+      firstFunnelStep(cart, 'pix', 'ch1')!,
+      true,
+    );
+    expect(accepted?.bump.code).toBe('up-d');
   });
 
   test('charges the funnel item amount and targets the main offer with funnelProductId', () => {

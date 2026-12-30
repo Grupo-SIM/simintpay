@@ -196,12 +196,15 @@ export async function transactionAffiliateInfo(
   >(Prisma.sql`SELECT "transactionId", amount, state, "isRenewal"
     FROM "MarginAffiliateAllocation" WHERE "userId" = ${userId} AND "transactionId" IN (${Prisma.join(transactions.map((t) => t.id))})`);
   for (const transaction of transactions) {
-    const allocation = rows.find((row) => row.transactionId === transaction.id);
+    const allocations = rows.filter(
+      (row) => row.transactionId === transaction.id,
+    );
+    const [allocation] = allocations;
     if (transaction.userId === userId) {
       const fromSnapshot = snapshotAffiliate(transaction.financialSnapshot);
       if (!allocation && !fromSnapshot) continue;
       let commission: number | null = allocation
-        ? cents(allocation.amount)
+        ? allocations.reduce((sum, row) => sum + cents(row.amount), 0)
         : null;
       if (commission === null && transaction.netAmount != null) {
         try {
@@ -230,7 +233,7 @@ export async function transactionAffiliateInfo(
           typeof fromSnapshot?.code === 'string' ? fromSnapshot.code : null,
       });
     } else {
-      const product = allocation?.userId === userId ? allocation : undefined;
+      const product = allocations.find((row) => row.userId === userId);
       const margin = marginRows.find(
         (row) => row.transactionId === transaction.id,
       );

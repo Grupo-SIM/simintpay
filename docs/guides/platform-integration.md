@@ -97,11 +97,22 @@ Modelagem recomendada: **um produto por item entregável e uma oferta por item �
 - Item gratuito não passa pela SimIntPay.
 - Arquivos que não cabem no e-mail ou que provedores bloqueiam (ex.: ZIP) seguem como link de download, válido enquanto a venda estiver paga.
 
-## 4. Abrir o checkout
+## 4. Carrinho (opcional)
 
-Redirecione para o `checkoutUrl` da oferta. Parâmetros aceitos: `aff` (código do afiliado) e rastreio (`utm_*`, `src`, `fbclid`…). Nada enviado por ali muda preço ou comissão.
+Para vender vários itens de uma vez, inclusive de vendedores diferentes, crie um carrinho e use o `checkoutUrl` dele:
 
-## 5. Afiliados
+```http
+POST /platforms/:tag/carts
+{ "items": [{ "offerId": "A", "affiliateCode": "k3Jd9s" }, { "offerId": "B" }] }
+```
+
+O checkout mostra todos os itens e o conjunto dos order bumps, upsells e downsells deles. O pagamento é um só e cada vendedor, coprodutor e afiliado recebe pela própria oferta. `PUT` troca a lista completa; carrinho pago não muda. Mantenha o carrinho do comprador no seu sistema e crie o da SimIntPay ao finalizar.
+
+## 5. Abrir o checkout
+
+Redirecione para o `checkoutUrl` da oferta ou do carrinho. Parâmetros aceitos: `aff` (código do afiliado) e rastreio (`utm_*`, `src`, `fbclid`…). Nada enviado por ali muda preço ou comissão.
+
+## 6. Afiliados
 
 - O afiliado é **da oferta**: `POST offers/:id/affiliates` com `{ "merchantId": "..." }` inclui um vendedor na oferta de outro e devolve o código dele. Repetir devolve o mesmo código.
 - O percentual é padrão da oferta, não de cada pessoa: `PUT offers/:id/affiliation` com `{ "percentageBps": 3000 }`. `null` fecha a oferta aos afiliados.
@@ -110,7 +121,7 @@ Redirecione para o `checkoutUrl` da oferta. Parâmetros aceitos: `aff` (código 
 - O próprio vendedor e o comprador que usa o próprio código não geram comissão.
 - Coprodutores e participações na margem são configurados no painel. Regras completas em [afiliados](../afiliados.md).
 
-## 6. Eventos
+## 7. Eventos
 
 Configure `WEBHOOK_URL` (HTTPS) e `WEBHOOK_SECRET` na plataforma. Para cada entrega:
 
@@ -126,15 +137,15 @@ Configure `WEBHOOK_URL` (HTTPS) e `WEBHOOK_SECRET` na plataforma. Para cada entr
 | `refund_requested`                              | Venda em disputa; decida se suspende                   |
 | `pix_generated`, `pix_expired`, `card_declined` | Recuperação de venda; nunca libera                     |
 
-Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell/downsell chegam como outra venda. `orderId` identifica a venda e liga o estorno à liberação. Os eventos são montados a cada 30 segundos; para recuperar falhas, leia `GET /platforms/:tag/event-history?cursor=`.
+Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell/downsell chegam como outra venda. No carrinho, `cartId` substitui `offerId`. `orderId` identifica a venda e liga o estorno à liberação. Os eventos são montados a cada 30 segundos; para recuperar falhas, leia `GET /platforms/:tag/event-history?cursor=`.
 
-## 7. Repetição e erros
+## 8. Repetição e erros
 
 - `POST products` e `POST offers` exigem `idempotency-key` (até 128 caracteres). Use uma chave derivada do seu item, como `livro-42`, e não um valor aleatório por tentativa. Repetir devolve o registro existente **sem** aplicar o corpo novo; para alterar, use `PATCH`.
 - 400: dado inválido, mostre a mensagem. 401/403: token ou escopo. 404: vendedor não cadastrado ou item de outro vendedor. 409: conflito, releia antes de repetir. 5xx ou timeout: repita com a mesma chave.
 - Grave os ids retornados junto do seu item antes de seguir para o próximo passo.
 
-## 8. Migrar um sistema que já vende
+## 9. Migrar um sistema que já vende
 
 1. Cadastre os vendedores e crie produtos e ofertas, sem mudar o checkout.
 2. Confira preço, arquivos e percentual item a item.
@@ -148,6 +159,7 @@ Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell
 - [ ] Vendedor A não lê nem altera item do vendedor B
 - [ ] Assinatura inválida é recusada e evento repetido não duplica acesso
 - [ ] Bump, upsell e downsell liberam os produtos certos
+- [ ] Carrinho com dois vendedores paga cada um pela própria parte
 - [ ] Estorno revoga o acesso
 - [ ] Venda com e sem `aff` confere com a carteira do vendedor e a do afiliado
 - [ ] Arquivo grande e arquivo bloqueado por e-mail chegam como link

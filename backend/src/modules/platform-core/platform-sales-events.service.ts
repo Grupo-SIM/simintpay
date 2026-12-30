@@ -1,4 +1,7 @@
-import { saleAffiliateEvent } from '../affiliate/affiliate-event';
+import {
+  cartAffiliateEvents,
+  saleAffiliateEvent,
+} from '../affiliate/affiliate-event';
 import { metaDeliveries, type MetaDelivery } from '../pixel/meta-delivery';
 import { whereTransactionPlatform } from './transaction-platform';
 import { Injectable, Logger } from '@nestjs/common';
@@ -86,6 +89,33 @@ async function offerSalesByTransaction(
         valor: i.amountCents / 100,
       })),
     });
+  }
+  return result;
+}
+/** Items of the cart sales, each with the offer that sold it. */
+async function cartItemsByTransaction(
+  db: PrismaService,
+  transactions: readonly { id: string; cartId: string | null }[],
+) {
+  const ids = transactions.filter((t) => t.cartId).map((t) => t.id);
+  const result = new Map<string, object[]>();
+  if (!ids.length) return result;
+  const charges = await db.charge.findMany({
+    where: { transactionId: { in: ids } },
+    select: { transactionId: true, snapshot: true },
+  });
+  for (const charge of charges) {
+    const { items = [] } = (charge.snapshot ?? {}) as { items?: ChargeItem[] };
+    result.set(
+      charge.transactionId!,
+      items.map((i) => ({
+        tipo: OFFER_ITEM_TYPE[i.role as 'MAIN' | 'BUMP'] ?? i.role,
+        offerId: i.offerId,
+        ...(i.productId ? { productId: i.productId } : {}),
+        titulo: i.title,
+        valor: i.amountCents / 100,
+      })),
+    );
   }
   return result;
 }
@@ -194,7 +224,10 @@ export class PlatformSalesEventsService {
                 user: {
                   integrationMerchant: { integrationKey: { in: merchantKeys } },
                 },
-                offer: { platformTag: p.tag },
+                OR: [
+                  { offer: { platformTag: p.tag } },
+                  { cart: { platformTag: p.tag } },
+                ],
               },
             ],
           },
@@ -205,6 +238,7 @@ export class PlatformSalesEventsService {
           orderBy: { id: 'asc' },
           take: 100,
         });
+        const carts = await cartItemsByTransaction(this.prisma, transactions);
         const offerSales = await offerSalesByTransaction(
           this.prisma,
           transactions.map((t) => t.id),
@@ -314,6 +348,13 @@ export class PlatformSalesEventsService {
                   })
                 : {}),
               ...(affiliate ? { affiliate } : {}),
+              ...(carts.has(tx.id)
+                ? {
+                    cartId: tx.cartId,
+                    items: carts.get(tx.id),
+                    affiliates: cartAffiliateEvents(tx),
+                  }
+                : {}),
               ...(offerSales.has(tx.id)
                 ? { items: offerSales.get(tx.id)!.items }
                 : {}),
@@ -356,6 +397,9 @@ export class PlatformSalesEventsService {
               customerName: tx.customerName,
               tracking: tx.tracking ?? {},
               ...(sale ? { items: sale.items } : {}),
+              ...(carts.has(tx.id)
+                ? { cartId: tx.cartId, items: carts.get(tx.id) }
+                : {}),
             };
             await this.prisma
               .$executeRaw`INSERT INTO "PlatformSalesEvent" ("eventId", "platformId", url, payload) VALUES (${eventId}, ${p.id}, ${url}, ${JSON.stringify(payload)}::jsonb) ON CONFLICT ("eventId") DO NOTHING`;

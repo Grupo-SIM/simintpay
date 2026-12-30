@@ -101,7 +101,13 @@ export class OfferLegacyWebhookCron {
                 AND ch."snapshot" #> ARRAY['fulfillment', 'webhookRenewed']::text[] IS NULL
             END
           )
-        ORDER BY ch."paidAt" LIMIT ${LIMIT}`;
+        UNION ALL
+        SELECT ch."transactionId" FROM "Charge" ch
+        WHERE ch."cartId" IS NOT NULL AND ch."status" = 'PAID' AND ch."transactionId" IS NOT NULL
+          AND ch."paidAt" >= ${since} AND ch."paidAt" <= ${settledBefore}
+          AND ch."customerEmail" IS NOT NULL
+          AND ch."snapshot" #> ARRAY['fulfillment', 'email']::text[] IS NULL
+        LIMIT ${LIMIT}`;
       const refunded = await this.prisma.$queryRaw<{ transactionId: string }[]>`
         SELECT ch."transactionId" FROM "Charge" ch
         JOIN "Offer" o ON o."id" = ch."offerId"

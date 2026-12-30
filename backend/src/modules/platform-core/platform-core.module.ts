@@ -14,6 +14,7 @@ import { PlatformSubscriptionCapabilitiesService } from './platform-subscription
 import { PlatformVoucherCapabilitiesController } from './platform-voucher-capabilities.controller';
 import { PlatformVoucherCapabilitiesService } from './platform-voucher-capabilities.service';
 import { PlatformCorporateController } from './platform-corporate.controller';
+import { PlatformCartsController } from './platform-carts.controller';
 import { PlatformCatalogController } from './platform-catalog.controller';
 import { PlatformMerchantsController } from './platform-merchants.controller';
 import { PlatformMerchantsService } from './platform-merchants.service';
@@ -56,6 +57,7 @@ import { PlatformEventsModule } from './platform-events.module';
     PlatformWebhookController,
     PlatformMerchantsController,
     PlatformCatalogController,
+    PlatformCartsController,
     PlatformAffiliatesController,
   ],
   providers: [

@@ -4,7 +4,11 @@ import {
   type Transaction,
   type TransactionStatus,
 } from '@prisma/client';
-import type { Snapshot } from '../coproduction/coproduction';
+import {
+  splitCents,
+  sumByUser,
+  type Snapshot,
+} from '../coproduction/coproduction';
 import { canonicalTransactionPlatformTag } from '../platform-core/transaction-platform';
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
 import { marginCents, marginCommission } from './margin-affiliate';
@@ -15,6 +19,28 @@ type Allocation = {
   state: 'AVAILABLE' | 'LOCKED' | 'REVERSED';
   reversedAmount: Prisma.Decimal;
 };
+
+/** Margin shares of the sale; `line` is the cart line they are taken from (0 outside a cart). */
+function marginShares(snapshot: Snapshot) {
+  return (snapshot.lines ?? [snapshot]).flatMap((agreement, line) => [
+    ...(agreement.marginParticipants ?? []).map((p) => ({
+      line,
+      userId: p.userId,
+      percentageBps: p.percentageBps,
+      isRenewal: false,
+    })),
+    ...(agreement.marginAffiliate
+      ? [
+          {
+            line,
+            userId: agreement.marginAffiliate.userId,
+            percentageBps: agreement.marginAffiliate.percentageBps,
+            isRenewal: !!agreement.marginAffiliate.isRenewal,
+          },
+        ]
+      : []),
+  ]);
+}
 
 /**
  * Status CAS is held by the caller. Each margin coproducer and the margin affiliate gets a
@@ -36,22 +62,7 @@ export async function settleMarginAffiliate(
         : ['REFUNDED', 'CHARGEBACK'].includes(status)
           ? 'REVERSED'
           : null;
-  const shares = [
-    ...(snapshot.marginParticipants ?? []).map((p) => ({
-      userId: p.userId,
-      percentageBps: p.percentageBps,
-      isRenewal: false,
-    })),
-    ...(snapshot.marginAffiliate
-      ? [
-          {
-            userId: snapshot.marginAffiliate.userId,
-            percentageBps: snapshot.marginAffiliate.percentageBps,
-            isRenewal: !!snapshot.marginAffiliate.isRenewal,
-          },
-        ]
-      : []),
-  ];
+  const shares = marginShares(snapshot);
   if (!target || !shares.length) return;
   let allocations = await tx.$queryRaw<
     Allocation[]
@@ -66,10 +77,17 @@ export async function settleMarginAffiliate(
       row.netAmount,
     );
     allocations = [];
-    for (const share of [...shares].sort((a, b) =>
-      a.userId.localeCompare(b.userId),
-    )) {
-      const amount = marginCommission(margin, share.percentageBps);
+    const weights = (snapshot.lines ?? [{ amountCents: 1 }]).map(
+      (line) => line.amountCents,
+    );
+    const margins = splitCents(margin, weights);
+    const amounts = sumByUser(
+      shares.map((share) => ({
+        ...share,
+        amount: marginCommission(margins[share.line], share.percentageBps),
+      })),
+    );
+    for (const { amount, ...share } of amounts) {
       if (amount.lte(0)) continue;
       await tx.$executeRaw`INSERT INTO "MarginAffiliateAllocation" ("transactionId", "userId", amount, state, "isRenewal") VALUES (${row.id}, ${share.userId}, ${amount}, 'REVERSED', ${share.isRenewal})`;
       allocations.push({

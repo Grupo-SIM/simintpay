@@ -263,9 +263,12 @@ model Transaction {
   platformTag      String?
   /// Offer that originated the sale.
   offerId          String?
+  /// Cart that originated the sale, instead of a single offer.
+  cartId           String?
   createdAt        DateTime                   @default(now())
   updatedAt        DateTime                   @updatedAt
   offer            Offer?                     @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  cart             Cart?                      @relation(fields: [cartId], references: [id], onDelete: Restrict)
   user             User                       @relation(fields: [userId], references: [id])
   salePushEvents SalePushEvent[]
   statusHistory    TransactionStatusHistory[]
@@ -276,6 +279,7 @@ model Transaction {
 
   @@index([userId])
   @@index([offerId])
+  @@index([cartId])
   @@index([status])
   @@index([domPaymentId])
   @@index([createdAt])
@@ -1280,6 +1284,7 @@ model Offer {
   costs           OfferCost[]
   products        OfferProduct[]
   funnelItems     OfferFunnelItem[]
+  cartItems       CartItem[]
 
   @@index([ownerUserId])
 }
@@ -1290,6 +1295,8 @@ model Charge {
   offerAccessesLast OfferAccess[] @relation("OfferAccessLastCharge")
   id               String           @id @default(uuid())
   offerId          String?
+  /// Cart charged instead of a single offer.
+  cartId           String?
   contractId       String?
   ownerUserId      String
   owner User @relation("ChargeOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
@@ -1313,11 +1320,13 @@ model Charge {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   offer            Offer?           @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  cart             Cart?            @relation(fields: [cartId], references: [id], onDelete: Restrict)
   contract         BillingContract? @relation(fields: [contractId], references: [id], onDelete: Restrict)
   transaction      Transaction?     @relation(fields: [transactionId], references: [id], onDelete: Restrict)
 
   @@unique([contractId, cycleKey])
   @@index([offerId])
+  @@index([cartId])
   @@index([ownerUserId, status])
   @@index([status, dueAt])
 }
@@ -1655,6 +1664,31 @@ model OfferProduct {
 
   @@unique([offerId, productId])
   @@index([productId])
+}
+
+/// One purchase of several offers of a platform, possibly of different sellers.
+model Cart {
+  id           String        @id @default(uuid())
+  code         String        @unique
+  platformTag  String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  items        CartItem[]
+  transactions Transaction[]
+  charges      Charge[]
+}
+
+/// One offer of a cart, with the affiliate that brought this item.
+model CartItem {
+  cartId        String
+  offerId       String
+  affiliateCode String?
+  position      Int     @default(0)
+  cart          Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  offer         Offer   @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@id([cartId, offerId])
+  @@index([offerId])
 }
 
 /// Funnel step of an offer (order bump, upsell or downsell) selling a product at its own price.

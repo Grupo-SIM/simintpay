@@ -4,7 +4,7 @@ import {
   type Transaction,
   type TransactionStatus,
 } from '@prisma/client';
-import { allocateNet, snapshotFrom } from './coproduction';
+import { allocateNet, hasAllocations, snapshotFrom } from './coproduction';
 import { settleAffiliate } from '../affiliate/affiliate-settlement';
 import { settleMarginAffiliate } from '../affiliate/margin-affiliate-settlement';
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
@@ -35,7 +35,7 @@ export async function settleCoproduction(
   await settleAffiliate(tx, row, snapshot, status, source);
   await settleMarginAffiliate(tx, row, snapshot, status, source);
   // Affiliate-only sale: the owner is credited by the regular path (net minus the commission).
-  if (!snapshot.participants.length) return false;
+  if (!hasAllocations(snapshot)) return false;
   const target =
     status === 'COMPLETED'
       ? 'AVAILABLE'
@@ -53,7 +53,10 @@ export async function settleCoproduction(
       throw new ConflictException('Distribuição original ausente');
     if (target !== 'AVAILABLE')
       throw new ConflictException('Cobrança ainda não creditada');
-    const shares = allocateNet(snapshot, row.netAmount);
+    // In a cart the owner of the transaction may own none of the lines.
+    const shares = allocateNet(snapshot, row.netAmount).filter(
+      (share) => !snapshot.lines || share.amount.gt(0),
+    );
     for (const share of shares)
       await tx.$executeRaw`INSERT INTO "CoproductionAllocation" ("transactionId", "userId", amount, state) VALUES (${row.id}, ${share.userId}, ${share.amount}, 'REVERSED')`;
     allocations = shares.map((s) => ({

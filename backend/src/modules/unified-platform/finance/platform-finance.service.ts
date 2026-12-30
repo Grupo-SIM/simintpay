@@ -34,6 +34,11 @@ import {
   MACHINE_DESCRIPTION_MATCHERS,
 } from './platform-machines';
 import { PlatformMaintenanceService } from './platform-maintenance.service';
+import {
+  allocateNet,
+  lineShares,
+  snapshotFrom,
+} from '../../coproduction/coproduction';
 import { platformWithdrawalQuote } from '../../platform-core/platform-withdrawal.adapter';
 import {
   BadRequestException,
@@ -44,7 +49,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, TransactionStatus } from '@prisma/client';
+import { Prisma, TransactionStatus, type Transaction } from '@prisma/client';
 import { whereTransactionPlatform } from '../../platform-core/transaction-platform';
 import {
   resolveWithdrawalFixedFee,
@@ -67,6 +72,33 @@ export type FinanceTransactionsQuery = FinancePage & {
 };
 
 /** Wallets belong to users; transaction reports belong to explicitly tagged platforms. */
+/** What one seller sold and received in a cart shared with others. */
+function cartSellerAmounts(
+  row: Pick<Transaction, 'financialSnapshot' | 'netAmount'>,
+  sellerId: string,
+) {
+  const snapshot = snapshotFrom(row.financialSnapshot);
+  const net = new Prisma.Decimal(row.netAmount ?? 0);
+  const mine = snapshot
+    ? lineShares(snapshot, net).filter((s) => s.line.ownerUserId === sellerId)
+    : [];
+  const cents = (value: Prisma.Decimal) => value.mul(100).toNumber();
+  const amountCents = mine.reduce((n, s) => n + s.line.amountCents, 0);
+  const lineNet = mine.reduce((n, s) => n + cents(s.amount), 0);
+  const received = snapshot
+    ? cents(
+        allocateNet(snapshot, net).find((a) => a.userId === sellerId)?.amount ??
+          new Prisma.Decimal(0),
+      )
+    : 0;
+  return {
+    amountCents,
+    netAmountCents: received,
+    platformFeeCents: Math.max(0, amountCents - lineNet),
+    acquirerFeeCents: 0,
+  };
+}
+
 @Injectable()
 export class PlatformFinanceService {
   constructor(private readonly prisma: PrismaService) {}
@@ -764,7 +796,16 @@ export class PlatformFinanceService {
       throw new BadRequestException('Período inválido');
     const search = options.search?.trim();
     const where: Prisma.TransactionWhereInput = {
-      userId: context.ownerUserId,
+      OR: [
+        { userId: context.ownerUserId, cartId: null },
+        // Carrinho: cada vendedor vê a própria parte, seja quem for o titular da transação.
+        {
+          cartId: { not: null },
+          cart: {
+            items: { some: { offer: { ownerUserId: context.ownerUserId } } },
+          },
+        },
+      ],
       ...whereTransactionPlatform(context.tag),
       // Vendas de maquineta têm tela própria (finance/machines).
       NOT: MACHINE_DESCRIPTION_MATCHERS,
@@ -794,10 +835,14 @@ export class PlatformFinanceService {
       unit: 'cents',
       data: rows.map((row) => ({
         id: row.id,
-        amountCents: this.cents(row.amount),
-        netAmountCents: this.cents(row.netAmount ?? row.amount),
-        platformFeeCents: this.cents(row.platformFee),
-        acquirerFeeCents: this.cents(row.acquirerFee),
+        ...(row.cartId
+          ? cartSellerAmounts(row, context.ownerUserId)
+          : {
+              amountCents: this.cents(row.amount),
+              netAmountCents: this.cents(row.netAmount ?? row.amount),
+              platformFeeCents: this.cents(row.platformFee),
+              acquirerFeeCents: this.cents(row.acquirerFee),
+            }),
         status: row.status,
         paymentMethod: row.paymentMethod,
         description: row.description,

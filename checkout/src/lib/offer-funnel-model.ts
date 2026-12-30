@@ -4,8 +4,13 @@ import type {
   PublicOffer,
 } from './offer-checkout-model';
 
-/** Etapas do funil pós-compra; `done` = encerrado (ou inexistente). */
-export type FunnelStage = 'upsell' | 'downsell' | 'done';
+/** Uma tela do funil pós-compra. */
+export type FunnelStep = {
+  stage: 'upsell' | 'downsell';
+  bump: PublicBump;
+  /** Oferta que cobra o item; ausente fora do carrinho (é a própria oferta do checkout). */
+  offerCode?: string;
+};
 
 /** Meios em que o funil de um clique funciona (boleto não confirma na hora). */
 export const FUNNEL_METHODS: OfferMethod[] = [
@@ -14,34 +19,53 @@ export const FUNNEL_METHODS: OfferMethod[] = [
   'debit_card',
 ];
 
-/** Item do funil com o papel pedido (`bumps[]` do GET público). */
-export const funnelOfferOf = (
-  offer: PublicOffer,
-  role: 'UPSELL' | 'DOWNSELL',
-): PublicBump | null =>
-  offer.renewalMode === 'NONE'
-    ? ((offer.bumps ?? []).find((bump) => bump.role === role) ?? null)
-    : null;
+/** Pares upsell/downsell na ordem de exibição: um por oferta (o carrinho tem várias). */
+function funnelPairs(offer: PublicOffer) {
+  if (offer.renewalMode !== 'NONE') return [];
+  const bumps = offer.bumps ?? [];
+  return bumps
+    .filter((bump) => bump.role === 'UPSELL')
+    .filter(
+      (bump, i, all) =>
+        all.findIndex((b) => b.offerCode === bump.offerCode) === i,
+    )
+    .map((upsell) => ({
+      upsell,
+      downsell: bumps.find(
+        (b) => b.role === 'DOWNSELL' && b.offerCode === upsell.offerCode,
+      ),
+    }));
+}
 
-/** Primeira etapa após o pagamento aprovado do pedido principal. */
-export function firstFunnelStage(
+const stepOf = (
+  stage: FunnelStep['stage'],
+  bump: PublicBump | undefined,
+): FunnelStep | null =>
+  bump ? { stage, bump, offerCode: bump.offerCode } : null;
+
+/** Primeira tela após o pagamento aprovado do pedido principal; null encerra. */
+export function firstFunnelStep(
   offer: PublicOffer,
   method: OfferMethod,
   parentChargeId: string | null,
-): FunnelStage {
-  if (!parentChargeId || !FUNNEL_METHODS.includes(method)) return 'done';
-  return funnelOfferOf(offer, 'UPSELL') ? 'upsell' : 'done';
+): FunnelStep | null {
+  if (!parentChargeId || !FUNNEL_METHODS.includes(method)) return null;
+  return stepOf('upsell', funnelPairs(offer)[0]?.upsell);
 }
 
-/** Recusar o upsell oferece o downsell (se houver); o resto encerra o funil. */
-export function nextFunnelStage(
+/** Recusar o upsell oferece o downsell dele; o resto passa ao upsell da próxima oferta. */
+export function nextFunnelStep(
   offer: PublicOffer,
-  stage: FunnelStage,
+  step: FunnelStep,
   accepted: boolean,
-): FunnelStage {
-  if (stage === 'upsell' && !accepted && funnelOfferOf(offer, 'DOWNSELL'))
-    return 'downsell';
-  return 'done';
+): FunnelStep | null {
+  const pairs = funnelPairs(offer);
+  const index = pairs.findIndex((p) => p.upsell.offerCode === step.offerCode);
+  return (
+    (step.stage === 'upsell' && !accepted
+      ? stepOf('downsell', pairs[index]?.downsell)
+      : null) ?? stepOf('upsell', pairs[index + 1]?.upsell)
+  );
 }
 
 /** Valor cobrado do item do funil em reais: sempre o `amountCents` do item, à vista. */

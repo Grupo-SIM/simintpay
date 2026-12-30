@@ -4,7 +4,11 @@ import {
   type Transaction,
   type TransactionStatus,
 } from '@prisma/client';
-import { affiliateAmount, type Snapshot } from '../coproduction/coproduction';
+import {
+  affiliateShares,
+  sumByUser,
+  type Snapshot,
+} from '../coproduction/coproduction';
 import { canonicalTransactionPlatformTag } from '../platform-core/transaction-platform';
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
 
@@ -39,21 +43,21 @@ export async function settleAffiliate(
     Allocation[]
   >`SELECT "userId", amount, state, "reversedAmount" FROM "AffiliateAllocation" WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`;
   if (!allocations.length) {
-    if (!snapshot.affiliate || row.netAmount == null) return;
+    if (row.netAmount == null) return;
+    const shares = sumByUser(affiliateShares(snapshot, row.netAmount));
+    if (!shares.length) return;
     if (row.status !== 'PENDING' && row.status !== 'DRAFT')
       throw new ConflictException('Comissão original ausente');
     if (target !== 'AVAILABLE')
       throw new ConflictException('Cobrança ainda não creditada');
-    const amount = affiliateAmount(snapshot, row.netAmount);
-    await tx.$executeRaw`INSERT INTO "AffiliateAllocation" ("transactionId", "userId", amount, state, "isRenewal") VALUES (${row.id}, ${snapshot.affiliate.userId}, ${amount}, 'REVERSED', ${!!snapshot.affiliate.isRenewal})`;
-    allocations = [
-      {
-        userId: snapshot.affiliate.userId,
-        amount,
-        state: 'REVERSED',
-        reversedAmount: new Prisma.Decimal(0),
-      },
-    ];
+    for (const share of shares)
+      await tx.$executeRaw`INSERT INTO "AffiliateAllocation" ("transactionId", "userId", amount, state, "isRenewal") VALUES (${row.id}, ${share.userId}, ${share.amount}, 'REVERSED', ${share.isRenewal})`;
+    allocations = shares.map((share) => ({
+      userId: share.userId,
+      amount: share.amount,
+      state: 'REVERSED',
+      reversedAmount: new Prisma.Decimal(0),
+    }));
   }
   for (const share of allocations) {
     if (share.state === target) continue;
@@ -80,7 +84,11 @@ export async function settleAffiliate(
       metadata: {
         ownerUserId: snapshot.ownerUserId,
         productId: snapshot.productId,
-        platformId: snapshot.affiliate?.platformId ?? null,
+        platformId:
+          (
+            snapshot.affiliate ??
+            snapshot.lines?.find((l) => l.affiliate)?.affiliate
+          )?.platformId ?? null,
       },
     });
     await tx.$executeRaw`UPDATE "AffiliateAllocation" SET state = ${target}::text, "reversedAmount" = CASE WHEN ${target}::text = 'REVERSED' THEN amount ELSE "reversedAmount" END WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`;

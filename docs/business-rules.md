@@ -344,6 +344,19 @@ Aliases de criação retornam status financeiro persistido. Resposta `paid` da a
 - **Espelho legado**: `Offer.fulfillment` (arquivos, texto, redirect, imagem) é um espelho de leitura do primeiro produto da oferta, mantido para os adaptadores legados (links de pagamento, acesso). A entrega lê os produtos; `fulfillment.bumps` não é mais gravado (a entrada legada converte cada bump em item de funil do produto principal da oferta referida, ao preço atual dela).
 - **Migração**: cada oferta existente virou um produto (mesmo id da oferta) com os dados de `fulfillment`, e cada `fulfillment.bumps` virou item de funil apontando para o produto da oferta referida. Ofertas sem produtos (criadas por caminhos legados) vendem a si mesmas como um único item até a primeira edição.
 
+### Carrinho
+
+**Carrinho** (`Cart`, código `CAR-…`) é uma compra com várias ofertas avulsas de uma plataforma, de um ou mais vendedores. A venda nasce com `cartId` no lugar de `offerId` (na `Transaction` e na `Charge`) e usa o mesmo checkout (`?carrinho=<código>`) e as mesmas rotas públicas da oferta.
+
+- **Itens:** 1 a 20 ofertas diferentes, todas da plataforma, ativas, sem recorrência e com um meio de pagamento em comum. O parcelamento é o menor entre os itens. Item que sai de venda bloqueia o carrinho, com o nome dele na mensagem.
+- **Funil:** order bumps, upsells e downsells de todos os itens, sem repetir produto nem oferecer o que já está no carrinho. Bumps entram na mesma cobrança. Após o pagamento, cada oferta mostra o seu upsell e, na recusa, o seu downsell; cada um é uma venda própria daquela oferta e do vendedor dela.
+- **Quem recebe:** o líquido é rateado pelo valor de cada oferta (com os bumps dela) e cada parte segue o acordo da oferta: vendedor, coprodutores, afiliado e participações na margem. Os centavos que sobram ficam nos primeiros itens. A transação pertence ao vendedor, se for um só, ou ao dono da plataforma, que não recebe nada por isso.
+- **Afiliado:** o código é do item (`affiliateCode`), então cada livro pode ter vindo de um afiliado. Item sem código usa o `aff` do endereço, que só vale nas ofertas em que a pessoa é afiliada.
+- **Estorno:** total ou parcial, proporcional entre todos os que receberam. Não há estorno de um item só.
+- **Extrato do vendedor** (`finance/transactions`): mostra só a parte dele.
+- **Fora do escopo:** cupom, assinatura e pixels da Meta no carrinho.
+- Um carrinho pago não pode ser alterado nem cobrado de novo.
+
 ### Funil
 
 O funil é configurado por oferta (`OfferFunnelItem`): cada item é um produto do mesmo titular com papel, preço e "de" próprios.

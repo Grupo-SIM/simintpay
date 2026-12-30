@@ -1,5 +1,5 @@
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
-import { snapshotFrom } from '../coproduction/coproduction';
+import { hasAllocations, snapshotFrom } from '../coproduction/coproduction';
 import { canonicalTransactionPlatformTag } from './transaction-platform';
 import { AffiliateCommissionService } from '../../application/services/affiliate-commission.service';
 import { Logger } from '@nestjs/common';
@@ -272,7 +272,7 @@ export async function applyPartialRefund(
           source: input.source,
         })
       : new Prisma.Decimal(0);
-    const ownerHasAllocation = (snapshot?.participants.length ?? 0) > 0;
+    const ownerHasAllocation = hasAllocations(snapshot);
     if (!ownerHasAllocation) {
       walletDebit = await reverseOwnerCredit(p, row, {
         total,
