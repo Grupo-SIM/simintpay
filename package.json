@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "build": "bun turbo build",
+    "browser": "bun scripts/browser-budget.ts",
     "check": "bun scripts/check.ts",
     "check-types": "bun turbo check-types",
     "dev": "bun turbo dev",
