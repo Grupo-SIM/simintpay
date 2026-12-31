@@ -454,6 +454,14 @@ export class OfferChargeDto {
 
   @ApiPropertyOptional({
     description:
+      'Token do link de retomada da recuperação de carrinho: liga a venda ao carrinho abandonado',
+  })
+  @IsOptional()
+  @IsString()
+  recoveryToken?: string;
+
+  @ApiPropertyOptional({
+    description:
       'Upsell/downsell: id da Charge PAGA do pedido principal, do mesmo comprador. O `:code` da rota é o da oferta principal e `funnelProductId` identifica o item do funil',
   })
   @IsOptional()

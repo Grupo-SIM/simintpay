@@ -1865,6 +1865,9 @@ model CheckoutCart {
   items              Json
   amountCents        Int
   affiliateCode      String?
+  voucherCode        String?
+  bumpCodes          String[]  @default([])
+  method             String?
   tracking           Json?
   chargeId           String?
   transactionId      String?

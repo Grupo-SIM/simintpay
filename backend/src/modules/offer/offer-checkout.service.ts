@@ -25,6 +25,7 @@ import { PrismaService } from '../../infrastructure/database/prisma/prisma.servi
 import { PaymentGatewayResolver } from '../../infrastructure/http/payment-gateway.resolver';
 import { ExternalRefService } from '../billing-core/external-ref.service';
 import { markChargeSettled } from '../billing-core/charge-settlement';
+import { CheckoutCartService } from '../cart-recovery/checkout-cart.service';
 import { coproductionKeyFor } from './offer-coproduction';
 import { boletoDueDaysOf, offerGatewayLinkInput } from './offer-gateway-link';
 import {
@@ -140,6 +141,7 @@ export class OfferCheckoutService {
     private readonly gateways: PaymentGatewayResolver,
     private readonly refs: ExternalRefService,
     @Optional() private readonly pixels?: PixelService,
+    @Optional() private readonly recoveryCarts?: CheckoutCartService,
   ) {}
 
   async charge(
@@ -513,6 +515,12 @@ export class OfferCheckoutService {
         null,
         null,
       );
+      await this.attachRecovery(input.recoveryToken, {
+        chargeId: charge.id,
+        transactionId: saved.id,
+        step: 'BOLETO',
+        method,
+      });
       const metadata = (offer.metadata ?? {}) as Record<string, unknown>;
       return {
         id: result.id,
@@ -557,6 +565,12 @@ export class OfferCheckoutService {
         result.pixContent ?? null,
         result.pixExpire ? new Date(result.pixExpire) : null,
       );
+      await this.attachRecovery(input.recoveryToken, {
+        chargeId: charge.id,
+        transactionId: saved.id,
+        step: 'PIX',
+        method,
+      });
       return {
         ...result,
         transactionId: saved.id,
@@ -585,13 +599,20 @@ export class OfferCheckoutService {
         card: input.card,
       }),
     );
+    const cardStatus = mapGatewayStatus(result.status);
     const saved = await this.persist(
       { ...snapshot, domPaymentId: result.id },
-      mapGatewayStatus(result.status),
+      cardStatus,
       txId,
       result.pixContent ?? null,
       null,
     );
+    await this.attachRecovery(input.recoveryToken, {
+      chargeId: charge.id,
+      transactionId: saved.id,
+      step: cardStatus === 'FAILED' ? 'CARD_DECLINED' : 'FORM',
+      method,
+    });
     const metadata = (offer.metadata ?? {}) as Record<string, unknown>;
     return {
       id: result.id,
@@ -634,6 +655,19 @@ export class OfferCheckoutService {
       now,
     );
     return { ...quote, offerId: offer.id, offerCode: offer.code };
+  }
+
+  private async attachRecovery(
+    token: string | undefined,
+    info: {
+      chargeId: string;
+      transactionId: string;
+      step: string;
+      method: string;
+    },
+  ) {
+    if (!token) return;
+    await this.recoveryCarts?.attachCharge(token, info).catch(() => undefined);
   }
 
   private async findCheckoutOffer(code: string, now: Date) {

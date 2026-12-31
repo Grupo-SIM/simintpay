@@ -5,11 +5,17 @@ import {
   CartRecoverySellerController,
 } from './cart-recovery.controller';
 import { CartRecoverySettingsService } from './cart-recovery-settings.service';
+import { CheckoutCartService } from './checkout-cart.service';
+import { CartRecoveryPublicController } from './checkout-cart.controller';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [CartRecoveryAdminController, CartRecoverySellerController],
-  providers: [CartRecoverySettingsService],
-  exports: [CartRecoverySettingsService],
+  controllers: [
+    CartRecoveryAdminController,
+    CartRecoverySellerController,
+    CartRecoveryPublicController,
+  ],
+  providers: [CartRecoverySettingsService, CheckoutCartService],
+  exports: [CartRecoverySettingsService, CheckoutCartService],
 })
 export class CartRecoveryModule {}

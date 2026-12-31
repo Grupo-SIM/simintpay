@@ -21,6 +21,7 @@ import { OfferSubscribeService } from './offer-subscribe.service';
 import { OfferAssetsController } from './offer-assets.controller';
 import { OfferAssetsService } from './offer-assets.service';
 import { OfferController } from './offer.controller';
+import { CartRecoveryModule } from '../cart-recovery/cart-recovery.module';
 import { OfferCostsController } from './offer-costs.controller';
 import {
   PaymentLinksCompatController,
@@ -40,7 +41,7 @@ import { OfferSubscribersService } from './offer-subscribers.service';
 import { PixelModule } from '../pixel/pixel.module';
 
 @Module({
-  imports: [ApiDomModule, BillingCoreModule, PixelModule],
+  imports: [ApiDomModule, BillingCoreModule, PixelModule, CartRecoveryModule],
   controllers: [
     DeliveryDownloadController,
     OfferSubscribersController,

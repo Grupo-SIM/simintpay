@@ -36,6 +36,7 @@ export default function CheckoutRouter() {
   const searchParams = useSearchParams();
   const oferta = searchParams.get('oferta');
   if (searchParams.get('carrinho')) return <OfferCheckout />;
+  if (searchParams.get('retomada')) return <OfferCheckout />;
 
   if (oferta) {
     if (searchParams.has('renovar')) return <OfferRenewal />;

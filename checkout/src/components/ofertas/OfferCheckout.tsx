@@ -56,7 +56,12 @@ import {
   type FunnelStep,
 } from '@/lib/offer-funnel-model';
 import { OfferVoucherField } from './OfferVoucherField';
-import { voucherField, type AppliedVoucher } from '@/lib/offer-voucher-model';
+import {
+  mapVoucherQuote,
+  validateVoucherBody,
+  voucherField,
+  type AppliedVoucher,
+} from '@/lib/offer-voucher-model';
 import { buyerPrefillFromQuery } from '@/lib/offer-buyer-prefill';
 import { browserCheckoutTracking } from '@/lib/payment-tracking';
 import { sanitizeCheckoutText } from '@/lib/text-utils';
@@ -149,9 +154,16 @@ export default function OfferCheckout({
   const searchParams = useSearchParams();
   const cartCode = searchParams.get('carrinho');
   const isCart = Boolean(cartCode);
-  const code = cartCode ?? searchParams.get('oferta');
+  const resumeToken = searchParams.get('retomada');
+  const [resumedCode, setResumedCode] = useState<string | null>(null);
+  const code = cartCode ?? searchParams.get('oferta') ?? resumedCode;
+  const [recoveryToken, setRecoveryToken] = useState<string | null>(
+    resumeToken,
+  );
   const [offer, setOffer] = useState<PublicOffer | null>(previewOffer ?? null);
-  const [fetching, setFetching] = useState(!previewOffer && Boolean(code));
+  const [fetching, setFetching] = useState(
+    !previewOffer && (Boolean(code) || Boolean(resumeToken)),
+  );
   const [offerError, setOfferError] = useState('');
   const [method, setMethod] = useState<OfferMethod>(
     previewOffer ? (methodsOf(previewOffer)[0] ?? 'pix') : 'pix',
@@ -215,6 +227,66 @@ export default function OfferCheckout({
   >('');
 
   const tracking = useCheckoutTracking(code, offer, Boolean(previewOffer));
+
+  // Link de retomada: recarrega a oferta e os dados originais do carrinho.
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (!resumeToken || resumedRef.current) return;
+    resumedRef.current = true;
+    fetch(
+      `${SIM_API_URL}/ofertas/public/retomada/${encodeURIComponent(resumeToken)}`,
+    )
+      .then(async (r) => {
+        if (!r.ok) throw new Error('Link expirado ou inválido');
+        return (await r.json()) as {
+          offerCode: string;
+          customer: {
+            name: string | null;
+            email: string | null;
+            document: string | null;
+            phone: string;
+          };
+          bumpCodes: string[];
+          voucherCode: string | null;
+          affiliateCode: string | null;
+        };
+      })
+      .then(async (data) => {
+        setResumedCode(data.offerCode);
+        setRecoveryToken(resumeToken);
+        if (data.customer.name) setName(data.customer.name);
+        if (data.customer.email) setEmail(data.customer.email);
+        if (data.customer.document)
+          setDocument(maskCpfCnpj(data.customer.document));
+        if (data.customer.phone) setPhone(maskPhoneBr(data.customer.phone));
+        if (data.bumpCodes?.length) setSelectedBumps(data.bumpCodes);
+        if (data.affiliateCode) {
+          const url = new URL(window.location.href);
+          if (!url.searchParams.get('aff'))
+            url.searchParams.set('aff', data.affiliateCode);
+          window.history.replaceState(null, '', url.toString());
+        }
+        if (data.voucherCode) {
+          const res = await fetch(
+            `${SIM_API_URL}/ofertas/public/${encodeURIComponent(data.offerCode)}/validate-voucher`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(validateVoucherBody(data.voucherCode)),
+            },
+          );
+          if (res.ok) {
+            const quote = mapVoucherQuote(await res.json());
+            if (quote) setVoucher({ code: data.voucherCode, quote });
+          }
+        }
+      })
+      .catch((err: Error) => {
+        setOfferError(err.message);
+        setFetching(false);
+      });
+  }, [resumeToken]);
+
   /** Cobrança principal aceita, para os eventos de quem ainda vai pagar (PIX/boleto). */
   const [order, setOrder] = useState<TrackedOrder | null>(null);
 
@@ -328,6 +400,56 @@ export default function OfferCheckout({
     (docDigits.length === 11 || docDigits.length === 14) &&
     phone.replace(/\D/g, '').length >= 11 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+  // Registra o carrinho assim que o contato fica válido (fora de prévia, assinatura e carrinho multi-oferta).
+  const captureKey = `${name}|${email}|${document}|${phone}|${selectedBumps.join(',')}|${voucher?.code ?? ''}`;
+  useEffect(() => {
+    if (
+      !dadosOk ||
+      !offer ||
+      !code ||
+      previewOffer ||
+      isCart ||
+      isRecurringOffer(offer)
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      fetch(`${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}/cart`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: name,
+          customerEmail: email.trim(),
+          customerPhone: phone.replace(/\D/g, ''),
+          customerDocument: docDigits,
+          step: 'FORM',
+          bumpCodes: selectedBumps,
+          ...(voucher?.code ? { voucherCode: voucher.code } : {}),
+          tracking: browserCheckoutTracking(),
+        }),
+      })
+        .then(async (r) => (r.ok ? r.json() : null))
+        .then((data: { token?: string } | null) => {
+          if (!data?.token) return;
+          setRecoveryToken(data.token);
+        })
+        .catch(() => undefined);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    captureKey,
+    dadosOk,
+    offer,
+    code,
+    previewOffer,
+    isCart,
+    selectedBumps,
+    voucher,
+    name,
+    email,
+    phone,
+    docDigits,
+  ]);
+
   // Assinatura: o SDK exige um documento, usa-se o do comprador; ele não é pedido nem enviado à API.
   const holderDigits = recurring
     ? docDigits
@@ -604,6 +726,7 @@ export default function OfferCheckout({
               ...voucherField(voucher),
             }),
             tracking: browserCheckoutTracking(),
+            ...(recoveryToken ? { recoveryToken } : {}),
           }),
         },
       );
@@ -640,6 +763,30 @@ export default function OfferCheckout({
         return;
       }
       if (isDeclined(data.status)) {
+        if (recoveryToken && code)
+          fetch(
+            `${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}/cart`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                customerName: name,
+                customerEmail: email.trim(),
+                customerPhone: phone.replace(/\D/g, ''),
+                customerDocument: docDigits,
+                step: 'CARD_DECLINED',
+                method,
+                bumpCodes: selectedBumps,
+                ...(voucher?.code ? { voucherCode: voucher.code } : {}),
+                tracking: browserCheckoutTracking(),
+              }),
+            },
+          )
+            .then(async (r) => (r.ok ? r.json() : null))
+            .then((next: { token?: string } | null) => {
+              if (next?.token) setRecoveryToken(next.token);
+            })
+            .catch(() => undefined);
         setError('Pagamento recusado. Confira os dados ou use outro cartão.');
         return;
       }
@@ -1008,6 +1155,12 @@ export default function OfferCheckout({
               autoComplete="tel-national"
             />
           </CheckoutGlassField>
+          {!previewOffer && !isCart && offer && !isRecurringOffer(offer) && (
+            <p className="text-xs opacity-70">
+              Se você não concluir a compra, a loja pode enviar um lembrete no
+              WhatsApp. Responda PARAR para não receber mais.
+            </p>
+          )}
           <CheckoutGlassField label="E-mail" required>
             <CheckoutGlassInput
               type="email"
