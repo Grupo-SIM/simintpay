@@ -28,7 +28,6 @@ import {
 import { endpoints } from '@/services/api/endpoints';
 import { startImpersonation } from '@/lib/auth';
 import { useToast } from '@/components/ui/Toast';
-import { Modal } from '@/components/ui/Modal';
 import { HelpTooltip } from '@/components/ui/HelpTooltip';
 import { IconAction } from '@/components/ui/IconAction';
 import { cn, getPlatformBadgeClass, formatDocument } from '@/lib/utils';
@@ -38,6 +37,8 @@ import { PlatformSelect } from '@/components/product-platforms/PlatformSelect';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { AccountPlatformsButton } from '../components';
 import type { Lead } from '@/features/admin/types/admin.types';
+import { CarteiraModal } from './CarteiraModal';
+import { exportAvailableBalance, formatCurrency } from './wallet-display';
 
 type ClientStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -97,15 +98,6 @@ const PLATFORM_LABELS: Record<string, string> = {
   areaflix: 'Áreaflix',
   simintpay: 'Simintpay',
 };
-
-// Mantida para quando a coluna "Saldo líquido" (comentada na tabela de Leads) voltar.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value);
-}
 
 /**
  * Escolhe QUAL plataforma a ação atinge (ou todas). Mostrar os nomes é essencial:
@@ -250,9 +242,6 @@ export default function UsuariosTab({
     platformNameByTag.get(tag.trim().toLowerCase()) ??
     PLATFORM_LABELS[tag.toLowerCase()] ??
     tag;
-  const platformBalances = (carteiraUser?.balanceAttribution ?? []).filter(
-    (a): a is typeof a & { platformTag: string } => Boolean(a.platformTag),
-  );
   const [purging, setPurging] = useState(false);
   const [reactivating, setReactivating] = useState(false);
   /**
@@ -551,21 +540,27 @@ export default function UsuariosTab({
         'Histórico atribuído completo',
         'Status da carteira',
       ];
-      const rows = data.map((u) => [
-        u.nome,
-        u.cpf,
-        u.plataforma,
-        u.saldo?.toFixed(2).replace('.', ',') ?? 'Indisponível',
-        u.saldoBloqueado?.toFixed(2).replace('.', ',') ?? 'Indisponível',
-        u.vinculado ? 'Sim' : 'Não',
-        u.status,
-        u.email,
-        u.cadastro,
-        u.walletScope,
-        u.balanceStatus,
-        u.historicalAttributionComplete ? 'Sim' : 'Não',
-        u.walletStatus,
-      ]);
+      const rows = data.map((u) => {
+        const saldoDisponivel = exportAvailableBalance(
+          u.saldo,
+          u.saldoBloqueado,
+        );
+        return [
+          u.nome,
+          u.cpf,
+          u.plataforma,
+          saldoDisponivel?.toFixed(2).replace('.', ',') ?? 'Indisponível',
+          u.saldoBloqueado?.toFixed(2).replace('.', ',') ?? 'Indisponível',
+          u.vinculado ? 'Sim' : 'Não',
+          u.status,
+          u.email,
+          u.cadastro,
+          u.walletScope,
+          u.balanceStatus,
+          u.historicalAttributionComplete ? 'Sim' : 'Não',
+          u.walletStatus,
+        ];
+      });
       const quoteCell = (value: string) =>
         `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
       const csv =
@@ -1535,90 +1530,11 @@ export default function UsuariosTab({
       </div>
 
       {/* Carteira */}
-      <Modal
-        open={carteiraUser !== null}
+      <CarteiraModal
+        user={carteiraUser}
+        platformName={platformName}
         onClose={() => setCarteiraUser(null)}
-        title="Carteira"
-        maxWidth="max-w-sm"
-      >
-        {carteiraUser && (
-          <div className="flex flex-col gap-4">
-            <div className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2 dark:border-white/5 dark:bg-white/5">
-              <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                {carteiraUser.name}
-              </p>
-              {carteiraUser.simpayUser?.email && (
-                <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                  {carteiraUser.simpayUser.email}
-                </p>
-              )}
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {(carteiraUser.platformEntries ?? []).map((p) => (
-                  <span
-                    key={p.id}
-                    className={cn(
-                      'rounded-md px-1.5 py-0.5 text-[10px] font-semibold',
-                      getPlatformBadgeClass(p.platform),
-                    )}
-                  >
-                    {platformName(p.platform)}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-              Saldo total
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-500/20 dark:bg-emerald-500/10">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
-                  Disponível
-                </p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                  {formatCurrency(carteiraUser.balance ?? 0)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/20 dark:bg-amber-500/10">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300">
-                  Bloqueado
-                </p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                  {formatCurrency(carteiraUser.lockedBalance ?? 0)}
-                </p>
-              </div>
-            </div>
-            {platformBalances.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                  Saldo por plataforma
-                </p>
-                {platformBalances.map((a) => (
-                  <div
-                    key={a.platformTag}
-                    className="flex items-center justify-between rounded-lg border border-zinc-100 px-3 py-1.5 text-sm dark:border-white/5"
-                  >
-                    <span className="text-zinc-700 dark:text-zinc-300">
-                      {platformName(a.platformTag)}
-                    </span>
-                    <span className="tabular-nums text-zinc-800 dark:text-zinc-200">
-                      {formatCurrency((a.balanceCents ?? 0) / 100)}
-                      {(a.pendingWithdrawalsGrossCents ?? 0) > 0 && (
-                        <span className="ml-2 text-xs text-amber-600">
-                          (
-                          {formatCurrency(
-                            (a.pendingWithdrawalsGrossCents ?? 0) / 100,
-                          )}{' '}
-                          bloq.)
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
+      />
     </>
   );
 }
