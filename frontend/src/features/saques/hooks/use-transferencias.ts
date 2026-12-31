@@ -9,6 +9,7 @@ import {
   createTransferencia,
   resolveTransferRecipient,
 } from '../services/transferencias.service';
+import { refreshCurrentUser } from '@/hooks/use-current-user';
 import type { CreateTransferenciaInput } from '../types/transferencias.types';
 
 function makeApiClient() {
@@ -33,6 +34,7 @@ export function useCreateTransferencia() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['saques'] });
       queryClient.invalidateQueries({ queryKey: ['extrato'] });
+      void refreshCurrentUser();
     },
   });
 }
