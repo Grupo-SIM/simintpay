@@ -23,6 +23,7 @@ import {
   Receipt,
   Landmark,
   ScrollText,
+  MessageCircle,
 } from 'lucide-react';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import {
@@ -403,6 +404,14 @@ export function Sidebar() {
             label="Extrato"
           />
         )}
+        <NavLink
+          open={open}
+          pathname={pathname}
+          labelStyle={labelStyle}
+          href="/recuperacao-carrinho"
+          icon={MessageCircle}
+          label="Recuperação"
+        />
         {!user?.isAdmin && (
           <>
             {/* Cobranças geradas pelo master para este cliente — a bolinha indica pendência */}

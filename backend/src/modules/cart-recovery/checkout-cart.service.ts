@@ -184,6 +184,7 @@ export class CheckoutCartService {
       method: input.method ?? null,
       tracking,
       tokenHash,
+      resumeToken: token,
       tokenExpiresAt,
       transactionId: input.transactionId ?? undefined,
       chargeId: input.chargeId ?? undefined,

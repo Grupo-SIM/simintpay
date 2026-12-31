@@ -136,11 +136,11 @@ Desligar encerra as sequências pendentes. Vendas já contatadas mantêm os term
 - [x] Publicar o pacote (usuário) e instalar a nova versão aqui.
 - [x] Migration, configuração e seção em `admin/taxas` (com liga/desliga do vendedor no perfil e número no admin).
 - [x] `CheckoutCart`, link de retomada e aviso no checkout; preservar cartão recusado.
-- [ ] Régua, worker, limites, opt-out e webhook do WAHA.
-- [ ] Atribuição, `RecoveryAllocation`, reversões, extrato e relatórios.
-- [ ] Painel de carrinhos e contato manual.
-- [ ] `SalesAgent` com textos fixos; depois, ligação ao backend de agentes.
-- [ ] `docs/business-rules.md` e documentação de operação do WAHA.
+- [x] Régua, worker, limites, opt-out e webhook do WAHA.
+- [x] Atribuição, `RecoveryAllocation`, reversões, extrato e relatórios.
+- [x] Painel de carrinhos e contato manual.
+- [x] `SalesAgent` com textos fixos; depois, ligação ao backend de agentes.
+- [x] `docs/business-rules.md` e documentação de operação do WAHA.
 
 Testes de integração: corrida entre pagamento e envio, dois workers, timeout, opt-out, janela de horário, herança da
 configuração, atribuição antes/depois do contato, soma exata dos repasses, reembolso parcial, chargeback e renovação.

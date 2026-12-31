@@ -7,6 +7,12 @@ import {
 import { CartRecoverySettingsService } from './cart-recovery-settings.service';
 import { CheckoutCartService } from './checkout-cart.service';
 import { CartRecoveryPublicController } from './checkout-cart.controller';
+import { RecoveryWorker } from './cart-recovery.worker';
+import { WhatsAppMessenger } from './whatsapp.messenger';
+import { FixedTextSalesAgent } from './sales-agent';
+import { WhatsAppWebhookService } from './whatsapp-webhook.service';
+import { WahaWebhookController } from './whatsapp-webhook.controller';
+import { CartRecoveryPanelService } from './cart-recovery.panel.service';
 
 @Module({
   imports: [PrismaModule],
@@ -14,8 +20,22 @@ import { CartRecoveryPublicController } from './checkout-cart.controller';
     CartRecoveryAdminController,
     CartRecoverySellerController,
     CartRecoveryPublicController,
+    WahaWebhookController,
   ],
-  providers: [CartRecoverySettingsService, CheckoutCartService],
-  exports: [CartRecoverySettingsService, CheckoutCartService],
+  providers: [
+    CartRecoverySettingsService,
+    CheckoutCartService,
+    CartRecoveryPanelService,
+    RecoveryWorker,
+    WhatsAppMessenger,
+    FixedTextSalesAgent,
+    WhatsAppWebhookService,
+  ],
+  exports: [
+    CartRecoverySettingsService,
+    CheckoutCartService,
+    RecoveryWorker,
+    WhatsAppMessenger,
+  ],
 })
 export class CartRecoveryModule {}

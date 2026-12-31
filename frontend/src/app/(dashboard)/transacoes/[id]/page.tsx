@@ -360,6 +360,30 @@ export default function TransacaoDetailPage() {
         />
       )}
       {data?.coproducao && <ParticipationsDetailCard detail={data} />}
+      {(() => {
+        const info = (
+          data as unknown as {
+            recuperacao?: {
+              valor: number;
+              estado: string;
+              percentualBps: number;
+            } | null;
+          } | null
+        )?.recuperacao;
+        if (!info) return null;
+        return (
+          <div className="rounded-3xl border border-white/40 bg-white/70 p-4 text-sm shadow-sm dark:border-white/10 dark:bg-white/5">
+            <span className="font-semibold">Recuperação de carrinho</span>
+            <span className="ml-2">
+              {info.valor.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              })}{' '}
+              ({info.percentualBps / 100}% do líquido · {info.estado})
+            </span>
+          </div>
+        );
+      })()}
       {data?.afiliacao && (
         <AffiliationDetailCard
           afiliacao={data.afiliacao}

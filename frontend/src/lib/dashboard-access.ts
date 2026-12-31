@@ -10,6 +10,7 @@ const CLIENT_SHARED_ROUTES = [
   '/relatorio',
   '/plataformas',
   '/configuracoes/perfil',
+  '/recuperacao-carrinho',
 ];
 
 export function canClientAccessPath(pathname: string): boolean {
