@@ -146,6 +146,7 @@ export function cartChargeItems(
       mainChargeItems(
         offer.id,
         cart.products.filter((p) => p.offer.id === offer.id),
+        offer.priceOverrideCents,
       ),
     ),
     ...bumps.map((b): ChargeItem => ({

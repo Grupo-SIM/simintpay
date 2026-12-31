@@ -239,6 +239,7 @@ export class OfferCheckoutService {
             ...mainChargeItems(
               offer.id,
               await loadSaleItems(this.prisma, offer),
+              offer.priceOverrideCents,
             ),
             ...bumps.map((b): ChargeItem => ({
               role: 'BUMP',

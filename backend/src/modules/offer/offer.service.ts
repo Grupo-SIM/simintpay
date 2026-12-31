@@ -259,9 +259,14 @@ export class OfferService {
       owner.id,
       this.itemsFor(dto),
     );
-    const amountCents = items.products.length
-      ? sumAmountCents(items.products)
-      : (items.standaloneAmountCents ?? 0);
+    // Preço próprio da oferta (combo) vence a soma dos itens.
+    const priceOverrideCents =
+      items.products.length && dto.priceCents != null ? dto.priceCents : null;
+    const amountCents =
+      priceOverrideCents ??
+      (items.products.length
+        ? sumAmountCents(items.products)
+        : (items.standaloneAmountCents ?? 0));
 
     // Sem campos de recorrência a oferta é uma compra única.
     const renewalMode = dto.renewalMode ?? 'NONE';
@@ -294,6 +299,7 @@ export class OfferService {
           const created = await db.offer.create({
             data: {
               ...this.persistable(normalized),
+              priceOverrideCents,
               ...(options.id ? { id: options.id } : {}),
               ownerUserId: owner.id,
               createdByUserId,
@@ -361,8 +367,13 @@ export class OfferService {
           standaloneAmountCents: existing.amountCents,
         },
       };
+    // Preço próprio: explícito nesta edição, senão o que já valia.
+    const priceOverride =
+      dto.priceCents !== undefined
+        ? dto.priceCents
+        : existing.priceOverrideCents;
     const input: OfferInput = {
-      amountCents: items?.total ?? existing.amountCents,
+      amountCents: priceOverride ?? items?.total ?? existing.amountCents,
       acceptedMethods: dto.acceptedMethods ?? existing.acceptedMethods,
       maxInstallments: dto.maxInstallments ?? existing.maxInstallments,
       renewalMode,
@@ -429,6 +440,9 @@ export class OfferService {
             owner: { connect: { id: ownerUserId } },
             platformTag,
           }
+        : {}),
+      ...(dto.priceCents !== undefined
+        ? { priceOverrideCents: dto.priceCents }
         : {}),
       name: dto.name,
       description: dto.description,

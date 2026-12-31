@@ -51,14 +51,44 @@ export async function loadSaleItems(
 export const mainChargeItems = (
   offerId: string,
   items: readonly SaleItem[],
-): ChargeItem[] =>
-  items.map((i) => ({
+  priceOverrideCents?: number | null,
+): ChargeItem[] => {
+  const list = items.reduce((n, i) => n + i.amountCents, 0);
+  const amounts =
+    priceOverrideCents != null && items.length && priceOverrideCents !== list
+      ? splitCents(
+          priceOverrideCents,
+          items.map((i) => i.amountCents),
+        )
+      : items.map((i) => i.amountCents);
+  return items.map((i, index) => ({
     role: 'MAIN' as const,
     offerId,
     ...(i.productId ? { productId: i.productId } : {}),
     title: i.name,
-    amountCents: i.amountCents,
+    amountCents: amounts[index],
   }));
+};
+
+/** Divide um total em centavos proporcionalmente aos pesos; a sobra fica nos primeiros. */
+export function splitCents(
+  total: number,
+  weights: readonly number[],
+): number[] {
+  const sum = weights.reduce((n, w) => n + w, 0);
+  if (sum <= 0) return weights.map(() => 0);
+  const parts = weights.map((w) =>
+    Number((BigInt(total) * BigInt(w)) / BigInt(sum)),
+  );
+  let rest = total - parts.reduce((n, p) => n + p, 0);
+  for (let i = 0; rest > 0; i = (i + 1) % parts.length) {
+    if (weights[i] > 0) {
+      parts[i]++;
+      rest--;
+    }
+  }
+  return parts;
+}
 
 export type FunnelSale = {
   productId: string;

@@ -134,6 +134,17 @@ export class UpdateOfferDto {
   @IsInt()
   amountCents?: number;
 
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'Preço da oferta em centavos quando difere da soma dos itens (ex.: combo); null volta à soma',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  priceCents?: number | null;
+
   @ApiPropertyOptional({ enum: METHODS, isArray: true })
   @IsOptional()
   @IsArray()
