@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Interval } from '@nestjs/schedule';
+import { Cron, CronExpression, Interval } from '@nestjs/schedule';
 import { Prisma, type RecoverySequence } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { CartRecoverySettingsService } from './cart-recovery-settings.service';
 import type { CartRecoverySettingsValues } from './cart-recovery.settings';
 import {
   RECOVERY_MAX_MESSAGES_PER_DAY,
+  RECOVERY_RETENTION_MS,
   RECOVERY_MAX_MESSAGES_PER_HOUR,
   RECOVERY_SEQUENCE_SPACING_MS,
   brazilOffsetForPhone,
@@ -586,5 +587,14 @@ export class RecoveryWorker {
       },
     });
     return sequences.length;
+  }
+  /** Retention: carts and messages expire after 90 days; opt-outs and financial rows stay. */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async purgeOldCarts(now = new Date()) {
+    await this.prisma.checkoutCart.deleteMany({
+      where: {
+        createdAt: { lt: new Date(now.getTime() - RECOVERY_RETENTION_MS) },
+      },
+    });
   }
 }

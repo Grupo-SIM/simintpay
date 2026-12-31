@@ -4,6 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { phoneVariants } from '../cart-recovery/cart-recovery.schedule';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { platformIdOfOffer } from '../affiliate/affiliate-platform';
 import { whereTransactionPlatform } from '../platform-core/transaction-platform';
@@ -309,11 +310,36 @@ export class CheckoutTrackingService {
         });
         events = cancelled.count;
       }
+      const recoveryCarts = await tx.checkoutCart.findMany({
+        where: {
+          platformTag: tag,
+          OR: [
+            ...(email
+              ? [
+                  {
+                    customerEmail: {
+                      equals: email,
+                      mode: 'insensitive' as const,
+                    },
+                  },
+                ]
+              : []),
+            ...(phone ? [{ customerPhone: { in: phoneVariants(phone) } }] : []),
+          ],
+        },
+        select: { id: true },
+      });
+      const recovery = recoveryCarts.length
+        ? await tx.checkoutCart.deleteMany({
+            where: { id: { in: recoveryCarts.map((c) => c.id) } },
+          })
+        : { count: 0 };
       return {
         data: {
           sales: sales.length,
           checkoutTrackingContextsDeleted: contexts,
           queuedEventsCancelled: events,
+          recoveryCartsDeleted: recovery.count,
         },
       };
     });

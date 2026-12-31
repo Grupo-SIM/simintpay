@@ -30,4 +30,4 @@ A recuperação usa o provider de WhatsApp de `@hyoretsu/providers/whatsapp`, co
 
 ## Retenção
 
-Carrinhos e mensagens ficam por 90 dias; o opt-out é permanente. A exclusão LGPD do checkout deve incluir estas tabelas (pendente).
+Carrinhos e mensagens ficam por 90 dias; o opt-out é permanente. A exclusão LGPD do checkout já apaga os carrinhos e mensagens do titular.
