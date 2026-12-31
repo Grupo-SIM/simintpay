@@ -12,6 +12,7 @@ export type WalletEntryNature =
   | 'COMMISSION'
   | 'COPRODUCTION'
   | 'AFFILIATE'
+  | 'RECOVERY'
   | 'WITHDRAWAL'
   | 'REFUND'
   | 'ADJUSTMENT'

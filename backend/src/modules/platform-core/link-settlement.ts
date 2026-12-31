@@ -1,4 +1,5 @@
 import { settleCoproduction } from '../coproduction/coproduction-settlement';
+import { settleRecovery } from '../cart-recovery/recovery-settlement';
 import { coproductionOwnerNet } from '../coproduction/coproduction';
 import { AffiliateCommissionService } from '../../application/services/affiliate-commission.service';
 import { enqueueCashbackGrant } from './cashback-grant';
@@ -53,6 +54,7 @@ export async function settleFinalNet(
         })
       : undefined;
   const distributed = await settleCoproduction(p, row, status, source, marker);
+  await settleRecovery(p, row, status, source);
   let balance = new Prisma.Decimal(0),
     locked = new Prisma.Decimal(0);
   // Affiliate-only sales pay the owner here: the net minus the commission.

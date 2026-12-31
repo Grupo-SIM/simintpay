@@ -134,7 +134,7 @@ export class PlatformAttributedBalance {
         ? p.balanceLog.findMany({
             where: {
               userId: merchantUserId,
-              nature: { in: ['COPRODUCTION', 'AFFILIATE'] },
+              nature: { in: ['COPRODUCTION', 'AFFILIATE', 'RECOVERY'] },
               source: { notIn: ['EBOOK_V1', 'EBOOK_COMMISSION'] },
               platformTag: canonicalTransactionPlatformTag(context.tag),
               ...inRange,

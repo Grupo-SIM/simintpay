@@ -124,9 +124,12 @@ type AllocationTable = {
   table:
     | 'CoproductionAllocation'
     | 'AffiliateAllocation'
-    | 'MarginAffiliateAllocation';
+    | 'MarginAffiliateAllocation'
+    | 'RecoveryAllocation';
   action: string;
-  nature: 'COPRODUCTION' | 'AFFILIATE';
+  nature: 'COPRODUCTION' | 'AFFILIATE' | 'RECOVERY';
+  /** The recovered share also credits the seller back, mirroring the debit. */
+  counterpartySeller?: boolean;
 };
 
 const ALLOCATION_TABLES: AllocationTable[] = [
@@ -144,6 +147,12 @@ const ALLOCATION_TABLES: AllocationTable[] = [
     table: 'MarginAffiliateAllocation',
     action: 'AFFILIATE_MARGIN_PARTIAL_REFUND',
     nature: 'AFFILIATE',
+  },
+  {
+    table: 'RecoveryAllocation',
+    action: 'RECOVERY_PARTIAL_REFUND',
+    nature: 'RECOVERY',
+    counterpartySeller: true,
   },
 ];
 
@@ -166,7 +175,12 @@ async function reverseAllocationsProportionally(
   ctx: ReversalContext,
 ): Promise<Prisma.Decimal> {
   let debited = new Prisma.Decimal(0);
-  for (const { table, action, nature } of ALLOCATION_TABLES) {
+  for (const {
+    table,
+    action,
+    nature,
+    counterpartySeller,
+  } of ALLOCATION_TABLES) {
     const allocations = await p.$queryRaw<AllocationRow[]>(
       Prisma.sql`SELECT "userId", amount, state, "reversedAmount" FROM ${Prisma.raw(`"${table}"`)} WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`,
     );
@@ -193,6 +207,26 @@ async function reverseAllocationsProportionally(
           totalRefunded: ctx.total.toString(),
         },
       });
+      if (counterpartySeller) {
+        await applyWalletEntry(p, {
+          userId: row.userId,
+          transactionId: row.id,
+          action: `${action}_SELLER`,
+          source: ctx.source,
+          platformTag:
+            canonicalTransactionPlatformTag(row.platformTag) === 'EBOOK'
+              ? 'EBOOK'
+              : row.platformTag,
+          nature,
+          balanceDelta: debit,
+          lockedDelta: share.state === 'LOCKED' ? debit : 0,
+          metadata: {
+            refundSequence: ctx.sequence,
+            totalRefunded: ctx.total.toString(),
+            beneficiaryUserId: share.userId,
+          },
+        });
+      }
       await p.$executeRaw(
         Prisma.sql`UPDATE ${Prisma.raw(`"${table}"`)} SET "reversedAmount" = ${target} WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`,
       );
