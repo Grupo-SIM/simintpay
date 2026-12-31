@@ -215,6 +215,28 @@ describe('products and bumps by product id', () => {
     );
   });
 
+  test('a combo with its own price is one line at the combo price, "de" as the sum of the books', () => {
+    expect(
+      offerItemsView({
+        ...base,
+        name: 'Combo',
+        amountCents: 9000,
+        products: [
+          { code: 'a', name: 'A', description: null, amountCents: 6000 },
+          {
+            code: 'b',
+            name: 'B',
+            description: null,
+            amountCents: 5000,
+            originalAmountCents: 7000,
+          },
+        ],
+      }),
+    ).toEqual([
+      { name: 'Combo', amountCents: 9000, originalAmountCents: 13000 },
+    ]);
+  });
+
   test('items view only appears with several products and hides non-discounts', () => {
     expect(
       offerItemsView({

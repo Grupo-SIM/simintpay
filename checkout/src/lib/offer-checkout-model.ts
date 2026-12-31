@@ -92,6 +92,21 @@ const overPrice = (original: number | null | undefined, amount: number) =>
 export function offerItemsView(offer: PublicOffer): OrderItemView[] {
   const products = offer.products ?? [];
   if (products.length < 2) return [];
+  // Preço próprio da oferta (combo): uma linha só, no valor do combo, com o "de" somando os itens.
+  const listTotal = products.reduce((n, p) => n + p.amountCents, 0);
+  if (listTotal !== offer.amountCents) {
+    const reference = products.reduce(
+      (n, p) => n + (p.originalAmountCents ?? p.amountCents),
+      0,
+    );
+    return [
+      {
+        name: offer.name,
+        amountCents: offer.amountCents,
+        originalAmountCents: overPrice(reference, offer.amountCents),
+      },
+    ];
+  }
   return products.map((p) => ({
     name: p.name,
     amountCents: p.amountCents,
