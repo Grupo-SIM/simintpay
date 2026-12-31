@@ -11,6 +11,7 @@ import { FormSwitch } from '@/components/ui/FormSwitch';
 import { useToast } from '@/components/ui/Toast';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { formatBRL } from '@/lib/utils';
+import { CartRecoverySellerSection } from '@/components/cart-recovery/CartRecoverySellerSection';
 
 function makeApi() {
   return createApiClient({
@@ -289,6 +290,8 @@ export default function MeuPerfilPage() {
               </div>
             )}
           </section>
+
+          <CartRecoverySellerSection />
 
           {/* Cashback DOM (vendas sem plataforma) */}
           <section className="rounded-[2rem] border border-white/40 bg-white/70 p-8 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.15)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/5">

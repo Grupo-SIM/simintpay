@@ -134,7 +134,7 @@ Desligar encerra as sequências pendentes. Vendas já contatadas mantêm os term
 
 - [x] Provider WhatsApp/WAHA em `@hyoretsu/providers`, com testes, e catálogo atualizado.
 - [x] Publicar o pacote (usuário) e instalar a nova versão aqui.
-- [ ] Migration, configuração e seção em `admin/taxas`.
+- [x] Migration, configuração e seção em `admin/taxas` (com liga/desliga do vendedor no perfil e número no admin).
 - [ ] `CheckoutCart`, link de retomada e aviso no checkout; preservar cartão recusado.
 - [ ] Régua, worker, limites, opt-out e webhook do WAHA.
 - [ ] Atribuição, `RecoveryAllocation`, reversões, extrato e relatórios.

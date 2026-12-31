@@ -12,6 +12,7 @@ import { CashbackDomSection } from '@/components/platforms/CashbackDomSection';
 import { TaxaScopeToggle } from '@/components/platforms/TaxaScopeToggle';
 import { WithdrawalSection } from '@/components/platforms/WithdrawalSection';
 import { PlatformSettingsModal } from '@/components/platforms/PlatformSettingsModal';
+import { CartRecoveryAdminSection } from '@/components/cart-recovery/CartRecoveryAdminSection';
 import { Button } from '@/components/ui/Button';
 import { Settings } from 'lucide-react';
 import { PlatformSelectionHeader } from '@/components/platforms/PlatformSelectionHeader';
@@ -74,6 +75,9 @@ export default function AdminTaxasPlataformasPage() {
       )}
       <WithdrawalSection key={`withdrawal-${tag}`} tag={tag} />
       <FinancialPolicyEditor key={tag} tag={tag} admin />
+      {!isUser && (
+        <CartRecoveryAdminSection key={`recovery-${tag}`} tag={tag} />
+      )}
     </>
   );
   return (

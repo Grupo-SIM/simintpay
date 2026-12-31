@@ -41,6 +41,7 @@ import { ClienteModule } from './presentation/cliente.module';
 import { VoucherModule } from './presentation/voucher.module';
 import { BillingModule } from './presentation/billing.module';
 import { IntegrationFinanceModule } from './modules/integrations/integration-finance.module';
+import { CartRecoveryModule } from './modules/cart-recovery/cart-recovery.module';
 
 @Module({
   imports: [
@@ -91,6 +92,7 @@ import { IntegrationFinanceModule } from './modules/integrations/integration-fin
     VoucherModule,
     BillingModule,
     IntegrationFinanceModule,
+    CartRecoveryModule,
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: LegacyPlatformUsageInterceptor },

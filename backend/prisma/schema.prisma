@@ -35,6 +35,7 @@ model User {
   marginAffiliateEdits MarginAffiliateAgreement[] @relation("MarginAffiliateActor")
   marginAffiliateRevisions MarginAffiliateRevision[] @relation("MarginAffiliateRevisionActor")
   marginAffiliateAllocations MarginAffiliateAllocation[]
+  recoveryAllocations RecoveryAllocation[]
   id                   String               @id @default(uuid())
   name                 String
   email                String               @unique
@@ -211,6 +212,7 @@ model Transaction {
   coproductionAllocations CoproductionAllocation[]
   affiliateAllocations AffiliateAllocation[]
   marginAffiliateAllocations MarginAffiliateAllocation[]
+  recoveryAllocation RecoveryAllocation?
   financialSnapshot Json?
   id               String                     @id @default(uuid())
   userId           String
@@ -1810,4 +1812,145 @@ model PixelEventOutbox {
   @@index([offerId, id])
   @@index([transactionId])
   @@index([createdAt])
+}
+
+/// Signed-in seller recovery switch: `enabled` at the general scope and at each platform scope; null inherits
+/// (seller general falls back to the platform/admin setting, which falls back to GLOBAL).
+model CartRecoverySettings {
+  id              String   @id @default(uuid())
+  /// `GLOBAL`, `<platformTag>`, `USER:<userId>` or `USER:<userId>:<platformTag>`.
+  scopeKey        String   @unique
+  enabled         Boolean?
+  autoContact     Boolean?
+  recoveryShareBps Int?
+  step1Minutes    Int?
+  step2Minutes    Int?
+  step3Minutes    Int?
+  declinedStep1Minutes Int?
+  windowStartHour Int?
+  windowEndHour   Int?
+  minAmountCents  Int?
+  controlGroupPercent Int?
+  couponEnabled   Boolean?
+  maxDiscountPercent Int?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/// WhatsApp number the admin configures to send recovery messages through WAHA.
+model CartRecoveryChannel {
+  id              String   @id @default("default")
+  phoneNumber     String
+  session         String   @default("default")
+  isActive        Boolean  @default(true)
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/// A cart left before payment, with the contact the buyer typed. Never stores card data.
+model CheckoutCart {
+  id                 String    @id @default(uuid())
+  offerId            String?
+  cartId             String?
+  platformTag        String?
+  sellerUserId       String
+  customerName       String?
+  customerEmail      String?
+  customerPhone      String
+  customerDocument   String?
+  /// FORM, PIX, CARD_DECLINED or BOLETO.
+  step               String    @default("FORM")
+  items              Json
+  amountCents        Int
+  affiliateCode      String?
+  tracking           Json?
+  chargeId           String?
+  transactionId      String?
+  recoveredTransactionId String?
+  tokenHash          String    @unique
+  tokenExpiresAt     DateTime
+  contactedAt        DateTime?
+  recoveredAt        DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  sequences          RecoverySequence[]
+
+  @@index([sellerUserId, customerPhone])
+  @@index([platformTag])
+  @@index([offerId])
+  @@index([tokenExpiresAt])
+}
+
+/// One recovery journey per cart. Terms (share, beneficiary and auto contact) freeze when it starts.
+model RecoverySequence {
+  id                 String    @id @default(uuid())
+  cartId             String
+  cart               CheckoutCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  sellerUserId       String
+  platformTag        String?
+  /// WAITING, ACTIVE, PAUSED, CONVERTED, EXPIRED, STOPPED or CONTROL.
+  state              String    @default("WAITING")
+  nextStep           Int       @default(1)
+  nextStepAt         DateTime?
+  isControl          Boolean   @default(false)
+  recoveryShareBps   Int?
+  beneficiaryUserId  String?
+  autoContact        Boolean   @default(true)
+  endedReason        String?
+  lastInboundAt      DateTime?
+  lastOutboundAt     DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  messages           RecoveryMessage[]
+
+  @@index([state, nextStepAt])
+  @@index([sellerUserId])
+  @@index([cartId])
+}
+
+model RecoveryMessage {
+  id         String   @id @default(uuid())
+  sequenceId String
+  sequence   RecoverySequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  /// OUTBOUND or INBOUND.
+  direction  String
+  step       Int?
+  body       String
+  /// QUEUED, SENDING, SENT, UNKNOWN, FAILED or RECEIVED.
+  state      String   @default("QUEUED")
+  attempts   Int      @default(0)
+  externalId String?
+  error      String?
+  sentAt     DateTime?
+  receivedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@unique([sequenceId, direction, step])
+  @@index([sequenceId])
+}
+
+model ContactOptOut {
+  id        String   @id @default(uuid())
+  phoneHash String   @unique
+  origin    String?
+  createdAt DateTime @default(now())
+}
+
+/// Admin share of the seller net of a recovered sale, reverted like the other allocations.
+model RecoveryAllocation {
+  transactionId  String      @unique
+  transaction    Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  amount         Decimal     @db.Decimal(12, 2)
+  state          String
+  reversedAmount Decimal     @default(0) @db.Decimal(12, 2)
+  shareBps       Int
+  createdAt      DateTime    @default(now())
+
+  @@index([userId])
+  @@index([state])
 }
