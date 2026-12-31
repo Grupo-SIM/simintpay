@@ -42,7 +42,7 @@ repositório ainda.
 | Cartão     | Recusado                            | Oferecer PIX ou outro cartão, sem expor o motivo da recusa |
 | Boleto     | Emitido e não pago                  | Lembrar na véspera e no vencimento; esperar a compensação  |
 
-O primeiro caso exige `CheckoutCart`, gravado pelo checkout quando o contato fica válido. Nunca guarda dado de cartão.
+O primeiro caso exige `CheckoutCart`, gravado pelo checkout quando o contato fica válido, tanto para oferta avulsa quanto para carrinho multi-oferta (`?carrinho=`). Nunca guarda dado de cartão.
 
 Ficam fora: renovação de assinatura (já tem lembrete), upsell/downsell, links de teste, prévia, maquininha, oferta
 inativa, expirada ou esgotada e venda suspeita de fraude.
@@ -51,7 +51,7 @@ inativa, expirada ou esgotada e venda suspeita de fraude.
 
 1. **30 min** (10 min para cartão recusado): ajuda, sem desconto.
 2. **24 h:** responde à objeção mais comum e reenvia o link.
-3. **72 h:** última mensagem; usa cupom somente se o vendedor autorizou um.
+3. **72 h:** última mensagem; cria cupom de uso único (7 dias, percentual limitado pelo desconto máximo) somente se o vendedor autorizou um.
 
 - Envio das 9h às 20h no fuso do comprador (pelo DDD); fora disso, espera a próxima janela.
 - Status da venda é relido imediatamente antes de cada envio. Pagou, a sequência para.

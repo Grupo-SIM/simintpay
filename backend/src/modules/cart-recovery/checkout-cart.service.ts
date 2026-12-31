@@ -93,52 +93,88 @@ export class CheckoutCartService {
     if (phone.length < 10 || phone.length > 13)
       throw new BadRequestException('Telefone inválido');
 
+    let offerId: string | null = null;
+    let cartId: string | null = null;
+    let platformTag: string | null = null;
+    let sellerUserId: string;
+    let items: {
+      kind: string;
+      productId: string | null;
+      name: string;
+      amountCents: number;
+    }[];
+    let voucherCode: string | null = input.voucherCode ?? null;
+
     if (isCartCode(code)) {
       const sale = await loadCart(this.prisma, code);
-      if (!sale) throw new NotFoundException('Carrinho não encontrado');
-      throw new BadRequestException(
-        'Recuperação de carrinho multi-oferta ainda não é suportada',
-      );
-    }
-
-    const found = await findOfferByCodeOrId(this.prisma, code);
-    if (!found) throw new NotFoundException('Oferta não encontrada');
-    const full = await this.prisma.offer.findUnique({
-      where: { id: found.id },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        amountCents: true,
-        ownerUserId: true,
-        platformTag: true,
-        isActive: true,
-        expiresAt: true,
-        renewalMode: true,
-        products: {
-          select: { amountCents: true, product: { select: { name: true } } },
-        },
-        funnelItems: {
-          where: { role: 'BUMP' },
-          select: {
-            productId: true,
-            role: true,
-            amountCents: true,
-            isActive: true,
-            product: { select: { name: true, isActive: true } },
+      const cartRow = await this.prisma.cart.findUnique({
+        where: { code },
+        select: { id: true, platformTag: true },
+      });
+      if (!cartRow) throw new NotFoundException('Carrinho não encontrado');
+      cartId = cartRow.id;
+      platformTag = cartRow.platformTag;
+      sellerUserId = sale.sale.ownerUserId;
+      items = sale.items.map((item) => ({
+        kind: 'MAIN',
+        productId: null,
+        name: item.offer.name,
+        amountCents: item.offer.amountCents,
+      }));
+      const chosen = new Set(input.bumpCodes ?? []);
+      for (const funnel of sale.funnel) {
+        if (funnel.role !== 'BUMP' || !chosen.has(funnel.productId)) continue;
+        items.push({
+          kind: 'BUMP',
+          productId: funnel.productId,
+          name: funnel.name,
+          amountCents: funnel.amountCents,
+        });
+      }
+      voucherCode = null;
+    } else {
+      const found = await findOfferByCodeOrId(this.prisma, code);
+      if (!found) throw new NotFoundException('Oferta não encontrada');
+      const full = await this.prisma.offer.findUnique({
+        where: { id: found.id },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          amountCents: true,
+          ownerUserId: true,
+          platformTag: true,
+          isActive: true,
+          expiresAt: true,
+          renewalMode: true,
+          products: {
+            select: { amountCents: true, product: { select: { name: true } } },
+          },
+          funnelItems: {
+            where: { role: 'BUMP' },
+            select: {
+              productId: true,
+              role: true,
+              amountCents: true,
+              isActive: true,
+              product: { select: { name: true, isActive: true } },
+            },
           },
         },
-      },
-    });
-    if (
-      !full ||
-      !full.isActive ||
-      (full.expiresAt && full.expiresAt <= new Date()) ||
-      full.renewalMode !== 'NONE'
-    )
-      throw new NotFoundException('Oferta não encontrada');
+      });
+      if (
+        !full ||
+        !full.isActive ||
+        (full.expiresAt && full.expiresAt <= new Date()) ||
+        full.renewalMode !== 'NONE'
+      )
+        throw new NotFoundException('Oferta não encontrada');
+      offerId = full.id;
+      platformTag = full.platformTag;
+      sellerUserId = full.ownerUserId;
+      items = this.itemsOf(full, input.bumpCodes ?? []);
+    }
 
-    const items = this.itemsOf(full, input.bumpCodes ?? []);
     const amountCents = items.reduce((sum, item) => sum + item.amountCents, 0);
     const tracking = { ...queryTracking, ...(input.tracking ?? {}) };
     const affiliateCode =
@@ -156,8 +192,8 @@ export class CheckoutCartService {
 
     const existing = await this.prisma.checkoutCart.findFirst({
       where: {
-        offerId: full.id,
-        sellerUserId: full.ownerUserId,
+        ...(offerId ? { offerId } : { cartId }),
+        sellerUserId,
         customerPhone: phone,
         recoveredTransactionId: null,
         deletedAt: null,
@@ -168,9 +204,10 @@ export class CheckoutCartService {
     });
 
     const data = {
-      offerId: full.id,
-      platformTag: full.platformTag,
-      sellerUserId: full.ownerUserId,
+      offerId,
+      cartId,
+      platformTag,
+      sellerUserId,
       customerName: input.customerName,
       customerEmail: input.customerEmail,
       customerPhone: phone,
@@ -179,7 +216,7 @@ export class CheckoutCartService {
       items,
       amountCents,
       affiliateCode,
-      voucherCode: input.voucherCode ?? null,
+      voucherCode,
       bumpCodes: input.bumpCodes ?? [],
       method: input.method ?? null,
       tracking,
@@ -214,20 +251,33 @@ export class CheckoutCartService {
       cart.recoveredTransactionId
     )
       return null;
-    const offer = cart.offerId
-      ? await this.prisma.offer.findUnique({
-          where: { id: cart.offerId },
-          select: { code: true, isActive: true, expiresAt: true },
-        })
-      : null;
-    if (
-      !offer ||
-      !offer.isActive ||
-      (offer.expiresAt && offer.expiresAt <= new Date())
-    )
+    let offerCode: string | null = null;
+    let cartCode: string | null = null;
+    if (cart.offerId) {
+      const offer = await this.prisma.offer.findUnique({
+        where: { id: cart.offerId },
+        select: { code: true, isActive: true, expiresAt: true },
+      });
+      if (
+        !offer ||
+        !offer.isActive ||
+        (offer.expiresAt && offer.expiresAt <= new Date())
+      )
+        return null;
+      offerCode = offer.code;
+    } else if (cart.cartId) {
+      const multi = await this.prisma.cart.findUnique({
+        where: { id: cart.cartId },
+        select: { code: true },
+      });
+      if (!multi) return null;
+      cartCode = multi.code;
+    } else {
       return null;
+    }
     return {
-      offerCode: offer.code,
+      offerCode,
+      cartCode,
       platformTag: cart.platformTag,
       customer: {
         name: cart.customerName,

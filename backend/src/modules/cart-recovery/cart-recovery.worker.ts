@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
 import { Cron, CronExpression, Interval } from '@nestjs/schedule';
 import { Prisma, type RecoverySequence } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
@@ -89,6 +90,7 @@ export class RecoveryWorker {
       select: {
         id: true,
         offerId: true,
+        cartId: true,
         platformTag: true,
         sellerUserId: true,
         customerPhone: true,
@@ -147,20 +149,7 @@ export class RecoveryWorker {
           select: { id: true },
         });
         if (prior) continue;
-        const bought = await this.prisma.transaction.findFirst({
-          where: {
-            offerId: cart.offerId,
-            status: 'COMPLETED',
-            createdAt: { gte: cart.createdAt },
-            OR: [
-              { customerPhone: { in: variants } },
-              ...(cart.customerEmail
-                ? [{ customerEmail: cart.customerEmail }]
-                : []),
-            ],
-          },
-          select: { id: true },
-        });
+        const bought = await this.findBought(cart, variants);
         if (bought) continue;
         const isControl =
           settings.controlGroupPercent > 0 &&
@@ -256,6 +245,99 @@ export class RecoveryWorker {
     return due.length;
   }
 
+  private async findBought(
+    cart: {
+      offerId: string | null;
+      cartId: string | null;
+      createdAt: Date;
+      customerEmail: string | null;
+    },
+    variants: string[],
+  ) {
+    const scope = cart.offerId
+      ? { offerId: cart.offerId }
+      : cart.cartId
+        ? { cartId: cart.cartId }
+        : null;
+    if (!scope) return null;
+    return this.prisma.transaction.findFirst({
+      where: {
+        ...scope,
+        status: 'COMPLETED',
+        createdAt: { gte: cart.createdAt },
+        OR: [
+          { customerPhone: { in: variants } },
+          ...(cart.customerEmail
+            ? [{ customerEmail: cart.customerEmail }]
+            : []),
+        ],
+      },
+      select: { id: true },
+    });
+  }
+
+  private async ensureRecoveryCoupon(
+    cartId: string,
+    offer: {
+      id: string;
+      code: string;
+      ownerUserId: string;
+      platformTag: string | null;
+    },
+    percent: number,
+    now: Date,
+  ): Promise<string | null> {
+    const current = await this.prisma.checkoutCart.findUnique({
+      where: { id: cartId },
+      select: { recoveryCouponCode: true },
+    });
+    if (current?.recoveryCouponCode) return current.recoveryCouponCode;
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const suffix = Array.from(
+        { length: 6 },
+        () => alphabet[randomInt(alphabet.length)],
+      ).join('');
+      const code = `VOLTEI${suffix}`;
+      try {
+        await this.prisma.voucher.create({
+          data: {
+            userId: offer.ownerUserId,
+            code,
+            description: 'Recuperação de carrinho',
+            discountType: 'PERCENTAGE',
+            discountValue: percent,
+            maxUsage: 1,
+            validFrom: now,
+            validUntil: new Date(now.getTime() + 7 * 24 * 60 * 60_000),
+            applicablePlans: [offer.id],
+            allowedLinkCodes: [offer.code],
+            allowedChannels: offer.platformTag ? [offer.platformTag] : [],
+            isActive: true,
+          },
+        });
+        await this.prisma.checkoutCart.update({
+          where: { id: cartId },
+          data: { recoveryCouponCode: code },
+        });
+        return code;
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        )
+          continue;
+        this.logger.warn(
+          `Falha ao criar cupom de recuperação: ${
+            error instanceof Error ? error.message : 'erro'
+          }`,
+        );
+        return null;
+      }
+    }
+    return null;
+  }
+
   private async stop(sequenceId: string, state: string, reason: string) {
     await this.prisma.recoverySequence.update({
       where: { id: sequenceId },
@@ -310,20 +392,7 @@ export class RecoveryWorker {
       }
     }
     const variants = phoneVariants(cart.customerPhone);
-    const bought = await this.prisma.transaction.findFirst({
-      where: {
-        offerId: cart.offerId,
-        status: 'COMPLETED',
-        createdAt: { gte: cart.createdAt },
-        OR: [
-          { customerPhone: { in: variants } },
-          ...(cart.customerEmail
-            ? [{ customerEmail: cart.customerEmail }]
-            : []),
-        ],
-      },
-      select: { id: true },
-    });
+    const bought = await this.findBought(cart, variants);
     if (bought) {
       await this.stop(sequence.id, 'STOPPED', 'already_purchased');
       return;
@@ -395,7 +464,13 @@ export class RecoveryWorker {
       cart.offerId
         ? this.prisma.offer.findUnique({
             where: { id: cart.offerId },
-            select: { name: true },
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              ownerUserId: true,
+              platformTag: true,
+            },
           })
         : Promise.resolve(null),
       cart.platformTag
@@ -408,13 +483,34 @@ export class RecoveryWorker {
     const items = Array.isArray(cart.items)
       ? (cart.items as { name?: string; amountCents?: number; kind?: string }[])
       : [];
-    const resumeUrl = `${base}/?retomada=${encodeURIComponent(cart.resumeToken)}`;
+    const couponAllowed =
+      Boolean(cart.offerId) &&
+      Boolean(settings.couponEnabled) &&
+      settings.maxDiscountPercent > 0;
+    let couponCode: string | null = null;
+    if (couponAllowed && offer) {
+      if (cart.recoveryCouponCode) couponCode = cart.recoveryCouponCode;
+      else if (step === 3)
+        couponCode = await this.ensureRecoveryCoupon(
+          cart.id,
+          offer,
+          settings.maxDiscountPercent,
+          now,
+        );
+    }
+    const resumeUrl = `${base}/?retomada=${encodeURIComponent(cart.resumeToken)}${
+      couponCode ? `&cupom=${encodeURIComponent(couponCode)}` : ''
+    }`;
     const text = await this.agent.reply({
       step,
       cartStep: cart.step,
       customerName: cart.customerName,
       storeName: platform?.name ?? offer?.name ?? '',
-      offerName: offer?.name ?? items[0]?.name ?? 'sua compra',
+      offerName:
+        offer?.name ??
+        (items.length
+          ? items.map((item) => item.name ?? 'Item').join(', ')
+          : 'sua compra'),
       amountCents: cart.amountCents,
       items: items.map((item) => ({
         name: item.name ?? 'Item',
@@ -422,7 +518,8 @@ export class RecoveryWorker {
         kind: item.kind,
       })),
       resumeUrl,
-      canOfferCoupon: Boolean(settings.couponEnabled),
+      canOfferCoupon: couponAllowed,
+      couponCode,
     });
 
     const message = existing

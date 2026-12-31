@@ -152,10 +152,13 @@ export default function OfferCheckout({
   previewPricing?: (bumpCodes: string[]) => Promise<OfferCheckoutPricing>;
 } = {}) {
   const searchParams = useSearchParams();
-  const cartCode = searchParams.get('carrinho');
-  const isCart = Boolean(cartCode);
+  const urlCartCode = searchParams.get('carrinho');
   const resumeToken = searchParams.get('retomada');
+  const couponParam = searchParams.get('cupom');
+  const [resumedCartCode, setResumedCartCode] = useState<string | null>(null);
   const [resumedCode, setResumedCode] = useState<string | null>(null);
+  const cartCode = urlCartCode ?? resumedCartCode;
+  const isCart = Boolean(cartCode);
   const code = cartCode ?? searchParams.get('oferta') ?? resumedCode;
   const [recoveryToken, setRecoveryToken] = useState<string | null>(
     resumeToken,
@@ -239,7 +242,8 @@ export default function OfferCheckout({
       .then(async (r) => {
         if (!r.ok) throw new Error('Link expirado ou inválido');
         return (await r.json()) as {
-          offerCode: string;
+          offerCode: string | null;
+          cartCode: string | null;
           customer: {
             name: string | null;
             email: string | null;
@@ -252,7 +256,8 @@ export default function OfferCheckout({
         };
       })
       .then(async (data) => {
-        setResumedCode(data.offerCode);
+        if (data.cartCode) setResumedCartCode(data.cartCode);
+        else if (data.offerCode) setResumedCode(data.offerCode);
         setRecoveryToken(resumeToken);
         if (data.customer.name) setName(data.customer.name);
         if (data.customer.email) setEmail(data.customer.email);
@@ -266,18 +271,19 @@ export default function OfferCheckout({
             url.searchParams.set('aff', data.affiliateCode);
           window.history.replaceState(null, '', url.toString());
         }
-        if (data.voucherCode) {
+        const couponCode = couponParam || data.voucherCode;
+        if (data.offerCode && couponCode) {
           const res = await fetch(
             `${SIM_API_URL}/ofertas/public/${encodeURIComponent(data.offerCode)}/validate-voucher`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(validateVoucherBody(data.voucherCode)),
+              body: JSON.stringify(validateVoucherBody(couponCode)),
             },
           );
           if (res.ok) {
             const quote = mapVoucherQuote(await res.json());
-            if (quote) setVoucher({ code: data.voucherCode, quote });
+            if (quote) setVoucher({ code: couponCode, quote });
           }
         }
       })
@@ -285,7 +291,7 @@ export default function OfferCheckout({
         setOfferError(err.message);
         setFetching(false);
       });
-  }, [resumeToken]);
+  }, [resumeToken, couponParam]);
 
   /** Cobrança principal aceita, para os eventos de quem ainda vai pagar (PIX/boleto). */
   const [order, setOrder] = useState<TrackedOrder | null>(null);
@@ -400,17 +406,10 @@ export default function OfferCheckout({
     (docDigits.length === 11 || docDigits.length === 14) &&
     phone.replace(/\D/g, '').length >= 11 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
-  // Registra o carrinho assim que o contato fica válido (fora de prévia, assinatura e carrinho multi-oferta).
+  // Registra o carrinho assim que o contato fica válido (fora de prévia e assinatura).
   const captureKey = `${name}|${email}|${document}|${phone}|${selectedBumps.join(',')}|${voucher?.code ?? ''}`;
   useEffect(() => {
-    if (
-      !dadosOk ||
-      !offer ||
-      !code ||
-      previewOffer ||
-      isCart ||
-      isRecurringOffer(offer)
-    )
+    if (!dadosOk || !offer || !code || previewOffer || isRecurringOffer(offer))
       return;
     const timer = window.setTimeout(() => {
       fetch(`${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}/cart`, {
@@ -441,7 +440,6 @@ export default function OfferCheckout({
     offer,
     code,
     previewOffer,
-    isCart,
     selectedBumps,
     voucher,
     name,
@@ -1155,7 +1153,7 @@ export default function OfferCheckout({
               autoComplete="tel-national"
             />
           </CheckoutGlassField>
-          {!previewOffer && !isCart && offer && !isRecurringOffer(offer) && (
+          {!previewOffer && offer && !isRecurringOffer(offer) && (
             <p className="text-xs opacity-70">
               Se você não concluir a compra, a loja pode enviar um lembrete no
               WhatsApp. Responda PARAR para não receber mais.

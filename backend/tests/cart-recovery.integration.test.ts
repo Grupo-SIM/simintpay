@@ -383,3 +383,197 @@ run(
     ).toBe(1);
   },
 );
+
+run(
+  'multi-offer cart capture, resume and per-line seller recovery share',
+  async () => {
+    const platformTag = `CRP${randomUUID().slice(0, 6).toUpperCase()}`;
+    const sellerA = await makeUser('USER');
+    const sellerB = await makeUser('USER');
+    await db!.platform.create({
+      data: {
+        tag: platformTag,
+        name: 'Loja Multi',
+        ownerUserId: admin.id,
+      },
+    });
+    const offerA = await makeOffer(sellerA.id);
+    const offerB = await makeOffer(sellerB.id);
+    await db!.offer.updateMany({
+      where: { id: { in: [offerA.id, offerB.id] } },
+      data: { platformTag },
+    });
+    const cart = await db!.cart.create({
+      data: {
+        code: `CAR-${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        platformTag,
+        items: {
+          create: [
+            { offerId: offerA.id, position: 0 },
+            { offerId: offerB.id, position: 1 },
+          ],
+        },
+      },
+    });
+    const { CheckoutCartService } =
+      await import('../src/modules/cart-recovery/checkout-cart.service');
+    const service = new CheckoutCartService(db as never);
+    const captured = await service.capture(
+      cart.code,
+      {
+        customerName: 'Maria',
+        customerEmail: 'multi@test.dev',
+        customerPhone: '11912345678',
+        customerDocument: '12345678909',
+        bumpCodes: [],
+      },
+      {},
+    );
+    const stored = await db!.checkoutCart.findUniqueOrThrow({
+      where: { id: captured.cartId },
+    });
+    expect(stored.cartId).toBe(cart.id);
+    expect(stored.offerId).toBeNull();
+    expect(stored.items).toHaveLength(2);
+    const resumed = await service.resolveToken(captured.token);
+    expect(resumed?.cartCode).toBe(cart.code);
+
+    const tx = await db!.transaction.create({
+      data: {
+        userId: admin.id,
+        amount: 200,
+        netAmount: 100,
+        settlementBasis: 'FINAL_NET',
+        status: 'PENDING',
+        paymentMethod: 'PIX',
+        description: 'Carrinho teste',
+        cartId: cart.id,
+        financialSnapshot: {
+          coproduction: {
+            basis: 'NET',
+            version: 0,
+            product: 'ofertas',
+            productId: cart.id,
+            ownerUserId: admin.id,
+            participants: [],
+            lines: [
+              {
+                basis: 'NET',
+                version: 0,
+                product: 'ofertas',
+                productId: offerA.id,
+                ownerUserId: sellerA.id,
+                participants: [],
+                amountCents: 6000,
+              },
+              {
+                basis: 'NET',
+                version: 0,
+                product: 'ofertas',
+                productId: offerB.id,
+                ownerUserId: sellerB.id,
+                participants: [],
+                amountCents: 4000,
+              },
+            ],
+          },
+        },
+      },
+    });
+    await db!.checkoutCart.update({
+      where: { id: captured.cartId },
+      data: { transactionId: tx.id },
+    });
+    const seq = await db!.recoverySequence.create({
+      data: {
+        cartId: captured.cartId,
+        sellerUserId: admin.id,
+        platformTag,
+        state: 'ACTIVE',
+        nextStep: 2,
+        recoveryShareBps: 5000,
+        beneficiaryUserId: admin.id,
+      },
+    });
+    await db!.recoveryMessage.create({
+      data: {
+        sequenceId: seq.id,
+        direction: 'OUTBOUND',
+        step: 1,
+        body: 'Oi',
+        state: 'SENT',
+        sentAt: new Date(Date.now() - 60_000),
+      },
+    });
+    await settleFinalNet(db as never, tx, 'COMPLETED', 'TEST');
+    const allocations = await db!.recoveryAllocation.findMany({
+      where: { transactionId: tx.id },
+      orderBy: { payerUserId: 'asc' },
+    });
+    const byPayer = new Map(
+      allocations.map((row) => [row.payerUserId, row.amount.toString()]),
+    );
+    expect(byPayer.get(sellerA.id)).toBe('30');
+    expect(byPayer.get(sellerB.id)).toBe('20');
+    expect(allocations.every((row) => row.userId === admin.id)).toBe(true);
+  },
+);
+
+run(
+  'third step creates a one-use coupon when the seller authorised a discount',
+  async () => {
+    process.env.WHATSAPP_DRIVER = 'waha';
+    process.env.WAHA_BASE_URL = 'http://127.0.0.1:1';
+    process.env.CHECKOUT_BASE_URL = 'https://checkout.test';
+    const now = new Date('2026-12-30T15:00:00Z');
+    await db!.cartRecoverySettings.upsert({
+      where: { scopeKey: 'GLOBAL' },
+      create: {
+        scopeKey: 'GLOBAL',
+        couponEnabled: true,
+        maxDiscountPercent: 10,
+      },
+      update: { couponEnabled: true, maxDiscountPercent: 10 },
+    });
+    try {
+      const cart = await makeCart({
+        phone: '11222221111',
+        createdAt: new Date(now.getTime() - 4 * 24 * 3600_000),
+      });
+      const seq = await db!.recoverySequence.create({
+        data: {
+          cartId: cart.id,
+          sellerUserId: seller.id,
+          state: 'ACTIVE',
+          nextStep: 3,
+          nextStepAt: now,
+          recoveryShareBps: 5000,
+          beneficiaryUserId: admin.id,
+        },
+      });
+      const fake = new FakeMessenger();
+      await worker(fake).processDue(now);
+      const updatedCart = await db!.checkoutCart.findUniqueOrThrow({
+        where: { id: cart.id },
+      });
+      expect(updatedCart.recoveryCouponCode).toMatch(/^VOLTEI[A-Z0-9]{6}$/);
+      const voucher = await db!.voucher.findUniqueOrThrow({
+        where: { code: updatedCart.recoveryCouponCode! },
+      });
+      expect(voucher.discountValue).toBe(10);
+      expect(voucher.maxUsage).toBe(1);
+      expect(voucher.applicablePlans).toEqual([offer.id]);
+      const message = await db!.recoveryMessage.findFirstOrThrow({
+        where: { sequenceId: seq.id, direction: 'OUTBOUND', step: 3 },
+      });
+      expect(message.body).toContain(updatedCart.recoveryCouponCode!);
+      expect(message.body).toContain(
+        `cupom=${updatedCart.recoveryCouponCode!}`,
+      );
+    } finally {
+      await db!.cartRecoverySettings.deleteMany({
+        where: { scopeKey: 'GLOBAL' },
+      });
+    }
+  },
+);

@@ -17,6 +17,7 @@ export type SalesAgentContext = {
   items: SalesAgentItem[];
   resumeUrl: string;
   canOfferCoupon: boolean;
+  couponCode?: string | null;
 };
 
 /**
@@ -63,9 +64,11 @@ export class FixedTextSalesAgent implements SalesAgent {
       return (
         `${greeting} Última mensagem sobre a sua compra de ${product} (${price}) na ${store}. ` +
         `Se ainda quiser concluir, é só abrir: ${context.resumeUrl}` +
-        (context.canOfferCoupon
-          ? ' Se precisar de uma condição especial, responda por aqui.'
-          : '') +
+        (context.couponCode
+          ? ` Use o cupom ${context.couponCode} no link (limitado a 1 uso).`
+          : context.canOfferCoupon
+            ? ' Se precisar de uma condição especial, responda por aqui.'
+            : '') +
         optOutNote()
       );
     }
@@ -74,9 +77,11 @@ export class FixedTextSalesAgent implements SalesAgent {
       return (
         `${greeting} Passando para saber se ficou alguma dúvida sobre entrega ou pagamento de ${product} na ${store}. ` +
         `Você pode concluir com segurança por aqui: ${context.resumeUrl}` +
-        (context.canOfferCoupon
-          ? ' Se preferir, responda que eu vejo uma condição para você.'
-          : '') +
+        (context.couponCode
+          ? ` Use o cupom ${context.couponCode} no link (limitado a 1 uso).`
+          : context.canOfferCoupon
+            ? ' Se preferir, responda que eu vejo uma condição para você.'
+            : '') +
         optOutNote()
       );
     }

@@ -324,9 +324,9 @@ export class GetTransactionDetailsUseCase {
         coproducao: null,
         afiliacao,
       };
-    const recoveryAllocation =
+    const recoveryAllocations =
       tx && input.role !== 'AFFILIATE'
-        ? await this.prisma.recoveryAllocation.findUnique({
+        ? await this.prisma.recoveryAllocation.findMany({
             where: { transactionId: tx.id },
             select: {
               amount: true,
@@ -335,13 +335,21 @@ export class GetTransactionDetailsUseCase {
               shareBps: true,
             },
           })
-        : null;
-    const recuperacao = recoveryAllocation
+        : [];
+    const recuperacao = recoveryAllocations.length
       ? {
-          valor: Number(recoveryAllocation.amount),
-          estornado: Number(recoveryAllocation.reversedAmount),
-          estado: recoveryAllocation.state,
-          percentualBps: recoveryAllocation.shareBps,
+          valor: recoveryAllocations.reduce(
+            (sum, row) => sum + Number(row.amount),
+            0,
+          ),
+          estornado: recoveryAllocations.reduce(
+            (sum, row) => sum + Number(row.reversedAmount),
+            0,
+          ),
+          estado: [
+            ...new Set(recoveryAllocations.map((row) => row.state)),
+          ].join('/'),
+          percentualBps: recoveryAllocations[0].shareBps,
         }
       : null;
     const refund = tx ? partialRefundSummary(tx) : null;

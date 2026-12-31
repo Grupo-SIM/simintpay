@@ -25,6 +25,8 @@ A recuperação usa o provider de WhatsApp de `@hyoretsu/providers/whatsapp`, co
 - Relê o estado da venda imediatamente antes do envio; pagamento ou compra do mesmo produto encerra a sequência.
 - Timeout/falha de rede após o envio fica `UNKNOWN` e a sequência é pausada sem reenvio.
 - Resposta do comprador pausa a sequência; "PARAR", "sair", "descadastrar" e equivalentes geram opt-out permanente por telefone.
+- Carrinhos multi-oferta (`?carrinho=`) também são capturados; a coparticipação sai do líquido de cada vendedor por linha do carrinho.
+- Cupom: na 3ª mensagem, quando o vendedor autorizou cupom e o desconto máximo é maior que zero, o worker cria um cupom de uso único (`VOLTEI…`) para a oferta, válido por 7 dias, e o link de retomada já o aplica (`&cupom=`).
 - Contato manual pelo painel (`/recuperacao-carrinho`) pausa a automação e não gera coparticipação.
 - A coparticipação só nasce para venda cuja mensagem foi aceita antes do pagamento; é liquidada em `settleRecovery` junto com o líquido do vendedor e revertida em mediação, estorno, chargeback e estorno parcial.
 

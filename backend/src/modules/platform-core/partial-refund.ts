@@ -158,6 +158,7 @@ const ALLOCATION_TABLES: AllocationTable[] = [
 
 type AllocationRow = {
   userId: string;
+  payerUserId?: string | null;
   amount: Prisma.Decimal;
   state: 'AVAILABLE' | 'LOCKED' | 'REVERSED';
   reversedAmount: Prisma.Decimal;
@@ -182,7 +183,7 @@ async function reverseAllocationsProportionally(
     counterpartySeller,
   } of ALLOCATION_TABLES) {
     const allocations = await p.$queryRaw<AllocationRow[]>(
-      Prisma.sql`SELECT "userId", amount, state, "reversedAmount" FROM ${Prisma.raw(`"${table}"`)} WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`,
+      Prisma.sql`SELECT "userId", ${counterpartySeller ? Prisma.sql`"payerUserId",` : Prisma.empty} amount, state, "reversedAmount" FROM ${Prisma.raw(`"${table}"`)} WHERE "transactionId" = ${row.id} ORDER BY "userId" FOR UPDATE`,
     );
     for (const share of allocations) {
       if (share.state === 'REVERSED') continue;
@@ -209,7 +210,7 @@ async function reverseAllocationsProportionally(
       });
       if (counterpartySeller) {
         await applyWalletEntry(p, {
-          userId: row.userId,
+          userId: share.payerUserId ?? row.userId,
           transactionId: row.id,
           action: `${action}_SELLER`,
           source: ctx.source,
@@ -228,7 +229,7 @@ async function reverseAllocationsProportionally(
         });
       }
       await p.$executeRaw(
-        Prisma.sql`UPDATE ${Prisma.raw(`"${table}"`)} SET "reversedAmount" = ${target} WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}`,
+        Prisma.sql`UPDATE ${Prisma.raw(`"${table}"`)} SET "reversedAmount" = ${target} WHERE "transactionId" = ${row.id} AND "userId" = ${share.userId}${counterpartySeller ? Prisma.sql` AND "payerUserId" = ${share.payerUserId ?? row.userId}` : Prisma.empty}`,
       );
       debited = debited.add(debit);
     }

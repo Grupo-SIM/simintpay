@@ -66,3 +66,17 @@ describe('FixedTextSalesAgent', () => {
     expect(withCoupon).toContain('condição');
   });
 });
+
+describe('FixedTextSalesAgent coupon', () => {
+  it('mentions the coupon code on the third message when provided', async () => {
+    const text = await new FixedTextSalesAgent().reply({
+      ...base,
+      step: 3,
+      cartStep: 'FORM',
+      canOfferCoupon: true,
+      couponCode: 'VOLTEIABC123',
+    });
+    expect(text).toContain('VOLTEIABC123');
+    expect(text).toContain('VOLTEIABC123');
+  });
+});

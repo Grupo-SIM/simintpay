@@ -38,6 +38,7 @@ function serializeSequence(
       step: sequence.cart.step,
       items: sequence.cart.items,
       voucherCode: sequence.cart.voucherCode,
+      recoveryCouponCode: sequence.cart.recoveryCouponCode,
       bumpCodes: sequence.cart.bumpCodes,
       contactedAt: sequence.cart.contactedAt,
       recoveredAt: sequence.cart.recoveredAt,
@@ -279,7 +280,11 @@ export class CartRecoveryPanelService {
       ''
     ).replace(/\/+$/, '');
     const resumeUrl = cart.resumeToken
-      ? `${base}/?retomada=${encodeURIComponent(cart.resumeToken)}`
+      ? `${base}/?retomada=${encodeURIComponent(cart.resumeToken)}${
+          cart.recoveryCouponCode
+            ? `&cupom=${encodeURIComponent(cart.recoveryCouponCode)}`
+            : ''
+        }`
       : base;
     const items = Array.isArray(cart.items)
       ? (cart.items as { name?: string; amountCents?: number; kind?: string }[])
@@ -289,7 +294,11 @@ export class CartRecoveryPanelService {
       cartStep: cart.step,
       customerName: cart.customerName,
       storeName: platform?.name ?? offer?.name ?? '',
-      offerName: offer?.name ?? items[0]?.name ?? 'sua compra',
+      offerName:
+        offer?.name ??
+        (items.length
+          ? items.map((item) => item.name ?? 'Item').join(', ')
+          : 'sua compra'),
       amountCents: cart.amountCents,
       items: items.map((item) => ({
         name: item.name ?? 'Item',
@@ -297,7 +306,8 @@ export class CartRecoveryPanelService {
         kind: item.kind,
       })),
       resumeUrl,
-      canOfferCoupon: false,
+      canOfferCoupon: Boolean(cart.recoveryCouponCode),
+      couponCode: cart.recoveryCouponCode,
     });
     const phone = canonicalPhone(cart.customerPhone);
     const waUrl = `https://wa.me/55${phone}?text=${encodeURIComponent(text)}`;
