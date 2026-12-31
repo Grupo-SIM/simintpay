@@ -103,6 +103,9 @@ export function usePendingSaque() {
     queryKey: ['saques', 'pending'],
     queryFn: () => checkPendingSaque(makeApiClient()),
     staleTime: 30 * 1000,
+    // Enquanto o saque está em análise, consulta periodicamente se o admin já decidiu.
+    refetchInterval: (query) =>
+      query.state.data?.temPendente ? 30_000 : false,
   });
 }
 

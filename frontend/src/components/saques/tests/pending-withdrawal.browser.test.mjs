@@ -45,8 +45,13 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.on('pageerror', (error) => console.error(error.message));
       let requested;
+      let decided = false;
       await page.route('**/api/**', (route) => {
         const path = new URL(route.request().url()).pathname;
+        const pending = Boolean(requested) && !decided;
+        const locked = pending ? 150 : 0;
+        const balance = decided ? 350 : 500;
+        const available = decided ? 350 : pending ? 350 : 500;
         if (path === '/api/auth/me')
           return route.fulfill({
             json: {
@@ -55,10 +60,10 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
                 isAdmin: false,
                 cpf: '12345678900',
                 wallet: {
-                  balance: 500,
-                  lockedBalance: requested ? 150 : 0,
-                  availableBalance: requested ? 350 : 500,
-                  netBalance: requested ? 350 : 500,
+                  balance,
+                  lockedBalance: locked,
+                  availableBalance: available,
+                  netBalance: available,
                 },
               },
             },
@@ -67,7 +72,7 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
           return route.fulfill({
             json: {
               data: {
-                availableBalance: 500,
+                availableBalance: available,
                 config: { minValor: 100, taxaFixa: 3.5 },
               },
             },
@@ -76,8 +81,8 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
           return route.fulfill({
             json: {
               data: {
-                temPendente: Boolean(requested),
-                saquePendente: requested
+                temPendente: pending,
+                saquePendente: pending
                   ? {
                       id: 'withdrawal',
                       valor: 150,
@@ -113,6 +118,7 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
         return route.fulfill({ status: 500, json: { message: path } });
       });
 
+      await page.clock.install({ time: new Date('2026-01-10T12:00:00Z') });
       await page.goto(`http://127.0.0.1:${server.port}`);
       const card = (label) =>
         page.getByText(label, { exact: true }).locator('..');
@@ -142,6 +148,19 @@ test('requesting a withdrawal shows the net amount in the confirmation and pendi
         await page.screenshot({
           path: `${process.env.SAQUES_SCREENSHOT_DIR}/saques-${width}.png`,
         });
+
+      // Admin decides: the open screen notices on its own and revalidates the wallet.
+      decided = true;
+      await page.clock.fastForward(90_000);
+      await card('Saldo em processamento')
+        .getByText('R$ 0,00')
+        .waitFor({ timeout: 5000 });
+      await card('Saldo disponível')
+        .getByText('R$ 350,00')
+        .waitFor({ timeout: 5000 });
+      await page
+        .getByText(/Saque em análise —/)
+        .waitFor({ state: 'detached', timeout: 5000 });
       await page.close();
     }
   } finally {

@@ -1,7 +1,15 @@
 'use client';
 
-import { useState, Suspense, useCallback, useMemo, useEffect } from 'react';
+import {
+  useState,
+  Suspense,
+  useCallback,
+  useMemo,
+  useEffect,
+  useRef,
+} from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import {
   ArrowUpRight,
@@ -32,7 +40,7 @@ import { RejectionTooltip } from '@/features/saques/components/RejectionTooltip'
 import { RequestSaqueModal } from '@/features/saques/components/RequestSaqueModal';
 import { ViewReceiptModal } from '@/features/saques/components/ViewReceiptModal';
 import { ViewRejectionModal } from '@/features/saques/components/ViewRejectionModal';
-import { useCurrentUser } from '@/hooks/use-current-user';
+import { refreshCurrentUser, useCurrentUser } from '@/hooks/use-current-user';
 import type { Saque } from '@/features/saques/types/saques.types';
 import {
   isComprovantePdfUrl,
@@ -101,6 +109,21 @@ function SaquesContent() {
   const { data: pendingData } = usePendingSaque();
   const { data: summaryData } = useSaquesSummary();
   const hasPending = pendingData?.temPendente ?? false;
+
+  // Quando o admin aprova ou recusa, o saldo e o histórico precisam refletir sem recarregar.
+  const queryClient = useQueryClient();
+  const hadPending = useRef(false);
+  useEffect(() => {
+    if (!pendingData) return;
+    if (hadPending.current && !pendingData.temPendente) {
+      void refreshCurrentUser();
+      void queryClient.invalidateQueries({
+        queryKey: ['saques'],
+        predicate: (query) => query.queryKey[1] !== 'pending',
+      });
+    }
+    hadPending.current = pendingData.temPendente;
+  }, [pendingData, queryClient]);
 
   // Sync state with searchParams for UX consistency (e.g. back button)
   const searchKey = searchParams.toString();
