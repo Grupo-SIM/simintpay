@@ -17,6 +17,7 @@
       "dependencies": {
         "@aws-sdk/client-s3": "^3.1197.0",
         "@aws-sdk/s3-request-presigner": "^3.1197.0",
+        "@hyoretsu/providers": "2.2.0",
         "@nestjs/axios": "^4.0.1",
         "@nestjs/common": "^11.2.15",
         "@nestjs/config": "^4.0.4",
@@ -411,6 +412,8 @@
     "@humanwhocodes/module-importer": ["@humanwhocodes/module-importer@1.0.1", "", {}, "sha512-bxveV4V8v5Yb4ncFTT3rPSgZBOpCkjfK0y4oVVVJwIuDVBRMDXrPyXRL988i5ap9m9bnyEEjWfm5WkBmtffLfA=="],
 
     "@humanwhocodes/retry": ["@humanwhocodes/retry@0.4.3", "", {}, "sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ=="],
+
+    "@hyoretsu/providers": ["@hyoretsu/providers@2.2.0", "", { "dependencies": { "iso8601-duration": "^2.1.2" }, "peerDependencies": { "@opentelemetry/api-logs": "^0.57.2", "@opentelemetry/exporter-logs-otlp-http": "^0.57.2", "@opentelemetry/otlp-exporter-base": "^0.57.2", "@opentelemetry/resources": "^1.30.1", "@opentelemetry/sdk-logs": "^0.57.2", "amqplib": "^1.0.3", "bcrypt": "^5.1.1", "bcryptjs": "^2.4.3", "ioredis": "^5.4.2", "jose": "^5.6.3", "jsonwebtoken": "^9.0.2", "kafkajs": "^2.2.4", "nodemailer": "^6.9.3", "nodemailer-sendgrid": "^1.0.3", "pino": "^9.6.0", "pino-loki": "^2.5.0" }, "optionalPeers": ["@opentelemetry/api-logs", "@opentelemetry/exporter-logs-otlp-http", "@opentelemetry/otlp-exporter-base", "@opentelemetry/resources", "@opentelemetry/sdk-logs", "amqplib", "bcrypt", "bcryptjs", "ioredis", "jose", "jsonwebtoken", "kafkajs", "nodemailer", "nodemailer-sendgrid", "pino", "pino-loki"] }, "sha512-YuYSrol+rO0MXCLyWdb1xsmDH6bhCfxjttyn6xe2X+APafa4NS2d00HiUWKIuLAewJojsAYMFSgdQVHsp6L8uQ=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
@@ -1925,6 +1928,8 @@
     "isarray": ["isarray@2.0.5", "", {}, "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw=="],
 
     "isexe": ["isexe@2.0.0", "", {}, "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw=="],
+
+    "iso8601-duration": ["iso8601-duration@2.2.0", "", {}, "sha512-gyr8oFS2Xb/zaZOISDq91hAJn+KNR90iGQoKhnwhEDwswmcLsOkkICWnu19dS1I6FLhkKYmkB0llQ/3HttnM/A=="],
 
     "istanbul-lib-coverage": ["istanbul-lib-coverage@3.2.2", "", {}, "sha512-O8dpsF+r0WV/8MNRKfnmrtCWhuKjxrq2w+jpzBL5UZKTi2LeVWnWOmWRxFlesJONmc+wLAGvKQZEOanko0LFTg=="],
 

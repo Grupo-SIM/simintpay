@@ -5,8 +5,8 @@
 Serviço da SimIntPay, ligado por padrão, que procura quem começou uma compra e não pagou, conversa por WhatsApp e tenta
 fechar a venda. Na venda recuperada, o admin SimIntPay recebe uma coparticipação configurável (padrão 50%).
 
-**Situação:** só o provider de WhatsApp está pronto (`@hyoretsu/providers`, commit local, não publicado). Nada foi
-implementado neste repositório. A implementação espera as respostas de "Em aberto".
+**Situação:** provider de WhatsApp pronto e publicado (`@hyoretsu/providers` 2.2.0). Nada foi implementado neste
+repositório ainda.
 
 ## Como funciona hoje (conferido no código)
 
@@ -26,7 +26,10 @@ implementado neste repositório. A implementação espera as respostas de "Em ab
 | Beneficiário             | Usuário `ADMIN` ativo mais antigo, como `systemUserId` em `acquirer-withdrawals.service.ts`; id congelado na venda |
 | Telefone                 | Ler de `Transaction.customerPhone`; não duplicar na `Charge`                                                       |
 | Tela                     | Só `admin/taxas`, com valor global e personalização por plataforma                                                 |
-| Percentual               | `recoveryShareBps`, padrão `5000` (50%), mesma unidade da coprodução (10000 = 100%)                                |
+| Percentual               | `recoveryShareBps`, padrão `5000` (50%), mesma unidade da coprodução (10000 = 100%), sempre sobre o líquido        |
+| Ligado para quem         | Todos os vendedores, inclusive os atuais; nasce ligado, sem período de aviso                                       |
+| Desligar                 | O vendedor desliga sozinho, geral (todas as ofertas) ou por plataforma; o percentual é só do admin                 |
+| Número de WhatsApp       | Configurado pelo admin (número da SimIntPay ou outro), não fixo no código nem por vendedor                         |
 | WhatsApp                 | `@hyoretsu/providers/whatsapp`, escolhido por `WHATSAPP_DRIVER=waha`                                               |
 | Sem WhatsApp configurado | Registra os carrinhos e não envia; o painel mostra o motivo                                                        |
 
@@ -81,9 +84,9 @@ quem trabalhou a venda.
 
 ## Coparticipação
 
-Proposta, a confirmar: percentual do **líquido que caberia ao vendedor**, depois de taxas, afiliado e coprodutores.
-Exemplo: venda de R$ 100, R$ 10 de taxas e R$ 20 de afiliado; sobram R$ 70, e com 50% o admin recebe R$ 35 e o vendedor
-R$ 35. As taxas normais da SimIntPay continuam iguais.
+Percentual do **líquido que caberia ao vendedor**, depois de taxas, afiliado e coprodutores — todas as participações são
+sobre o líquido. Exemplo: venda de R$ 100, R$ 10 de taxas e R$ 20 de afiliado; sobram R$ 70, e com 50% o admin recebe
+R$ 35 e o vendedor R$ 35. As taxas normais da SimIntPay continuam iguais.
 
 - `RecoveryAllocation` (`transactionId`, `userId`, `amount`, `state`, `reversedAmount`), no formato das outras
   alocações. `MarginAffiliateAllocation` não serve: ela divide a margem que já é da SimIntPay, não o líquido do vendedor.
@@ -96,8 +99,10 @@ R$ 35. As taxas normais da SimIntPay continuam iguais.
 
 ## Dados
 
-- `CartRecoverySettings`: por escopo (`GLOBAL` ou plataforma), nulo herda o global: `enabled` (padrão true),
-  `autoContact` (padrão true), `recoveryShareBps`, régua, janela, valor mínimo, cupom e limite de desconto.
+- `CartRecoverySettings`: por escopo (`GLOBAL`, plataforma, vendedor ou vendedor + plataforma), nulo herda o escopo
+  mais geral: `enabled` (padrão true), `autoContact` (padrão true), `recoveryShareBps` (só admin), régua, janela, valor
+  mínimo, cupom e limite de desconto. O vendedor altera só `enabled` no seu escopo geral e no de cada plataforma.
+- `CartRecoveryChannel`: número de WhatsApp do admin que envia as mensagens (ligado ao sessão do WAHA), com estado.
 - `CheckoutCart`: oferta, contato, itens, afiliado, etapa, `transactionId?`, `recoveredTransactionId?`, hash do token.
 - `RecoverySequence`: carrinho, estado, próximo passo, termos congelados, motivo de encerramento, controle ou não.
 - `RecoveryMessage`: direção, passo, texto, estado, tentativas, erro; chave única por sequência e passo.
@@ -128,7 +133,7 @@ Desligar encerra as sequências pendentes. Vendas já contatadas mantêm os term
 ## Passos
 
 - [x] Provider WhatsApp/WAHA em `@hyoretsu/providers`, com testes, e catálogo atualizado.
-- [ ] Publicar o pacote (usuário) e instalar a nova versão aqui.
+- [x] Publicar o pacote (usuário) e instalar a nova versão aqui.
 - [ ] Migration, configuração e seção em `admin/taxas`.
 - [ ] `CheckoutCart`, link de retomada e aviso no checkout; preservar cartão recusado.
 - [ ] Régua, worker, limites, opt-out e webhook do WAHA.
@@ -142,9 +147,4 @@ configuração, atribuição antes/depois do contato, soma exata dos repasses, r
 
 ## Em aberto
 
-1. **Base dos 50%:** líquido do vendedor (proposta), valor bruto ou outra?
-2. **Ligado por padrão para quem já vende?** Isso desconta metade do líquido de vendas recuperadas de vendedores que não
-   aceitaram a condição. Proposta: ligado para novos; os atuais recebem aviso com data de início e podem desligar.
-3. **Quem pode desligar:** com a configuração só em `admin/taxas`, o vendedor dependeria do admin.
-4. **Número de WhatsApp:** um da SimIntPay (proposta para começar) ou um por vendedor.
-5. **Jurídico:** base legal do contato, texto do aviso e termos da coparticipação, antes de ligar em produção.
+1. **Jurídico:** base legal do contato, texto do aviso e termos da coparticipação, antes de ligar em produção.
