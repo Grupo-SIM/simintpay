@@ -85,10 +85,12 @@ export default function AdminTaxasPlataformasPage() {
         onSelect={(next) => {
           setTag(next);
           setUserLabel(null);
+          setSettingsOpen(false);
         }}
         onSelectUser={(next, label) => {
           setTag(next);
           setUserLabel(label);
+          setSettingsOpen(false);
         }}
         userLabel={userLabel}
       />
@@ -104,6 +106,15 @@ export default function AdminTaxasPlataformasPage() {
             productId={selectedPlatform.id}
           />
           <PixelButton product="plataformas" productId={selectedPlatform.id} />
+          <Button
+            type="button"
+            variant="outline"
+            className="cursor-pointer"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={16} />
+            Configurações
+          </Button>
         </div>
       )}
       {settingsOpen && selectedPlatform?.id && (

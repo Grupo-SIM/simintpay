@@ -58,6 +58,7 @@ test('admin manages platforms and selects product financial owners', async () =>
       ownerUserId: 'grupo-sim',
     };
     const other = {
+      id: 'other-id',
       tag: 'OTHER',
       name: 'Outra loja',
       isActive: true,
@@ -101,6 +102,17 @@ test('admin manages platforms and selects product financial owners', async () =>
       }
       if (path === '/api/platforms')
         return route.fulfill({ json: { data: [atlas, areaflix, other] } });
+      if (path === '/api/platforms/other-id/integrations/settings')
+        return route.fulfill({
+          json: {
+            data: {
+              INBOUND_TOKEN: 'admin-inbound-token',
+              INBOUND_OPERATIONS: 'payments:read',
+              WEBHOOK_SECRET: 'admin-webhook-secret',
+              WEBHOOK_URL: 'https://outraloja.com.br/webhook',
+            },
+          },
+        });
       if (path === '/api/relatorios/plataformas')
         return route.fulfill({
           json: {
@@ -210,6 +222,14 @@ test('admin manages platforms and selects product financial owners', async () =>
         document.querySelector('header')?.textContent.includes('Outra loja'),
       );
       expect(requests).toContain('/api/platforms/OTHER/financial-policy');
+      await page
+        .getByRole('button', { name: 'Configurações', exact: true })
+        .click();
+      await page.getByText('admin-inbound-token', { exact: true }).waitFor();
+      await page.getByText('admin-webhook-secret', { exact: true }).waitFor();
+      await page
+        .getByRole('button', { name: 'Descartar', exact: true })
+        .click();
       await page.getByRole('button', { name: /Selecionar alvo/ }).click();
       await page
         .getByRole('dialog')
