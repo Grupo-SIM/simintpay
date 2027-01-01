@@ -11,6 +11,7 @@ Como ligar um sistema (marketplace, loja, SaaS) à SimIntPay. Vale para qualquer
 | Oferta, order bump, upsell e downsell          | Vínculo entre o item do domínio e os ids da SimIntPay             |
 | Checkout, cobrança, estorno, taxas             | Liberação e revogação de acesso a partir dos eventos              |
 | Coprodução, afiliados, carteira e saque        | Quem pode se afiliar e onde o link é divulgado                    |
+| Pixels Meta e eventos do checkout              | Eventos das páginas do site, consentimento e origem da visita     |
 
 Diretrizes:
 
@@ -32,6 +33,8 @@ Os escopos padrão já incluem catálogo, afiliados, finanças, links, pagamento
 | Produtos, ofertas, funil, afiliação e carrinho | `catalog:read`, `catalog:write`    |
 | Saldo e saque                                  | `finance:read`, `finance:withdraw` |
 | Reler eventos perdidos                         | `events:read`                      |
+| Pixels, entregas à Meta e exclusão LGPD        | `pixels:read`                      |
+| Nome do afiliado pelo código                   | `affiliates:read`                  |
 
 ## 2. Quem recebe
 
@@ -111,7 +114,23 @@ O checkout mostra todos os itens e o conjunto dos order bumps, upsells e downsel
 
 ## 5. Abrir o checkout
 
-Redirecione para o `checkoutUrl` da oferta ou do carrinho. Parâmetros aceitos: `aff` (código do afiliado) e rastreio (`utm_*`, `src`, `fbclid`…). Nada enviado por ali muda preço ou comissão.
+Redirecione para o `checkoutUrl` da oferta ou do carrinho, acrescentando os parâmetros de rastreio abaixo. Nenhum deles muda o preço; `aff` só define quem indicou.
+
+| Parâmetro                               | Envie                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| `aff`                                   | código do afiliado. No carrinho, a comissão usa o `affiliateCode` de cada item |
+| `vid`                                   | id estável do visitante no seu site; vira o `external_id` da Meta              |
+| `src`, `utm_*`, `fbclid`, `fbc`, `fbp`  | origem da visita; volta em `tracking` nos eventos de venda                     |
+| `consent=granted` ou `consent=rejected` | escolha do visitante no seu aviso; omita só se ele ainda não escolheu          |
+| `cid`                                   | id do item no seu site, o mesmo `content_ids` dos seus eventos                 |
+| `ic=1`                                  | seu site já enviou `InitiateCheckout` à Meta nesta visita                      |
+| `renewal=1`                             | comprador já é cliente: nenhum evento sai                                      |
+| `test=1`                                | navegador de teste: nada vai à Meta                                            |
+
+- Monte com `URL`/`searchParams.set`, nunca concatenando texto: o `checkoutUrl` já tem query.
+- `vid` e `src` são diferentes. Nome de anúncio em `vid` faria todos os visitantes dele parecerem a mesma pessoa.
+- Com `consent=rejected`, não envie `vid`, `utm_*`, `fbclid`, `fbc` nem `fbp`. `aff` continua, porque paga a comissão.
+- Cada valor tem até 500 caracteres; fora do formato é descartado sem erro.
 
 ## 6. Afiliados
 
@@ -123,32 +142,61 @@ Redirecione para o `checkoutUrl` da oferta ou do carrinho. Parâmetros aceitos: 
 - A comissão incide sobre o líquido após taxas e sai da parte do vendedor. Deixe essa base clara na sua tela.
 - O próprio vendedor e o comprador que usa o próprio código não geram comissão.
 - Coprodutores e participações na margem são configurados no painel. Regras completas em [afiliados](../afiliados.md).
+- Guarde o código com maiúsculas e minúsculas como chegou. No `aff` da URL a comparação é exata.
+- O mesmo afiliado tem um código por oferta e outro da plataforma: não use o código como identidade da pessoa em relatórios.
+- O afiliado do evento de venda (`affiliate` ou `affiliates[]`) é a fonte da verdade. `tracking.aff` mostra o link usado e não prova comissão.
 
-## 7. Eventos
+## 7. Rastreio
+
+O checkout já envia os próprios eventos à Meta, pelo navegador e pelo servidor, para os pixels cadastrados aqui. Não crie outro envio de `Purchase` na plataforma.
+
+| Etapa                                                                                                                              | Quem envia                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Páginas do site (`PageView`, `ViewContent`, cadastro)                                                                              | Plataforma                                    |
+| `InitiateCheckout`                                                                                                                 | Um dos dois: o checkout, ou o site com `ic=1` |
+| `AddToCart` de order bump, `AddPaymentInfo`, `PixGerado`, `PixCopiado`, `BoletoGerado`, `CartaoRecusado`, `Purchase`, `StartTrial` | SimIntPay                                     |
+| GA4 e outros destinos                                                                                                              | Plataforma, a partir dos eventos de venda     |
+
+- **Cadastro do pixel:** ID e token da CAPI ficam na SimIntPay, por plataforma, oferta, coprodutor ou afiliado. Não guarde o token também na plataforma.
+- **Precedência:** afiliado > oferta > plataforma; o coprodutor acompanha o dono, nunca o afiliado. Para disparar os eventos do site nos mesmos pixels, leia `GET /platforms/:tag/pixels?aff=&offer=` no servidor: a resposta já vem só com quem deve receber. O `capiToken` não pode ir ao navegador, a log ou a banco.
+- **Consentimento:** a mesma resposta traz `consentMode`. `unless-rejected` (padrão) envia quando não há resposta; `granted-only` exige aceite. Site que promete rastrear só com permissão precisa de `granted-only`.
+- **Sem repetir:** `purchase_approved`, `pix_generated` e `card_declined` trazem `metaDelivery` com o que a Meta já aceitou. Se a plataforma também envia, pule esses pixels e use o mesmo `event_id` (`purchase_<orderId>`).
+- **Conferência:** `GET /platforms/:tag/pixel-events?orderId=A&orderId=B` mostra o resultado de cada envio (até 100 vendas).
+- **LGPD:** ao excluir um titular, chame `POST /platforms/:tag/checkout-tracking/erase` com `{ "email", "phone" }`.
+- **Falha de rastreio nunca bloqueia a compra:** sem resposta em pouco tempo, siga para o checkout.
+
+**Limite atual:** a compra de **carrinho** não gera evento de Meta, da abertura ao pagamento. A origem ainda volta em `tracking`. Para um item só, prefira o `checkoutUrl` da oferta com `aff`.
+
+Lista completa, dados enviados e reenvio: [eventos do checkout](../eventos-checkout.md). Cadastro: [pixels](../pixels.md). Referência em produção: `docs/development/simintpay.md` no repositório do Rastrewin.
+
+## 8. Eventos de venda
 
 Configure `WEBHOOK_URL` (HTTPS) e `WEBHOOK_SECRET` na plataforma. Para cada entrega:
 
 1. Calcule o HMAC-SHA256 hexadecimal do **corpo bruto** e compare, em tempo constante, com `x-simintpay-signature`.
 2. Ignore `eventId` já processado; grave-o na mesma transação da liberação de acesso.
 3. Responda 2xx só depois de gravar. Outro status ou demora acima de 10 s gera nova tentativa.
+4. Responda 2xx também a evento assinado que você não usa, e registre o nome. Não há limite de tentativas: um 400 faz o mesmo aviso voltar até uma vez por hora, sem fim.
 
-| Evento                                          | Ação                                                   |
-| ----------------------------------------------- | ------------------------------------------------------ |
-| `purchase_approved`                             | Libera **cada** `items[].productId` ao `customerEmail` |
-| `purchase_refunded`, `chargeback`               | Revoga o acesso daquela venda                          |
-| `purchase_partially_refunded`                   | Registra; não revoga sozinho                           |
-| `refund_requested`                              | Venda em disputa; decida se suspende                   |
-| `pix_generated`, `pix_expired`, `card_declined` | Recuperação de venda; nunca libera                     |
+| Evento                                           | Ação                                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| `purchase_approved`                              | Libera **cada** `items[].productId` ao `customerEmail`                     |
+| `purchase_refunded`, `chargeback`                | Revoga o acesso daquela venda                                              |
+| `purchase_partially_refunded`                    | Registra; não revoga sozinho                                               |
+| `refund_requested`                               | Venda em disputa; decida se suspende                                       |
+| `pix_generated`, `pix_expired`, `card_declined`  | Recuperação de venda; nunca libera                                         |
+| `subscription_activated`, `subscription_renewed` | Acompanham o `purchase_approved` do mesmo pagamento; não libere duas vezes |
+| `subscription_expired`                           | Encerra o acesso da assinatura; `orderId` é o contrato                     |
 
 Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell/downsell chegam como outra venda. No carrinho, `cartId` substitui `offerId`. `orderId` identifica a venda e liga o estorno à liberação. Os eventos são montados a cada 30 segundos; para recuperar falhas, leia `GET /platforms/:tag/event-history?cursor=`.
 
-## 8. Repetição e erros
+## 9. Repetição e erros
 
 - `POST products` e `POST offers` exigem `idempotency-key` (até 128 caracteres). Use uma chave derivada do seu item, como `livro-42`, e não um valor aleatório por tentativa. Repetir devolve o registro existente **sem** aplicar o corpo novo; para alterar, use `PATCH`.
 - 400: dado inválido, mostre a mensagem. 401/403: token ou escopo. 404: vendedor não cadastrado ou item de outro vendedor. 409: conflito, releia antes de repetir. 5xx ou timeout: repita com a mesma chave.
 - Grave os ids retornados junto do seu item antes de seguir para o próximo passo.
 
-## 9. Migrar um sistema que já vende
+## 10. Migrar um sistema que já vende
 
 1. Cadastre os vendedores e crie produtos e ofertas, sem mudar o checkout.
 2. Confira preço, arquivos e percentual item a item.
@@ -166,3 +214,7 @@ Libere pelos `productId`, não pela oferta: bumps entram na mesma venda e upsell
 - [ ] Estorno revoga o acesso
 - [ ] Venda com e sem `aff` confere com a carteira do vendedor e a do afiliado
 - [ ] Arquivo grande e arquivo bloqueado por e-mail chegam como link
+- [ ] Compra com `utm_*` no link devolve a mesma origem em `tracking`
+- [ ] Recusa no aviso de privacidade chega como `consent=rejected` e nenhum evento sai
+- [ ] Com `test=1`, o painel registra o evento e a Meta não recebe; depois, um `Purchase` real aparece uma vez só
+- [ ] Evento assinado desconhecido recebe 2xx

@@ -49,8 +49,10 @@ o afiliado gravado na venda (o mesmo da comissão).
 
 ### O que não gera evento
 
+**Compra de carrinho** (`?carrinho=`), da abertura ao pagamento: as rotas de rastreio e o contexto da cobrança só conhecem oferta.
+
 Desmarcar order bump, aplicar cupom, trocar a forma de pagamento, erro de validação, recusar upsell, PIX expirado,
-reembolso, chargeback, início de teste grátis, renovação (cobrança automática e link `?renovar`), pagamento direto sem
+reembolso, chargeback, renovação (cobrança automática e link `?renovar`), pagamento direto sem
 oferta (`?value=`) e a prévia do painel.
 
 ## Dados enviados
@@ -59,10 +61,10 @@ oferta (`?value=`) e a prévia do painel.
 | --------- | ----------------------------------------------------------------------------------------------------- |
 | Venda     | `value`, `currency` (BRL), `content_ids`, `contents`, `num_items`, `order_id`, `payment_method`       |
 | Comprador | e-mail, telefone, primeiro nome e último sobrenome, só com hash SHA-256, nos eventos de pagamento     |
-| Visita    | `external_id` (hash do `src` do link), `fbp`, `fbc`, IP, navegador e o endereço da página do checkout |
+| Visita    | `external_id` (hash do `vid` do link), `fbp`, `fbc`, IP, navegador e o endereço da página do checkout |
 
 `content_ids` é o `cid` do link quando existe, senão o código da oferta; os bumps usam o id do produto. O `value` da
-compra é o total cobrado, com os juros do parcelamento.
+compra é o preço base, sem os juros do parcelamento.
 
 Nunca vão: CPF/CNPJ, número, validade ou CVV do cartão, e texto digitado. Antes de carregar o script da Meta, o checkout
 tira nome, e-mail, documento e telefone do endereço da página, e os eventos automáticos da Meta ficam desligados.
