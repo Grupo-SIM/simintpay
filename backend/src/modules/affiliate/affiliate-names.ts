@@ -30,7 +30,7 @@ export async function affiliateNames(
 ): Promise<{ code: string; name: string }[]> {
   if (!codes.length) return [];
   return db.$queryRaw<{ code: string; name: string }[]>(Prisma.sql`
-    SELECT c.code, u.name FROM "AffiliateCode" c
+    SELECT DISTINCT c.code, u.name FROM "AffiliateCode" c
     JOIN "User" u ON u.id = c."userId"
     WHERE c."platformId" = ${platformId}
       AND c.code IN (${Prisma.join(codes)})
