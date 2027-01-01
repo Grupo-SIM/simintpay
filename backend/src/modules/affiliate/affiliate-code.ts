@@ -30,3 +30,47 @@ export async function ensureAffiliateCode(
   }
   throw new ConflictException('Não foi possível gerar o código do afiliado');
 }
+
+type ScopedCode = { code: string; offerId: string | null };
+
+/**
+ * The stored spelling of a code that arrived from a link. Storefronts and people change the letter
+ * case of links; the sale compares it exactly. The exact code always wins, then the offer's own
+ * scope; an ambiguous or unknown code is kept as it came and yields no commission.
+ */
+export function resolveAffiliateCode(
+  code: string,
+  offerId: string,
+  known: readonly ScopedCode[],
+): string {
+  const scoped = known.filter(
+    (k) => k.offerId === null || k.offerId === offerId,
+  );
+  if (scoped.some((k) => k.code === code)) return code;
+  const similar = scoped.filter(
+    (k) => k.code.toLowerCase() === code.toLowerCase(),
+  );
+  const own = similar.filter((k) => k.offerId === offerId);
+  const matches = own.length ? own : similar;
+  return matches.length === 1 ? matches[0].code : code;
+}
+
+/** Codes of the platform that may match these items, whatever their letter case. */
+export async function similarAffiliateCodes(
+  db: Pick<Prisma.TransactionClient, 'affiliateCode'>,
+  platformId: string,
+  items: readonly { offerId: string; affiliateCode?: string }[],
+): Promise<ScopedCode[]> {
+  const codes = items.flatMap((i) =>
+    i.affiliateCode ? [i.affiliateCode] : [],
+  );
+  if (!codes.length) return [];
+  return db.affiliateCode.findMany({
+    where: {
+      platformId,
+      code: { in: codes, mode: 'insensitive' },
+      OR: [{ offerId: null }, { offerId: { in: items.map((i) => i.offerId) } }],
+    },
+    select: { code: true, offerId: true },
+  });
+}

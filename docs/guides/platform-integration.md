@@ -59,7 +59,8 @@ Rotas sob `/platforms/:tag/merchants/:vendedor`. Titular e plataforma vêm da ro
 | `POST products/:id/image` (multipart `file`)  | PNG, JPG, WEBP ou GIF                             |
 | `POST offers`, `GET`/`PATCH offers/:id`       | O que é vendido; a resposta traz `checkoutUrl`    |
 | `PUT offers/:id/affiliation`                  | Comissão padrão dos afiliados da oferta           |
-| `POST affiliate`                              | Vendedor entra no programa de afiliados           |
+| `POST offers/:id/affiliates`                  | Inclui outro vendedor como afiliado da oferta     |
+| `GET affiliations`                            | Ofertas que o vendedor divulga e o código em cada |
 
 Modelagem recomendada: **um produto por item entregável e uma oferta por item à venda**. Um combo é uma oferta com vários produtos, não um produto novo.
 
@@ -116,7 +117,9 @@ Redirecione para o `checkoutUrl` da oferta ou do carrinho. Parâmetros aceitos: 
 
 - O afiliado é **da oferta**: `POST offers/:id/affiliates` com `{ "merchantId": "..." }` inclui um vendedor na oferta de outro e devolve o código dele. Repetir devolve o mesmo código.
 - O percentual é padrão da oferta, não de cada pessoa: `PUT offers/:id/affiliation` com `{ "percentageBps": 3000 }`. `null` fecha a oferta aos afiliados.
-- O código é o mesmo em toda a plataforma, mas só gera comissão nas ofertas em que a pessoa entrou.
+- Cada oferta tem um código próprio para a mesma pessoa. `GET affiliations` lista os códigos atuais do vendedor; monte o link na hora, sem guardar cópia.
+- No carrinho, o `affiliateCode` é reconhecido mesmo se o link perdeu maiúsculas ou minúsculas no caminho.
+- Os eventos de venda trazem quem ganhou a comissão; `merchantId` é o id que a sua plataforma deu a essa pessoa.
 - A comissão incide sobre o líquido após taxas e sai da parte do vendedor. Deixe essa base clara na sua tela.
 - O próprio vendedor e o comprador que usa o próprio código não geram comissão.
 - Coprodutores e participações na margem são configurados no painel. Regras completas em [afiliados](../afiliados.md).

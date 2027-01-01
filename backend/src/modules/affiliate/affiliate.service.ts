@@ -450,6 +450,19 @@ export class AffiliateService {
     });
   }
 
+  /** Offers of the platform this person may promote now, with the code of each one. */
+  joinedOffers(platformId: string, userId: string) {
+    return this.prisma.$queryRaw<
+      { offerId: string; code: string; percentageBps: number }[]
+    >`SELECT c."offerId", c.code, coalesce((member->>'percentageBps')::int, a."defaultPercentageBps") AS "percentageBps"
+      FROM "AffiliateCode" c
+      JOIN "AffiliateAgreement" a ON a.product = 'ofertas' AND a."productId" = c."offerId"
+      CROSS JOIN LATERAL jsonb_array_elements(a.affiliates) member
+      WHERE c."platformId" = ${platformId} AND c."userId" = ${userId} AND member->>'userId' = c."userId"
+        AND coalesce((member->>'percentageBps')::int, a."defaultPercentageBps") IS NOT NULL
+      ORDER BY c."offerId"`;
+  }
+
   /**
    * Sets only the default percentage of an offer, keeping its list and options. Same lock,
    * revision and joint limit as the owner's PUT; repeating the value writes nothing.

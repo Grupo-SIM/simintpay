@@ -221,12 +221,27 @@ run(
       },
     );
 
+    await db!.integrationMerchant.create({
+      data: {
+        integrationKey: `platform:${req.platformContext.id}`,
+        externalMerchantId: 'afiliado-a',
+        cnpj: affA.person.id.slice(0, 14),
+        legalName: 'Afiliado A',
+        userId: affA.person.id,
+      },
+    });
+
+    // Links lose their letter case on the way; the cart keeps the real code.
     const created = await carts.create(req, {
       items: [
-        { offerId: a.offer.id, affiliateCode: affA.code },
+        { offerId: a.offer.id, affiliateCode: affA.code.toUpperCase() },
         { offerId: b.offer.id, affiliateCode: affB.code },
       ],
     });
+    expect(created.data.items.map((i) => i.affiliateCode)).toEqual([
+      affA.code,
+      affB.code,
+    ]);
     const { code } = created.data;
     expect(created.checkoutUrl).toBe(`https://checkout.test/?carrinho=${code}`);
 
@@ -301,6 +316,7 @@ run(
         offerId: a.offer.id,
         code: affA.code,
         commissionCents: cut(netA, 3000),
+        merchantId: 'afiliado-a',
       },
       {
         offerId: b.offer.id,
@@ -308,6 +324,8 @@ run(
         commissionCents: cut(netB, 1000),
       },
     ]);
+    // Who is not a merchant of the platform is never identified.
+    expect(event.affiliates[1]).not.toHaveProperty('merchantId');
 
     // The buyer gets one e-mail with everything, once.
     const mails: any[] = [];

@@ -251,6 +251,42 @@ run('an affiliate sells only the books it joined', async () => {
   ).toHaveLength(1);
 });
 
+run('a merchant lists the books it promotes, with one code each', async () => {
+  const [first, second, other] = await Promise.all(
+    ['lista-1', 'lista-2', 'lista-3'].map(bookOffer),
+  );
+  for (const { offer } of [first, second, other])
+    await catalog.setAffiliation(req, 'seller', offer.id, {
+      percentageBps: 1500,
+    });
+  const codes = [
+    (await joinOffer(first.offer.id)).data.code,
+    (await joinOffer(second.offer.id)).data.code,
+  ];
+  const mine = async (merchant = 'other') =>
+    (await catalog.affiliations(req, merchant)).data.filter((a) =>
+      [first, second, other].some(({ offer }) => offer.id === a.offerId),
+    );
+  expect(
+    new Map((await mine()).map((a) => [a.offerId, [a.code, a.percentageBps]])),
+  ).toEqual(
+    new Map([
+      [first.offer.id, [codes[0], 1500]],
+      [second.offer.id, [codes[1], 1500]],
+    ]),
+  );
+  expect(await mine('seller')).toEqual([]);
+
+  // A closed offer pays nobody, so it leaves the list.
+  await catalog.setAffiliation(req, 'seller', first.offer.id, {
+    percentageBps: null,
+  });
+  expect((await mine()).map((a) => a.offerId)).toEqual([second.offer.id]);
+  await expect(catalog.affiliations(req, 'ninguem')).rejects.toThrow(
+    'Comerciante não associado',
+  );
+});
+
 run('a seller cannot join the own book', async () => {
   const { offer } = await bookOffer('proprio');
   await catalog.setAffiliation(req, 'seller', offer.id, {

@@ -366,4 +366,20 @@ export class PlatformCatalogController {
       data: await this.affiliates.joinOffer(owner.id, id, affiliate.id),
     };
   }
+
+  /** Ofertas de outros vendedores que este comerciante divulga, com o código dele em cada uma. */
+  @Get('affiliations')
+  @Operation('catalog:read')
+  async affiliations(
+    @Req() req: Request,
+    @Param('externalMerchantId') merchantId: string,
+  ) {
+    const actor = await this.actor(req, merchantId);
+    return {
+      data: await this.affiliates.joinedOffers(
+        req.platformContext.id,
+        actor.id,
+      ),
+    };
+  }
 }

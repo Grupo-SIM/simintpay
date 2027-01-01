@@ -32,6 +32,10 @@ import {
   commonMethods,
   generateCartCode,
 } from '../offer/cart';
+import {
+  resolveAffiliateCode,
+  similarAffiliateCodes,
+} from '../affiliate/affiliate-code';
 import { PlatformAuthGuard } from './platform-auth.guard';
 import type { PlatformContext } from './platform-context.service';
 import { AFFILIATE_CODE_PATTERN } from './payment-tracking';
@@ -88,9 +92,16 @@ export class PlatformCartsController {
       throw new BadRequestException(
         'Os itens do carrinho não têm um meio de pagamento em comum',
       );
+    const known = await similarAffiliateCodes(
+      this.prisma,
+      req.platformContext.id,
+      items,
+    );
     return items.map((item, position) => ({
       offerId: item.offerId,
-      affiliateCode: item.affiliateCode ?? null,
+      affiliateCode: item.affiliateCode
+        ? resolveAffiliateCode(item.affiliateCode, item.offerId, known)
+        : null,
       position,
     }));
   }

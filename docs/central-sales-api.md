@@ -28,7 +28,7 @@ Checkout consumidor precisa encaminhar tracking ao criar cobrança. Patch reprod
 
 Vendas de ofertas da plataforma cujo titular é um comerciante dela (`platform:<id>` ou `LEGACY_MERCHANT_KEYS`) também geram eventos. Outras vendas do comerciante, sem oferta da plataforma, não. `items[].productId` identifica o produto de cada item (principal e bump); vendas anteriores aos produtos não o têm.
 
-Venda de carrinho leva `cartId`, `items[]` com `offerId` e `productId` em todos os itens, e `affiliates[]` (`offerId`, `code`, `commissionCents`, `name?`), já que cada item pode ter o seu; `offerId` e `affiliate` não vêm.
+Venda de carrinho leva `cartId`, `items[]` com `offerId` e `productId` em todos os itens, e `affiliates[]` (`offerId`, `code`, `commissionCents`, `name?`, `merchantId?`), já que cada item pode ter o seu; `offerId` e `affiliate` não vêm.
 
 ## Carrinhos
 
@@ -122,7 +122,7 @@ Exemplo de `purchase_partially_refunded`:
 
 Quando a venda tem comissão de afiliado, `purchase_approved`, `purchase_refunded`, `chargeback` e
 `refund_requested` incluem `"affiliate": { "code": "Ab3_xY9z", "commissionCents": 1000, "name": "Maria" }`
-(`name` opcional). O campo não existe sem comissão (inclusive renovação com `commissionOnRenewals`
+(`name` opcional; `merchantId`, o id externo dado pela própria plataforma, só quando a pessoa é comerciante dela). O campo não existe sem comissão (inclusive renovação com `commissionOnRenewals`
 desmarcado) e nunca traz e-mail nem valores de terceiros.
 
 Exemplo do `purchase_refunded` que fecha o total após o estorno acima (demais campos como no exemplo anterior):

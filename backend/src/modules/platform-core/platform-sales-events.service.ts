@@ -1,5 +1,6 @@
 import {
   cartAffiliateEvents,
+  saleAffiliateUserIds,
   saleAffiliateEvent,
 } from '../affiliate/affiliate-event';
 import { metaDeliveries, type MetaDelivery } from '../pixel/meta-delivery';
@@ -243,6 +244,20 @@ export class PlatformSalesEventsService {
           this.prisma,
           transactions.map((t) => t.id),
         );
+        const affiliateIds = saleAffiliateUserIds(transactions);
+        const merchants = new Map(
+          affiliateIds.length
+            ? (
+                await this.prisma.integrationMerchant.findMany({
+                  where: {
+                    integrationKey: `platform:${p.id}`,
+                    userId: { in: affiliateIds },
+                  },
+                  select: { userId: true, externalMerchantId: true },
+                })
+              ).map((m) => [m.userId, m.externalMerchantId])
+            : [],
+        );
         const metaSent = await metaDeliveries(
           this.prisma,
           transactions.map((t) => t.id),
@@ -303,7 +318,7 @@ export class PlatformSalesEventsService {
               'chargeback',
               'refund_requested',
             ].includes(event)
-              ? saleAffiliateEvent(tx)
+              ? saleAffiliateEvent(tx, merchants)
               : undefined;
             const payload = {
               eventId,
@@ -352,7 +367,7 @@ export class PlatformSalesEventsService {
                 ? {
                     cartId: tx.cartId,
                     items: carts.get(tx.id),
-                    affiliates: cartAffiliateEvents(tx),
+                    affiliates: cartAffiliateEvents(tx, merchants),
                   }
                 : {}),
               ...(offerSales.has(tx.id)

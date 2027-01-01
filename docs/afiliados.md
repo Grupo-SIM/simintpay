@@ -65,7 +65,11 @@ Regra do dono da plataforma: o afiliado é **da oferta** (no EbookSim, do livro)
 - `POST /platforms/:tag/merchants/:externalMerchantId/offers/:id/affiliates` (`catalog:write`, `{ merchantId }`) inclui
   outro comerciante da plataforma na lista da oferta, **sem percentual próprio**: vale o padrão, e mudá-lo muda para
   todos. Idempotente; devolve `{ code, percentageBps }`. Oferta fechada: 409.
-- O código continua único por pessoa e plataforma, mas só gera comissão nas ofertas em que a pessoa entrou.
+- Cada oferta tem um código próprio para a mesma pessoa.
+- `GET /platforms/:tag/merchants/:externalMerchantId/affiliations` (`catalog:read`) lista as ofertas que o comerciante
+  divulga hoje: `[{ offerId, code, percentageBps }]`. Oferta fechada ou da qual ele saiu não aparece.
+- `POST /platforms/:tag/carts` grava o código com a grafia cadastrada, mesmo que o link tenha perdido maiúsculas ou
+  minúsculas: vale o exato, depois o da oferta; código ambíguo ou desconhecido fica como veio e não gera comissão.
 - A lista de uma oferta aceita até 2000 pessoas (a da plataforma, 200).
 
 ## Código padrão do dono
