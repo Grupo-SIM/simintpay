@@ -67,7 +67,7 @@ export class MarginAffiliateService {
     platformId: string | null,
     saved: MarginAffiliateConfig,
     platform: MarginAffiliateConfig | null,
-    offerId = '',
+    offerId: string | null = null,
   ) {
     const ids = [
       ...saved.affiliates.map((a) => a.userId),
@@ -83,7 +83,7 @@ export class MarginAffiliateService {
     const codeRows = platformId
       ? await tx.$queryRaw<
           { userId: string; code: string }[]
-        >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "offerId" = ${offerId}`
+        >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "offerId" IS NOT DISTINCT FROM ${offerId}::text`
       : [];
     const codes = new Map(codeRows.map((r) => [r.userId, r.code]));
     const person = (id: string) => {
@@ -143,7 +143,7 @@ export class MarginAffiliateService {
         scope.platformId,
         saved,
         platform,
-        product === 'ofertas' ? id : '',
+        product === 'ofertas' ? id : null,
       );
     });
   }
@@ -225,7 +225,7 @@ export class MarginAffiliateService {
           tx,
           scope.platformId,
           a.userId,
-          product === 'ofertas' ? id : '',
+          product === 'ofertas' ? id : null,
         );
       const list = JSON.stringify(affiliates);
       const shares = JSON.stringify(coproducers);
@@ -245,7 +245,7 @@ export class MarginAffiliateService {
         scope.platformId,
         next,
         platform,
-        product === 'ofertas' ? id : '',
+        product === 'ofertas' ? id : null,
       );
     });
   }

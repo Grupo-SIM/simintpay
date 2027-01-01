@@ -24,6 +24,26 @@ run('participant reads only the own shares and link code', async () => {
   expect(JSON.stringify(mine)).not.toContain(f.aff2.id);
   expect(JSON.stringify(mine)).not.toContain('@local.test');
 
+  expect(mine.data.shares.map((share) => share.affiliateCode)).toEqual([
+    await f.codeOf(f.aff1.id),
+    await f.codeOf(f.aff1.id, f.offer.id),
+  ]);
+
+  // Listed only on the offer: no platform code, but the offer link is still there.
+  const fromPlatform = await f.service.mine(
+    f.aff2.id,
+    'plataformas',
+    f.platform.id,
+  );
+  expect(fromPlatform.data.code).toBeNull();
+  expect(await f.codeOf(f.aff2.id)).toBeUndefined();
+  expect(fromPlatform.data.shares).toMatchObject([
+    {
+      product: 'ofertas',
+      affiliateCode: await f.codeOf(f.aff2.id, f.offer.id),
+    },
+  ]);
+
   const offerOnly = await f.service.mine(f.aff2.id, 'ofertas', f.offer.id);
   expect(offerOnly.data.shares).toMatchObject([
     { product: 'ofertas', affiliateBps: 500 },

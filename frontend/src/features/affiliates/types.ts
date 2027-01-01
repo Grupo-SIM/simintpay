@@ -90,6 +90,8 @@ export type MyParticipation = {
     id: string;
     name: string;
     offerCode: string | null;
+    /** Código para os links deste escopo; ausente em respostas antigas. */
+    affiliateCode?: string | null;
     coproducerBps: number | null;
     affiliateBps: number | null;
     marginCoproducerBps: number | null;

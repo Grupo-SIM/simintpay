@@ -663,3 +663,21 @@ run(
     expect(snapshot!.affiliate!.percentageBps).toBe(7000);
   },
 );
+
+run('a code belongs to the platform or to an existing offer', async () => {
+  const f = await fixture();
+  const insert = (offerId: string | null, code: string) =>
+    f.prisma
+      .$executeRaw`INSERT INTO "AffiliateCode" ("platformId", "userId", "offerId", code) VALUES (${f.platform.id}, ${f.aff1.id}, ${offerId}, ${code})`;
+  await expect(insert('', 'vazio')).rejects.toThrow();
+  await expect(insert('inexistente', 'orfao')).rejects.toThrow();
+  // One code per person in each scope; the same text may repeat across scopes.
+  await insert(null, 'mesmo');
+  await expect(insert(null, 'outro')).rejects.toThrow();
+  await insert(f.offer.id, 'mesmo');
+  await expect(insert(f.offer.id, 'outro')).rejects.toThrow();
+
+  await f.prisma.offer.delete({ where: { id: f.offer.id } });
+  expect(await f.codeOf(f.aff1.id, f.offer.id)).toBeUndefined();
+  expect(await f.codeOf(f.aff1.id)).toBe('mesmo');
+});

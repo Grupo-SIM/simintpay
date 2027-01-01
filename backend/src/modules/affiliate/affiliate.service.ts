@@ -105,11 +105,15 @@ export class AffiliateService {
     return new Map(users.map((u) => [u.id, u]));
   }
 
-  private async codes(tx: Tx, platformId: string | null, offerId = '') {
+  private async codes(
+    tx: Tx,
+    platformId: string | null,
+    offerId: string | null = null,
+  ) {
     if (!platformId) return new Map<string, string>();
     const rows = await tx.$queryRaw<
       { userId: string; code: string }[]
-    >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "offerId" = ${offerId}`;
+    >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "offerId" IS NOT DISTINCT FROM ${offerId}::text`;
     return new Map(rows.map((r) => [r.userId, r.code]));
   }
 
@@ -119,7 +123,7 @@ export class AffiliateService {
     scope: Scope,
     saved: AffiliateConfig,
     platform: AffiliateConfig | null,
-    offerId = '',
+    offerId: string | null = null,
   ) {
     const ids = [
       ...saved.affiliates.map((a) => a.userId),
@@ -185,7 +189,7 @@ export class AffiliateService {
         scope,
         saved,
         platform,
-        product === 'ofertas' ? id : '',
+        product === 'ofertas' ? id : null,
       );
     });
   }
@@ -268,7 +272,7 @@ export class AffiliateService {
         scope,
         next,
         platform,
-        product === 'ofertas' ? id : '',
+        product === 'ofertas' ? id : null,
       );
     });
   }
@@ -287,7 +291,7 @@ export class AffiliateService {
         tx,
         scope.platformId,
         a.userId,
-        product === 'ofertas' ? id : '',
+        product === 'ofertas' ? id : null,
       );
     const list = JSON.stringify(next.affiliates);
     const links = JSON.stringify(next.linkBaseUrls);

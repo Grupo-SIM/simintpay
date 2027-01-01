@@ -1289,6 +1289,7 @@ model Offer {
   products        OfferProduct[]
   funnelItems     OfferFunnelItem[]
   cartItems       CartItem[]
+  affiliateCodes  AffiliateCode[]
 
   @@index([ownerUserId])
 }
@@ -1479,16 +1480,20 @@ model AffiliateAgreementRevision {
 
 /// Stable public code of an affiliate inside one platform; never derived from the e-mail.
 model AffiliateCode {
+  id String @id @default(dbgenerated("(gen_random_uuid())::text"))
   platform Platform @relation(fields: [platformId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Null: the platform's own code. Set: the code of that offer.
+  offer Offer? @relation(fields: [offerId], references: [id], onDelete: Cascade)
   platformId String
   userId String
-  /// '' = código da plataforma; id da oferta = código daquela oferta.
-  offerId String @default("")
+  offerId String?
   code String
   createdAt DateTime @default(now())
-  @@id([platformId, userId, offerId])
-  @@unique([platformId, code])
+  /// Nulls are distinct here: partial indexes (migration only) keep one platform code per person and no repeated platform code.
+  @@unique([platformId, userId, offerId])
+  @@unique([platformId, offerId, code])
+  @@index([offerId])
 }
 
 /// Exact original affiliate commission of a sale; reversals never recalculate it.

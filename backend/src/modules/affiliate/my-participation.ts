@@ -16,6 +16,8 @@ export type MyShare = {
   name: string;
   /** Offers only: public checkout code, null while the offer is inactive. */
   offerCode: string | null;
+  /** Code for this scope's links; null when the person is not an affiliate in it. */
+  affiliateCode: string | null;
   coproducerBps: number | null;
   affiliateBps: number | null;
   marginCoproducerBps: number | null;
@@ -115,9 +117,14 @@ export async function myParticipation(
     readMarginConfig(tx, 'plataformas', platform.id),
   ]);
   const codeRows = await tx.$queryRaw<
-    { code: string; offerId: string }[]
+    { code: string; offerId: string | null }[]
   >`SELECT code, "offerId" FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId}`;
-  const membership = codeRows.find((row) => row.offerId === '');
+  const platformCode =
+    codeRows.find((row) => row.offerId === null)?.code ?? null;
+  // The platform code is also valid on the offers.
+  const codeFor = (offer: OfferRow | null) =>
+    codeRows.find((row) => offer && row.offerId === offer.id)?.code ??
+    platformCode;
   const items = [{ id: platform.id }, ...offers];
   const [platformCopro, offerCopro, ownOfferCopro] = await Promise.all([
     coproductionInfo(tx, 'plataformas', userId, [items[0]]),
@@ -147,6 +154,12 @@ export async function myParticipation(
     const marginCoproducerBps =
       effectiveCoproducers(offerMargin, margin).find((c) => c.userId === userId)
         ?.percentageBps ?? null;
+    // Same person in the margin: the coproducer wins (see captureMarginAffiliate).
+    const marginAffiliateBps =
+      marginCoproducerBps === null
+        ? (effectivePercentage(userId, offerMargin, margin)?.percentageBps ??
+          null)
+        : null;
     return {
       product: offer ? 'ofertas' : 'plataformas',
       id: offer?.id ?? platform.id,
@@ -155,12 +168,9 @@ export async function myParticipation(
       coproducerBps,
       affiliateBps: affiliate?.percentageBps ?? null,
       marginCoproducerBps,
-      // Same person in the margin: the coproducer wins (see captureMarginAffiliate).
-      marginAffiliateBps:
-        marginCoproducerBps === null
-          ? (effectivePercentage(userId, offerMargin, margin)?.percentageBps ??
-            null)
-          : null,
+      marginAffiliateBps,
+      affiliateCode:
+        affiliate || marginAffiliateBps !== null ? codeFor(offer) : null,
       // Same rule as `dedupOverlap`: the offer level beats the platform's, a tie goes to coproducer.
       paidOnOwnLink:
         coproducerBps === null || !affiliate
@@ -188,15 +198,10 @@ export async function myParticipation(
   const isAffiliate = shares.some(
     (row) => row.affiliateBps !== null || row.marginAffiliateBps !== null,
   );
-  const scoped = requested
-    ? codeRows.find((row) => row.offerId === requested.id)
-    : undefined;
-  const code = isAffiliate
-    ? ((requested ? scoped?.code : membership?.code) ?? null)
-    : null;
+  const code = isAffiliate ? codeFor(requested) : null;
   return {
     data: {
-      code: code ?? null,
+      code,
       linkBaseUrls: code ? (affiliates?.linkBaseUrls ?? []) : [],
       shares,
     },

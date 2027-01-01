@@ -150,11 +150,11 @@ export async function fixture() {
       locked: w.lockedBalance.toFixed(2),
     };
   };
-  const codeOf = async (userId: string, offerId = '') =>
+  const codeOf = async (userId: string, offerId: string | null = null) =>
     (
       await prisma.$queryRaw<
         { code: string }[]
-      >`SELECT code FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId} AND "offerId" = ${offerId}`
+      >`SELECT code FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId} AND "offerId" IS NOT DISTINCT FROM ${offerId}::text`
     )[0]?.code as string;
   return {
     prisma,

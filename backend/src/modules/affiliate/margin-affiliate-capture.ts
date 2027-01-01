@@ -140,7 +140,7 @@ export async function captureMarginAffiliate(
   if (code) {
     const users = await db.$queryRaw<
       { userId: string; name: string; email: string }[]
-    >`SELECT c."userId", u.name, u.email FROM "AffiliateCode" c JOIN "User" u ON u.id = c."userId" WHERE c."platformId" = ${platformId} AND c.code = ${code} AND ${product === 'ofertas' ? Prisma.sql`c."offerId" IN ('', ${ctx.productId})` : Prisma.sql`c."offerId" = ''`} AND u."isActive" = true AND u."isPurged" = false AND u."clientStatus" = 'APPROVED'`;
+    >`SELECT c."userId", u.name, u.email FROM "AffiliateCode" c JOIN "User" u ON u.id = c."userId" WHERE c."platformId" = ${platformId} AND c.code = ${code} AND ${product === 'ofertas' ? Prisma.sql`(c."offerId" IS NULL OR c."offerId" = ${ctx.productId})` : Prisma.sql`c."offerId" IS NULL`} AND u."isActive" = true AND u."isPurged" = false AND u."clientStatus" = 'APPROVED' ORDER BY c."offerId" NULLS LAST LIMIT 1`;
     const user = users[0];
     const self =
       !!ctx.buyerEmail &&

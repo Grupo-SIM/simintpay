@@ -32,6 +32,7 @@ function ShareCard({ share, data }: { share: Share; data: MyParticipation }) {
   const platform = share.product === 'plataformas';
   const affiliate =
     share.affiliateBps !== null || share.marginAffiliateBps !== null;
+  const code = share.affiliateCode ?? data.code;
   const bases = platform
     ? data.linkBaseUrls
     : [checkoutUrlOferta(share.offerCode)].filter((url) => url !== null);
@@ -63,11 +64,11 @@ function ShareCard({ share, data }: { share: Share; data: MyParticipation }) {
         </p>
       )}
       {affiliate &&
-        data.code &&
+        code &&
         (bases.length ? (
           <AffiliateLinkCopy
             bases={bases}
-            code={data.code}
+            code={code}
             label="Copiar link de afiliado"
           />
         ) : (
