@@ -10,7 +10,7 @@ cadastro, `AffiliateCommission`) e da co-produção. Código e implementação: 
   `defaultPercentageBps` (global, opcional), `commissionOnRenewals`, `linkBaseUrl` (só plataforma) e
   `affiliates` (JSON `{ userId, percentageBps | null }`). `AffiliateAgreementRevision` é a auditoria
   imutável de cada versão aceita.
-- `AffiliateCode` `(platformId, userId, code)`: código estável por pessoa e plataforma, único na
+- `AffiliateCode` `(platformId, userId, offerId, code)`: código estável por pessoa e **escopo** — `offerId = ''` é o da plataforma, o id da oferta é o daquela oferta. Na venda de oferta valem os dois códigos; na venda de plataforma, só o da plataforma, único na
   plataforma, `[A-Za-z0-9_-]{3,40}`, gerado pelo servidor (8 caracteres aleatórios) na primeira vez em
   que a pessoa entra em qualquer lista da plataforma ou de uma oferta dela. Nunca é o e-mail e não muda
   ao sair e voltar para uma lista.

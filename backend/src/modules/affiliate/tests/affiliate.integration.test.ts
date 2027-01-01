@@ -74,11 +74,14 @@ run(
         { email: f.aff2.email, percentageBps: null },
       ],
     });
-    expect(o.data.affiliates.find((a) => a.email === f.aff1.email)!.code).toBe(
-      code,
-    );
+    // O código é por escopo: a mesma pessoa tem código próprio na oferta.
+    const offerCode = o.data.affiliates.find(
+      (a) => a.email === f.aff1.email,
+    )!.code;
+    expect(offerCode).not.toBe(code);
+    expect(offerCode).toBe(await f.codeOf(f.aff1.id, f.offer.id));
     expect(o.data.affiliates.find((a) => a.email === f.aff2.email)!.code).toBe(
-      await f.codeOf(f.aff2.id),
+      await f.codeOf(f.aff2.id, f.offer.id),
     );
     expect(o.data.inherited).toEqual({
       defaultPercentageBps: 1000,

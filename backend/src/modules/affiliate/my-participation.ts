@@ -114,11 +114,10 @@ export async function myParticipation(
     readAffiliateConfig(tx, 'plataformas', platform.id),
     readMarginConfig(tx, 'plataformas', platform.id),
   ]);
-  const membership = (
-    await tx.$queryRaw<
-      { code: string }[]
-    >`SELECT code FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId}`
-  )[0];
+  const codeRows = await tx.$queryRaw<
+    { code: string; offerId: string }[]
+  >`SELECT code, "offerId" FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId}`;
+  const membership = codeRows.find((row) => row.offerId === '');
   const items = [{ id: platform.id }, ...offers];
   const [platformCopro, offerCopro, ownOfferCopro] = await Promise.all([
     coproductionInfo(tx, 'plataformas', userId, [items[0]]),
@@ -189,7 +188,12 @@ export async function myParticipation(
   const isAffiliate = shares.some(
     (row) => row.affiliateBps !== null || row.marginAffiliateBps !== null,
   );
-  const code = isAffiliate ? membership?.code : null;
+  const scoped = requested
+    ? codeRows.find((row) => row.offerId === requested.id)
+    : undefined;
+  const code = isAffiliate
+    ? ((requested ? scoped?.code : membership?.code) ?? null)
+    : null;
   return {
     data: {
       code: code ?? null,

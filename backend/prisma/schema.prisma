@@ -1483,9 +1483,11 @@ model AffiliateCode {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
   platformId String
   userId String
+  /// '' = código da plataforma; id da oferta = código daquela oferta.
+  offerId String @default("")
   code String
   createdAt DateTime @default(now())
-  @@id([platformId, userId])
+  @@id([platformId, userId, offerId])
   @@unique([platformId, code])
 }
 

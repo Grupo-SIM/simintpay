@@ -150,11 +150,11 @@ export async function fixture() {
       locked: w.lockedBalance.toFixed(2),
     };
   };
-  const codeOf = async (userId: string) =>
+  const codeOf = async (userId: string, offerId = '') =>
     (
       await prisma.$queryRaw<
         { code: string }[]
-      >`SELECT code FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId}`
+      >`SELECT code FROM "AffiliateCode" WHERE "platformId" = ${platform.id} AND "userId" = ${userId} AND "offerId" = ${offerId}`
     )[0]?.code as string;
   return {
     prisma,

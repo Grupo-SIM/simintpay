@@ -105,11 +105,11 @@ export class AffiliateService {
     return new Map(users.map((u) => [u.id, u]));
   }
 
-  private async codes(tx: Tx, platformId: string | null) {
+  private async codes(tx: Tx, platformId: string | null, offerId = '') {
     if (!platformId) return new Map<string, string>();
     const rows = await tx.$queryRaw<
       { userId: string; code: string }[]
-    >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId}`;
+    >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "offerId" = ${offerId}`;
     return new Map(rows.map((r) => [r.userId, r.code]));
   }
 
@@ -119,6 +119,7 @@ export class AffiliateService {
     scope: Scope,
     saved: AffiliateConfig,
     platform: AffiliateConfig | null,
+    offerId = '',
   ) {
     const ids = [
       ...saved.affiliates.map((a) => a.userId),
@@ -126,11 +127,11 @@ export class AffiliateService {
     ];
     // Código padrão do dono: vai nos anúncios dele para vencer o último clique, sem comissão.
     const ownerCode = scope.platformId
-      ? await ensureAffiliateCode(tx, scope.platformId, scope.ownerId)
+      ? await ensureAffiliateCode(tx, scope.platformId, scope.ownerId, offerId)
       : null;
     const [people, codes] = await Promise.all([
       this.people(tx, ids),
-      this.codes(tx, scope.platformId),
+      this.codes(tx, scope.platformId, offerId),
     ]);
     const person = (id: string) => {
       const p = people.get(id);
@@ -178,7 +179,14 @@ export class AffiliateService {
         product === 'ofertas' && scope.platformId
           ? await readAffiliateConfig(tx, 'plataformas', scope.platformId)
           : null;
-      return this.present(tx, product, scope, saved, platform);
+      return this.present(
+        tx,
+        product,
+        scope,
+        saved,
+        platform,
+        product === 'ofertas' ? id : '',
+      );
     });
   }
 
@@ -254,7 +262,14 @@ export class AffiliateService {
         product === 'ofertas'
           ? await readAffiliateConfig(tx, 'plataformas', scope.platformId)
           : null;
-      return this.present(tx, product, scope, next, platform);
+      return this.present(
+        tx,
+        product,
+        scope,
+        next,
+        platform,
+        product === 'ofertas' ? id : '',
+      );
     });
   }
 
@@ -268,7 +283,12 @@ export class AffiliateService {
     next: AffiliateConfig,
   ) {
     for (const a of next.affiliates)
-      await ensureAffiliateCode(tx, scope.platformId, a.userId);
+      await ensureAffiliateCode(
+        tx,
+        scope.platformId,
+        a.userId,
+        product === 'ofertas' ? id : '',
+      );
     const list = JSON.stringify(next.affiliates);
     const links = JSON.stringify(next.linkBaseUrls);
     await tx.$executeRaw`INSERT INTO "AffiliateAgreement" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", "linkBaseUrls", affiliates, "actorId")
@@ -420,7 +440,7 @@ export class AffiliateService {
         );
       }
       return {
-        code: await ensureAffiliateCode(tx, platformId, userId),
+        code: await ensureAffiliateCode(tx, platformId, userId, offerId),
         percentageBps: previous.defaultPercentageBps,
       };
     });

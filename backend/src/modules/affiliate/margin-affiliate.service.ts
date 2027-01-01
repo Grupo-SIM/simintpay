@@ -67,6 +67,7 @@ export class MarginAffiliateService {
     platformId: string | null,
     saved: MarginAffiliateConfig,
     platform: MarginAffiliateConfig | null,
+    offerId = '',
   ) {
     const ids = [
       ...saved.affiliates.map((a) => a.userId),
@@ -82,7 +83,7 @@ export class MarginAffiliateService {
     const codeRows = platformId
       ? await tx.$queryRaw<
           { userId: string; code: string }[]
-        >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId}`
+        >`SELECT "userId", code FROM "AffiliateCode" WHERE "platformId" = ${platformId} AND "offerId" = ${offerId}`
       : [];
     const codes = new Map(codeRows.map((r) => [r.userId, r.code]));
     const person = (id: string) => {
@@ -136,7 +137,14 @@ export class MarginAffiliateService {
         product === 'ofertas' && scope.platformId
           ? await readMarginConfig(tx, 'plataformas', scope.platformId)
           : null;
-      return this.present(tx, product, scope.platformId, saved, platform);
+      return this.present(
+        tx,
+        product,
+        scope.platformId,
+        saved,
+        platform,
+        product === 'ofertas' ? id : '',
+      );
     });
   }
 
@@ -213,7 +221,12 @@ export class MarginAffiliateService {
         coproducers,
       };
       for (const a of affiliates)
-        await ensureAffiliateCode(tx, scope.platformId, a.userId);
+        await ensureAffiliateCode(
+          tx,
+          scope.platformId,
+          a.userId,
+          product === 'ofertas' ? id : '',
+        );
       const list = JSON.stringify(affiliates);
       const shares = JSON.stringify(coproducers);
       await tx.$executeRaw`INSERT INTO "MarginAffiliateAgreement" (product, "productId", version, "defaultPercentageBps", "commissionOnRenewals", affiliates, coproducers, "actorId")
@@ -226,7 +239,14 @@ export class MarginAffiliateService {
         product === 'ofertas'
           ? await readMarginConfig(tx, 'plataformas', scope.platformId)
           : null;
-      return this.present(tx, product, scope.platformId, next, platform);
+      return this.present(
+        tx,
+        product,
+        scope.platformId,
+        next,
+        platform,
+        product === 'ofertas' ? id : '',
+      );
     });
   }
 
