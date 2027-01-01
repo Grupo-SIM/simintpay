@@ -266,9 +266,11 @@ export class CartRecoverySettingsService {
     const channel = await this.prisma.cartRecoveryChannel.findUnique({
       where: { id: 'default' },
     });
-    if (!channel) return { configured: false, channel: null };
-    const driver = process.env.WHATSAPP_DRIVER ?? null;
-    const baseUrlConfigured = !!process.env.WAHA_BASE_URL;
+    const provider = {
+      driver: process.env.WHATSAPP_DRIVER ?? null,
+      baseUrlConfigured: !!process.env.WAHA_BASE_URL,
+    };
+    if (!channel) return { configured: false, channel: null, provider };
     return {
       configured: channel.isActive,
       channel: {
@@ -278,7 +280,7 @@ export class CartRecoverySettingsService {
         updatedByUserId: channel.updatedByUserId,
         updatedAt: channel.updatedAt,
       },
-      provider: { driver, baseUrlConfigured },
+      provider,
     };
   }
 
