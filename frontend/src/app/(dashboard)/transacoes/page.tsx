@@ -896,7 +896,7 @@ function TransacoesContent() {
               render: (row: Transacao) => (
                 <MoneyCell
                   value={row.netAmount}
-                  className="text-sm font-medium text-white"
+                  className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
                 />
               ),
             },
