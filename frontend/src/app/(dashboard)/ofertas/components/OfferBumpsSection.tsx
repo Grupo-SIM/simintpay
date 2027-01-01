@@ -42,6 +42,7 @@ import {
   type FormBump,
 } from '../offer-form';
 import { availableProducts, hasProductImage, type Product } from '../products';
+import { productOption } from '../product-option';
 import { useProductOptions } from '../use-product-options';
 
 const toCents = (value: string) => Math.round(parseCurrencyInput(value) * 100);
@@ -428,10 +429,7 @@ export function OfferBumpsSection({
                   amountCents: byId.get(productId)?.amountCents || undefined,
                 })
               }
-              options={candidates.map((p) => ({
-                value: p.id,
-                label: p.name,
-              }))}
+              options={candidates.map(productOption)}
             />
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">

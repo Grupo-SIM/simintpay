@@ -13,6 +13,8 @@ export type Product = {
   fileCount: number;
   offersCount: number;
   funnelCount: number;
+  /** Plataformas das ofertas e funis que vendem o produto (só na listagem). */
+  platforms?: { tag: string; name: string | null }[];
   emailBody: string | null;
   redirectUrl: string | null;
   /** Preço padrão em centavos (0 = sem padrão); ofertas e funis partem dele. */

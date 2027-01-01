@@ -18,6 +18,7 @@ import {
   productsTotalCents,
   type FormProduct,
 } from '../offer-form';
+import { productOption } from '../product-option';
 import { NEW_PRODUCT_VALUE, type Product } from '../products';
 import { useProductOptions } from '../use-product-options';
 
@@ -111,7 +112,7 @@ export function OfferProductsSection({
                   (p) =>
                     (p.isActive || p.id === row.productId) && !taken.has(p.id),
                 )
-                .map((p) => ({ value: p.id, label: p.name })),
+                .map(productOption),
               ...(row.productId && !byId.has(row.productId)
                 ? [{ value: row.productId, label: row.name }]
                 : []),

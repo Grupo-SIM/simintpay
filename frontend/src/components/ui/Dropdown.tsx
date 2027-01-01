@@ -7,9 +7,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 import { useTheme } from 'next-themes';
 import { selectPopupClass, selectTriggerClass } from './select-styles';
+import { filterOptions } from './filter-options';
 import { createPortal } from 'react-dom';
 import { getPopupPosition } from '@/lib/popup-position';
 import { useDebouncedInput } from '@/hooks/use-debounced-input';
@@ -20,6 +22,10 @@ type Option = {
   label: string;
   value: string;
   disabled?: boolean;
+  /** Termos extras considerados na busca, além do rótulo. */
+  keywords?: string[];
+  /** Conteúdo exibido ao lado do rótulo, na lista e na seleção. */
+  badge?: ReactNode;
 };
 
 type Props = {
@@ -145,19 +151,9 @@ export function Dropdown({
 
   const isDark = (theme ?? resolvedTheme) === 'dark';
   const selected = options.find((o) => o.value === value);
-  const normalize = (value: string) =>
-    value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-  const q = normalize(localQuery.trim());
-  const filteredOptions =
-    searchable && q
-      ? options.filter(
-          (o) =>
-            normalize(o.label).includes(q) || normalize(o.value).includes(q),
-        )
-      : options;
+  const filteredOptions = searchable
+    ? filterOptions(options, localQuery)
+    : options;
 
   const dropdownContent = open ? (
     <div
@@ -245,7 +241,14 @@ export function Dropdown({
                   )}
                   onClick={() => selectOption(o)}
                 >
-                  {o.label}
+                  {o.badge ? (
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 break-words">{o.label}</span>
+                      {o.badge}
+                    </span>
+                  ) : (
+                    o.label
+                  )}
                 </button>
               </li>
             );
@@ -291,13 +294,25 @@ export function Dropdown({
       >
         <span
           className={cn(
+            selected?.badge && 'flex min-w-0 items-center gap-2 pr-4',
             !selected ? (isDark ? 'text-white/40' : 'text-zinc-400') : '',
           )}
         >
-          {selected?.selectedLabel ??
+          {selected?.badge ? (
+            <>
+              <span className="truncate">
+                {selected.selectedLabel ?? selected.label}
+              </span>
+              <span className="flex max-h-5 max-w-[60%] shrink-0 overflow-hidden">
+                {selected.badge}
+              </span>
+            </>
+          ) : (
+            (selected?.selectedLabel ??
             selected?.label ??
             placeholder ??
-            'Selecione'}
+            'Selecione')
+          )}
         </span>
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center opacity-60">
           ▾
