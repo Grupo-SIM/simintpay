@@ -45,6 +45,16 @@ type ListResponse = {
   meta: { page: number; limit: number; total: number; totalPages: number };
 };
 
+type Report = {
+  carts: number;
+  contacted: number;
+  replied: number;
+  recovered: number;
+  recoveredValue: number;
+  recoveryShare: number;
+  reversedShare: number;
+};
+
 const STATES = [
   { value: '', label: 'Todos' },
   { value: 'ACTIVE', label: 'Ativos' },
@@ -61,6 +71,7 @@ const STATE_LABEL: Record<string, string> = {
   CONVERTED: 'Convertido',
   STOPPED: 'Encerrado',
   CONTROL: 'Controle',
+  EXPIRED: 'Expirado',
 };
 
 function makeApi() {
@@ -83,6 +94,7 @@ export default function RecuperacaoCarrinhoPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [list, setList] = useState<ListResponse | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [selected, setSelected] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState(false);
@@ -112,6 +124,29 @@ export default function RecuperacaoCarrinhoPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    makeApi()
+      .get<Report>('/cart-recovery/report')
+      .then(setReport)
+      .catch(() =>
+        toast({ type: 'error', title: 'Falha ao carregar o relatório' }),
+      );
+  }, [toast]);
+
+  const summary: [string, string][] = report
+    ? [
+        ['Carrinhos', String(report.carts)],
+        ['Contatados', String(report.contacted)],
+        ['Responderam', String(report.replied)],
+        ['Recuperados', String(report.recovered)],
+        ['Valor recuperado', money(report.recoveredValue * 100)],
+        [
+          'Coparticipação',
+          money((report.recoveryShare - report.reversedShare) * 100),
+        ],
+      ]
+    : [];
 
   function openDetail(cart: Cart) {
     setSelected(cart);
@@ -177,6 +212,24 @@ export default function RecuperacaoCarrinhoPage() {
           Carrinhos abandonados, mensagens enviadas e vendas recuperadas.
         </p>
       </div>
+      {report && (
+        <dl
+          aria-label="Resumo da recuperação"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
+        >
+          {summary.map(([label, value]) => (
+            <div
+              key={label}
+              className="rounded-2xl border border-zinc-200/80 bg-white p-4 dark:border-white/10 dark:bg-white/5"
+            >
+              <dt className="text-xs text-zinc-500">{label}</dt>
+              <dd className="mt-1 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {STATES.map((option) => (
           <button

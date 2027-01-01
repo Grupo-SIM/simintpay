@@ -40,6 +40,10 @@ async function serve() {
   return { server, browser };
 }
 
+/** Waits for the switch to reach the state; times out (and fails) otherwise. */
+const checked = (locator, value) =>
+  locator.and(locator.page().locator(`[aria-checked="${value}"]`)).waitFor();
+
 test('seller can turn cart recovery off for all offers and per platform', async () => {
   const { server, browser } = await serve();
   try {
@@ -82,16 +86,17 @@ test('seller can turn cart recovery off for all offers and per platform', async 
       await page.goto(`http://127.0.0.1:${server.port}/`);
       const general = page.getByRole('switch', {
         name: 'Recuperação de carrinho',
+        exact: true,
       });
-      await expect(general).toHaveAttribute('aria-checked', 'true');
+      await checked(general, 'true');
       await general.click();
-      await expect(general).toHaveAttribute('aria-checked', 'false');
+      await checked(general, 'false');
       const platform = page.getByRole('switch', {
         name: 'Recuperação de carrinho em Loja Sim',
       });
-      await expect(platform).toHaveAttribute('aria-checked', 'true');
+      await checked(platform, 'true');
       await platform.click();
-      await expect(platform).toHaveAttribute('aria-checked', 'false');
+      await checked(platform, 'false');
       expect(writes).toEqual([
         { enabled: false },
         { platforms: [{ tag: 'SIM', enabled: false }] },
@@ -100,6 +105,43 @@ test('seller can turn cart recovery off for all offers and per platform', async 
         .getByRole('heading', { name: 'Recuperação de carrinho' })
         .boundingBox();
       expect(box?.height).toBeGreaterThan(0);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.stop(true);
+  }
+});
+
+test('panel shows the recovery report', async () => {
+  const { server, browser } = await serve();
+  try {
+    for (const width of [1280, 390]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      page.setDefaultTimeout(30000);
+      await page.route('**/api/**', (route) =>
+        route.fulfill({
+          json: route.request().url().includes('/report')
+            ? {
+                carts: 12,
+                contacted: 9,
+                replied: 4,
+                recovered: 3,
+                recoveredValue: 300,
+                recoveryShare: 105,
+                reversedShare: 35,
+              }
+            : {
+                data: [],
+                meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+              },
+        }),
+      );
+      await page.goto(`http://127.0.0.1:${server.port}/painel`);
+      const text = await page.getByLabel('Resumo da recuperação').innerText();
+      expect(text.replace(/\s+/g, ' ')).toBe(
+        'Carrinhos 12 Contatados 9 Responderam 4 Recuperados 3 Valor recuperado R$ 300,00 Coparticipação R$ 70,00',
+      );
       await page.close();
     }
   } finally {

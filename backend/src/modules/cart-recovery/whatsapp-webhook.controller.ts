@@ -3,6 +3,7 @@ import {
   Controller,
   Headers,
   HttpCode,
+  Logger,
   Post,
   Req,
   UnauthorizedException,
@@ -11,6 +12,7 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { WhatsAppMessenger } from './whatsapp.messenger';
 import { WhatsAppWebhookService } from './whatsapp-webhook.service';
 
 type WahaWebhookBody = {
@@ -36,7 +38,21 @@ function digestEquals(signature: string, computed: string): boolean {
 @Controller('webhook/waha')
 @ApiTags('Webhook')
 export class WahaWebhookController {
-  constructor(private readonly inbound: WhatsAppWebhookService) {}
+  private readonly logger = new Logger(WahaWebhookController.name);
+
+  constructor(
+    private readonly inbound: WhatsAppWebhookService,
+    private readonly messenger: WhatsAppMessenger,
+  ) {}
+
+  /** Groups, channels and status have no buyer. A failed lookup throws, so WAHA retries the event. */
+  private async phoneOf(from: string, session: string): Promise<string | null> {
+    if (/@(c\.us|s\.whatsapp\.net)$/.test(from)) return from.split('@')[0];
+    if (!from.endsWith('@lid')) return null;
+    const phone = await this.messenger.phoneOfLid(from, session);
+    if (!phone) this.logger.warn('Resposta de WhatsApp sem telefone conhecido');
+    return phone;
+  }
 
   @Post()
   @HttpCode(200)
@@ -73,11 +89,14 @@ export class WahaWebhookController {
         : (payload.id?._serialized ?? '');
     const text = payload.body ?? payload.text ?? '';
     if (!from || !text) return { status: 'ok' };
+    const session = payload.session ?? body.session ?? 'default';
+    const phone = await this.phoneOf(from, session);
+    if (!phone) return { status: 'ok' };
     await this.inbound.handleInbound({
       externalId: id,
-      phone: from.split('@')[0],
+      phone,
       text,
-      session: payload.session ?? body.session ?? null,
+      session,
     });
     return { status: 'ok' };
   }

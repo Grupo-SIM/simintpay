@@ -6,10 +6,9 @@ import { PrismaService } from '../../infrastructure/database/prisma/prisma.servi
 import { CartRecoverySettingsService } from './cart-recovery-settings.service';
 import type { CartRecoverySettingsValues } from './cart-recovery.settings';
 import {
-  RECOVERY_MAX_MESSAGES_PER_DAY,
   RECOVERY_RETENTION_MS,
-  RECOVERY_MAX_MESSAGES_PER_HOUR,
   RECOVERY_SEQUENCE_SPACING_MS,
+  RECOVERY_STALE_MS,
   brazilOffsetForPhone,
   controlBucket,
   firstStepDelayMinutes,
@@ -18,6 +17,7 @@ import {
   nextWindowTime,
   phoneHash,
   phoneVariants,
+  sendBudget,
 } from './cart-recovery.schedule';
 import { FixedTextSalesAgent } from './sales-agent';
 import {
@@ -27,6 +27,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 20;
+const PAGE = 100;
 
 type SequenceRow = RecoverySequence;
 
@@ -48,6 +49,7 @@ export class RecoveryWorker {
     this.running = true;
     try {
       await this.createSequences();
+      await this.expireStale();
       await this.processDue();
     } catch (error) {
       this.logger.error(
@@ -75,18 +77,31 @@ export class RecoveryWorker {
 
   /** Creates one sequence per eligible cart, honouring opt-out, spacing, control group and settings. */
   async createSequences(now = new Date()): Promise<number> {
+    let created = 0;
+    let after: string | undefined;
+    // Ineligible carts stay without a sequence: paging keeps them from hiding the newer ones.
+    for (;;) {
+      const page = await this.createSequencePage(now, after);
+      created += page.created;
+      if (!page.last) return created;
+      after = page.last;
+    }
+  }
+
+  private async createSequencePage(now: Date, after?: string) {
     const carts = await this.prisma.checkoutCart.findMany({
       where: {
         deletedAt: null,
         recoveredTransactionId: null,
         sequences: { none: {} },
         createdAt: {
-          gte: new Date(now.getTime() - 30 * DAY_MS),
+          gte: new Date(now.getTime() - RECOVERY_STALE_MS),
           lte: now,
         },
       },
-      orderBy: { createdAt: 'asc' },
-      take: 100,
+      orderBy: { id: 'asc' },
+      take: PAGE,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       select: {
         id: true,
         offerId: true,
@@ -104,9 +119,9 @@ export class RecoveryWorker {
         createdAt: true,
       },
     });
-    if (!carts.length) return 0;
+    if (!carts.length) return { created: 0, last: null };
     const beneficiaryUserId = await this.systemAdminId();
-    if (!beneficiaryUserId) return 0;
+    if (!beneficiaryUserId) return { created: 0, last: null };
     let created = 0;
     for (const cart of carts) {
       try {
@@ -116,27 +131,12 @@ export class RecoveryWorker {
         });
         if (!resolved.effective.enabled) continue;
         const settings = resolved.effective;
+        if (cart.amountCents < settings.minAmountCents) continue;
         const optOut = await this.prisma.contactOptOut.findUnique({
           where: { phoneHash: phoneHash(cart.customerPhone) },
           select: { id: true },
         });
         if (optOut) continue;
-        if (cart.transactionId) {
-          const tx = await this.prisma.transaction.findUnique({
-            where: { id: cart.transactionId },
-            select: { status: true },
-          });
-          if (tx?.status === 'COMPLETED') {
-            await this.prisma.checkoutCart.updateMany({
-              where: { id: cart.id, recoveredTransactionId: null },
-              data: {
-                recoveredTransactionId: cart.transactionId,
-                recoveredAt: now,
-              },
-            });
-            continue;
-          }
-        }
         const variants = phoneVariants(cart.customerPhone);
         const prior = await this.prisma.recoverySequence.findFirst({
           where: {
@@ -145,6 +145,8 @@ export class RecoveryWorker {
               gte: new Date(now.getTime() - RECOVERY_SEQUENCE_SPACING_MS),
             },
             cart: { customerPhone: { in: variants } },
+            // Expired before any message: the buyer was never contacted.
+            NOT: { state: 'EXPIRED', lastOutboundAt: null },
           },
           select: { id: true },
         });
@@ -196,7 +198,22 @@ export class RecoveryWorker {
         );
       }
     }
-    return created;
+    return {
+      created,
+      last: carts.length === PAGE ? carts[carts.length - 1].id : null,
+    };
+  }
+
+  /** Drops what should have gone out over a day ago, instead of sending it late. */
+  async expireStale(now = new Date()): Promise<number> {
+    const { count } = await this.prisma.recoverySequence.updateMany({
+      where: {
+        state: 'ACTIVE',
+        nextStepAt: { lt: new Date(now.getTime() - RECOVERY_STALE_MS) },
+      },
+      data: { state: 'EXPIRED', endedReason: 'stale', nextStepAt: null },
+    });
+    return count;
   }
 
   /** Sends all due messages. A row is leased for 2 minutes; ambiguous sends are never retried. */
@@ -227,16 +244,13 @@ export class RecoveryWorker {
         },
       }),
     ]);
-    if (
-      hourCount >= RECOVERY_MAX_MESSAGES_PER_HOUR ||
-      dayCount >= RECOVERY_MAX_MESSAGES_PER_DAY
-    )
-      return 0;
+    const budget = sendBudget(hourCount, dayCount, BATCH);
+    if (!budget) return 0;
 
     const due = await this.prisma.$queryRaw<SequenceRow[]>`WITH due AS (
         SELECT id FROM "RecoverySequence"
         WHERE state = 'ACTIVE' AND "nextStepAt" IS NOT NULL AND "nextStepAt" <= NOW()
-        ORDER BY "nextStepAt" FOR UPDATE SKIP LOCKED LIMIT ${BATCH}::int
+        ORDER BY "nextStepAt" FOR UPDATE SKIP LOCKED LIMIT ${budget}::int
       ) UPDATE "RecoverySequence" s
         SET "nextStepAt" = NOW() + INTERVAL '2 minutes'
         FROM due WHERE s.id = due.id RETURNING s.*`;
@@ -339,8 +353,9 @@ export class RecoveryWorker {
   }
 
   private async stop(sequenceId: string, state: string, reason: string) {
-    await this.prisma.recoverySequence.update({
-      where: { id: sequenceId },
+    // A payment settled meanwhile already closed the sequence; keep that result.
+    await this.prisma.recoverySequence.updateMany({
+      where: { id: sequenceId, state: 'ACTIVE' },
       data: { state, endedReason: reason, nextStepAt: null },
     });
   }
@@ -374,22 +389,9 @@ export class RecoveryWorker {
       await this.stop(sequence.id, 'STOPPED', 'opt_out');
       return;
     }
-    if (cart.transactionId) {
-      const tx = await this.prisma.transaction.findUnique({
-        where: { id: cart.transactionId },
-        select: { status: true },
-      });
-      if (tx?.status === 'COMPLETED') {
-        await this.prisma.checkoutCart.updateMany({
-          where: { id: cart.id, recoveredTransactionId: null },
-          data: {
-            recoveredTransactionId: cart.transactionId,
-            recoveredAt: now,
-          },
-        });
-        await this.stop(sequence.id, 'CONVERTED', 'converted');
-        return;
-      }
+    if (cart.recoveredTransactionId) {
+      await this.stop(sequence.id, 'STOPPED', 'already_purchased');
+      return;
     }
     const variants = phoneVariants(cart.customerPhone);
     const bought = await this.findBought(cart, variants);
@@ -570,8 +572,8 @@ export class RecoveryWorker {
   ) {
     const delay = nextStepDelayMinutes(settings, step);
     const nextStep = step + 1;
-    await this.prisma.recoverySequence.update({
-      where: { id: sequence.id },
+    await this.prisma.recoverySequence.updateMany({
+      where: { id: sequence.id, state: 'ACTIVE' },
       data: {
         nextStep,
         lastOutboundAt: now,

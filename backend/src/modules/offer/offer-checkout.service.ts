@@ -43,6 +43,7 @@ import { persistLinkCharge } from '../platform-core/link-settlement';
 import { transactionPlatformTagData } from '../platform-core/transaction-platform';
 import {
   discardDraftOnRejection,
+  isDefinitiveDomRejection,
   markPreDispatchNoCharge,
 } from '../unified-platform/payments/dom-rejection';
 import {
@@ -382,7 +383,7 @@ export class OfferCheckoutService {
           settlementBasis: 'FINAL_NET',
         },
       });
-      return p.charge.create({
+      const created = await p.charge.create({
         data: {
           ...saleRef,
           ownerUserId: offer.ownerUserId,
@@ -426,6 +427,14 @@ export class OfferCheckoutService {
           },
         },
       });
+      if (input.recoveryToken && !funnel)
+        await this.recoveryCarts?.linkSale(p, input.recoveryToken, {
+          ...saleRef,
+          transactionId: txId,
+          chargeId: created.id,
+          method,
+        });
+      return created;
     });
 
     await recordCheckoutContext(this.prisma, {
@@ -516,12 +525,7 @@ export class OfferCheckoutService {
         null,
         null,
       );
-      await this.attachRecovery(input.recoveryToken, {
-        chargeId: charge.id,
-        transactionId: saved.id,
-        step: 'BOLETO',
-        method,
-      });
+      await this.recoveryStep(input.recoveryToken, txId, 'BOLETO');
       const metadata = (offer.metadata ?? {}) as Record<string, unknown>;
       return {
         id: result.id,
@@ -566,12 +570,7 @@ export class OfferCheckoutService {
         result.pixContent ?? null,
         result.pixExpire ? new Date(result.pixExpire) : null,
       );
-      await this.attachRecovery(input.recoveryToken, {
-        chargeId: charge.id,
-        transactionId: saved.id,
-        step: 'PIX',
-        method,
-      });
+      await this.recoveryStep(input.recoveryToken, txId, 'PIX');
       return {
         ...result,
         transactionId: saved.id,
@@ -599,7 +598,11 @@ export class OfferCheckoutService {
         installments,
         card: input.card,
       }),
-    );
+    ).catch(async (error: unknown) => {
+      if (isDefinitiveDomRejection(error))
+        await this.recoveryStep(input.recoveryToken, txId, 'CARD_DECLINED');
+      throw error;
+    });
     const cardStatus = mapGatewayStatus(result.status);
     const saved = await this.persist(
       { ...snapshot, domPaymentId: result.id },
@@ -608,12 +611,8 @@ export class OfferCheckoutService {
       result.pixContent ?? null,
       null,
     );
-    await this.attachRecovery(input.recoveryToken, {
-      chargeId: charge.id,
-      transactionId: saved.id,
-      step: cardStatus === 'FAILED' ? 'CARD_DECLINED' : 'FORM',
-      method,
-    });
+    if (cardStatus === TransactionStatus.FAILED)
+      await this.recoveryStep(input.recoveryToken, txId, 'CARD_DECLINED');
     const metadata = (offer.metadata ?? {}) as Record<string, unknown>;
     return {
       id: result.id,
@@ -658,17 +657,16 @@ export class OfferCheckoutService {
     return { ...quote, offerId: offer.id, offerCode: offer.code };
   }
 
-  private async attachRecovery(
+  /** Recovery bookkeeping never fails a charge the gateway already answered. */
+  private async recoveryStep(
     token: string | undefined,
-    info: {
-      chargeId: string;
-      transactionId: string;
-      step: string;
-      method: string;
-    },
+    transactionId: string,
+    step: string,
   ) {
     if (!token) return;
-    await this.recoveryCarts?.attachCharge(token, info).catch(() => undefined);
+    await this.recoveryCarts
+      ?.updateStep(transactionId, step)
+      .catch(() => undefined);
   }
 
   private async findCheckoutOffer(code: string, now: Date) {

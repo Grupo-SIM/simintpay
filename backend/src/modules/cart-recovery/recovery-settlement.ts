@@ -1,4 +1,3 @@
-import { ConflictException } from '@nestjs/common';
 import {
   Prisma,
   type Transaction,
@@ -10,6 +9,7 @@ import {
   lineShares,
   snapshotFrom,
 } from '../coproduction/coproduction';
+import { RECOVERY_ATTRIBUTION_WINDOW_MS } from './cart-recovery.schedule';
 import { applyWalletEntry } from '../wallet-ledger/wallet-ledger';
 
 type RecoveryAllocationRow = {
@@ -74,46 +74,58 @@ export function recoveryPayerShares(
     .sort((a, b) => a.payerUserId.localeCompare(b.payerUserId));
 }
 
-async function recoveryAllocationTerms(
+/**
+ * Closes the recovery journey of a sale being paid now and returns the frozen share terms when the
+ * sale was recovered: a message accepted by WhatsApp in the 7 days before this payment.
+ */
+async function closeRecoveryOnPayment(
   tx: Prisma.TransactionClient,
   row: Transaction,
+  now: Date,
 ): Promise<{ userId: string; shareBps: number } | null> {
   const cart = await tx.checkoutCart.findFirst({
-    where: {
-      OR: [{ transactionId: row.id }, { recoveredTransactionId: row.id }],
-    },
+    where: { transactionId: row.id },
     select: { id: true },
   });
   if (!cart) return null;
-  const sequence = await tx.recoverySequence.findFirst({
-    where: {
-      cartId: cart.id,
-      recoveryShareBps: { not: null },
-      beneficiaryUserId: { not: null },
-      isControl: false,
-      state: { in: ['WAITING', 'ACTIVE', 'PAUSED', 'CONVERTED'] },
-    },
-    orderBy: { createdAt: 'desc' },
-    select: {
-      id: true,
-      recoveryShareBps: true,
-      beneficiaryUserId: true,
-    },
+  await tx.checkoutCart.update({
+    where: { id: cart.id },
+    data: { recoveredTransactionId: row.id, recoveredAt: now },
   });
-  if (!sequence?.beneficiaryUserId || sequence.recoveryShareBps == null)
-    return null;
-  // Attribution: at least one message accepted by the provider before the payment.
-  const paidAt = row.paidAt ?? row.updatedAt;
+  const sequence = await tx.recoverySequence.findFirst({
+    where: { cartId: cart.id, isControl: false },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, recoveryShareBps: true, beneficiaryUserId: true },
+  });
+  if (!sequence) return null;
+  // `updatedAt` is when a PIX was issued, not paid: without a payment date the payment is now.
+  const paidAt = row.paidAt ?? now;
   const accepted = await tx.recoveryMessage.findFirst({
     where: {
       sequenceId: sequence.id,
       direction: 'OUTBOUND',
       state: 'SENT',
-      OR: [{ sentAt: { lte: paidAt } }, { sentAt: null }],
+      sentAt: {
+        lte: paidAt,
+        gte: new Date(paidAt.getTime() - RECOVERY_ATTRIBUTION_WINDOW_MS),
+      },
     },
     select: { id: true },
   });
-  if (!accepted) return null;
+  await tx.recoverySequence.update({
+    where: { id: sequence.id },
+    data: {
+      state: accepted ? 'CONVERTED' : 'STOPPED',
+      endedReason: accepted ? 'converted' : 'already_purchased',
+      nextStepAt: null,
+    },
+  });
+  if (
+    !accepted ||
+    !sequence.beneficiaryUserId ||
+    sequence.recoveryShareBps == null
+  )
+    return null;
   return {
     userId: sequence.beneficiaryUserId,
     shareBps: sequence.recoveryShareBps,
@@ -130,6 +142,7 @@ export async function settleRecovery(
   row: Transaction,
   status: TransactionStatus,
   source: string,
+  now = new Date(),
 ): Promise<void> {
   if (row.settlementBasis !== 'FINAL_NET' || row.netAmount == null) return;
   const target =
@@ -142,21 +155,11 @@ export async function settleRecovery(
           : null;
   if (!target) return;
 
-  let allocations = await tx.$queryRaw<RecoveryAllocationRow[]>`
-    SELECT "userId", "payerUserId", amount, state, "reversedAmount"
-    FROM "RecoveryAllocation"
-    WHERE "transactionId" = ${row.id}
-    ORDER BY "payerUserId"
-    FOR UPDATE`;
-
-  if (!allocations.length) {
-    const terms =
-      status === 'COMPLETED' ? await recoveryAllocationTerms(tx, row) : null;
+  let allocations: RecoveryAllocationRow[];
+  if (row.status === 'PENDING' || row.status === 'DRAFT') {
+    if (target !== 'AVAILABLE') return;
+    const terms = await closeRecoveryOnPayment(tx, row, now);
     if (!terms) return;
-    if (row.status !== 'PENDING' && row.status !== 'DRAFT')
-      throw new ConflictException('Recuperação original ausente');
-    if (target !== 'AVAILABLE')
-      throw new ConflictException('Cobrança ainda não creditada');
     const shares = recoveryPayerShares(
       row.financialSnapshot,
       row.netAmount,
@@ -177,6 +180,13 @@ export async function settleRecovery(
       state: 'REVERSED',
       reversedAmount: new Prisma.Decimal(0),
     }));
+  } else {
+    allocations = await tx.$queryRaw<RecoveryAllocationRow[]>`
+      SELECT "userId", "payerUserId", amount, state, "reversedAmount"
+      FROM "RecoveryAllocation"
+      WHERE "transactionId" = ${row.id}
+      ORDER BY "payerUserId"
+      FOR UPDATE`;
   }
 
   for (const share of allocations) {

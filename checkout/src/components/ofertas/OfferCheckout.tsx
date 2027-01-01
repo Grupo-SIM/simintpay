@@ -160,8 +160,13 @@ export default function OfferCheckout({
   const cartCode = urlCartCode ?? resumedCartCode;
   const isCart = Boolean(cartCode);
   const code = cartCode ?? searchParams.get('oferta') ?? resumedCode;
+  // Recarregar a página continua no mesmo carrinho.
   const [recoveryToken, setRecoveryToken] = useState<string | null>(
-    resumeToken,
+    () =>
+      resumeToken ??
+      (typeof window === 'undefined' || !code
+        ? null
+        : sessionStorage.getItem(`recovery:${code}`)),
   );
   const [offer, setOffer] = useState<PublicOffer | null>(previewOffer ?? null);
   const [fetching, setFetching] = useState(
@@ -240,7 +245,7 @@ export default function OfferCheckout({
       `${SIM_API_URL}/ofertas/public/retomada/${encodeURIComponent(resumeToken)}`,
     )
       .then(async (r) => {
-        if (!r.ok) throw new Error('Link expirado ou inválido');
+        if (!r.ok) throw new Error('Este link não está mais disponível');
         return (await r.json()) as {
           offerCode: string | null;
           cartCode: string | null;
@@ -420,7 +425,7 @@ export default function OfferCheckout({
           customerEmail: email.trim(),
           customerPhone: phone.replace(/\D/g, ''),
           customerDocument: docDigits,
-          step: 'FORM',
+          ...(recoveryToken ? { recoveryToken } : {}),
           bumpCodes: selectedBumps,
           ...(voucher?.code ? { voucherCode: voucher.code } : {}),
           tracking: browserCheckoutTracking(),
@@ -430,6 +435,7 @@ export default function OfferCheckout({
         .then((data: { token?: string } | null) => {
           if (!data?.token) return;
           setRecoveryToken(data.token);
+          sessionStorage.setItem(`recovery:${code}`, data.token);
         })
         .catch(() => undefined);
     }, 600);
@@ -446,6 +452,7 @@ export default function OfferCheckout({
     email,
     phone,
     docDigits,
+    recoveryToken,
   ]);
 
   // Assinatura: o SDK exige um documento, usa-se o do comprador; ele não é pedido nem enviado à API.
@@ -761,30 +768,6 @@ export default function OfferCheckout({
         return;
       }
       if (isDeclined(data.status)) {
-        if (recoveryToken && code)
-          fetch(
-            `${SIM_API_URL}/ofertas/public/${encodeURIComponent(code)}/cart`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                customerName: name,
-                customerEmail: email.trim(),
-                customerPhone: phone.replace(/\D/g, ''),
-                customerDocument: docDigits,
-                step: 'CARD_DECLINED',
-                method,
-                bumpCodes: selectedBumps,
-                ...(voucher?.code ? { voucherCode: voucher.code } : {}),
-                tracking: browserCheckoutTracking(),
-              }),
-            },
-          )
-            .then(async (r) => (r.ok ? r.json() : null))
-            .then((next: { token?: string } | null) => {
-              if (next?.token) setRecoveryToken(next.token);
-            })
-            .catch(() => undefined);
         setError('Pagamento recusado. Confira os dados ou use outro cartão.');
         return;
       }

@@ -172,10 +172,11 @@ export class CartRecoveryPanelService {
         },
       },
     });
-    const recoveredIds = sequences
+    // The settlement closes the sequence: CONVERTED is a sale paid after an accepted message.
+    const recovered = sequences.filter((s) => s.state === 'CONVERTED');
+    const recoveredIds = recovered
       .map((s) => s.cart.recoveredTransactionId)
       .filter((id): id is string => Boolean(id));
-    const recovered = sequences.filter((s) => s.cart.recoveredTransactionId);
     const contacted = sequences.filter((s) => s.cart.contactedAt).length;
     const repliedRows = sequences.length
       ? await this.prisma.recoveryMessage.groupBy({
@@ -206,6 +207,9 @@ export class CartRecoveryPanelService {
     return {
       carts: sequences.length,
       control: sequences.filter((s) => s.isControl).length,
+      controlPurchased: sequences.filter(
+        (s) => s.isControl && s.cart.recoveredTransactionId,
+      ).length,
       contacted,
       replied: repliedRows.length,
       recovered: recovered.length,

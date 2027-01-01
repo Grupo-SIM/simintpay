@@ -168,6 +168,8 @@ export function makeFakePrisma(opts: FixtureOptions = {}) {
       },
     },
     transactionStatusHistory: { create: async () => {} },
+    checkoutCart: { findFirst: async () => null },
+    $queryRaw: async () => [],
   };
   const agreement = opts.agreement;
   const prisma: any = {

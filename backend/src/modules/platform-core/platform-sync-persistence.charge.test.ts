@@ -70,6 +70,8 @@ function fixture() {
       findUnique: mock(async () => null),
       findMany: mock(async () => []),
     },
+    checkoutCart: { findFirst: async () => null },
+    $queryRaw: async () => [],
     transactionStatusHistory: { create: mock(async () => ({})) },
     wallet: {
       findUnique: mock(async () => wallet()),

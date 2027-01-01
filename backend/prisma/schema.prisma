@@ -1880,12 +1880,12 @@ model CheckoutCart {
   tracking           Json?
   chargeId           String?
   transactionId      String?
+  /// Sale that paid this cart, recovered by a message or not (see RecoverySequence.state).
   recoveredTransactionId String?
   tokenHash          String    @unique
-  /// Plain resume token, only used to build the WhatsApp link while the cart is active.
+  /// Plain resume token, used to build the WhatsApp link. Valid until the sale is paid.
   resumeToken        String?   @unique
   recoveryCouponCode String?
-  tokenExpiresAt     DateTime
   contactedAt        DateTime?
   recoveredAt        DateTime?
   deletedAt          DateTime?
@@ -1896,7 +1896,7 @@ model CheckoutCart {
   @@index([sellerUserId, customerPhone])
   @@index([platformTag])
   @@index([offerId])
-  @@index([tokenExpiresAt])
+  @@index([transactionId])
 }
 
 /// One recovery journey per cart. Terms (share, beneficiary and auto contact) freeze when it starts.

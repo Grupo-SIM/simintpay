@@ -41,7 +41,12 @@ const card = {
 
 function setup(
   offerOver: Record<string, unknown> = {},
-  gw: { pixError?: any; cardStatus?: string; acquirer?: Acquirer } = {},
+  gw: {
+    pixError?: any;
+    cardStatus?: string;
+    acquirer?: Acquirer;
+    recovery?: any;
+  } = {},
 ) {
   const offer = makeOffer(offerOver);
   const db = makeOfferDb(offer);
@@ -93,6 +98,8 @@ function setup(
     users,
     resolver,
     new ExternalRefService(db.prisma),
+    undefined,
+    gw.recovery,
   );
   return { service, db, offer, calls };
 }
@@ -188,6 +195,29 @@ describe('OfferCheckoutService', () => {
     ).rejects.toThrow('não configuradas');
     expect(calls.pix).toHaveLength(0);
     expect(db.charges).toHaveLength(0);
+  });
+
+  test('a recovered cart is linked to the sale before the card is charged, and a decline is recorded', async () => {
+    const events: string[] = [];
+    const recovery = {
+      linkSale: async (_tx: unknown, token: string, sale: any) => {
+        events.push(`link ${token} ${sale.offerId} ${calls.card.length}`);
+      },
+      updateStep: async (_id: string, step: string) => {
+        events.push(step);
+      },
+    };
+    const { service, offer, calls } = setup(
+      {},
+      { cardStatus: 'failed', recovery },
+    );
+    await service.charge(offer.code, {
+      paymentMethod: 'credit_card',
+      card,
+      ...buyer,
+      recoveryToken: 'token',
+    });
+    expect(events).toEqual([`link token ${offer.id} 0`, 'CARD_DECLINED']);
   });
 
   test('credit card with installments within maxInstallments; approved settles the Charge', async () => {

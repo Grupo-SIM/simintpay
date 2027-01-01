@@ -4,12 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { findOfferByCodeOrId } from '../offer/find-offer-by-code-or-id';
 import { isCartCode, loadCart } from '../offer/cart';
+import { brazilOffsetForPhone, nextWindowTime } from './cart-recovery.schedule';
+import { CartRecoverySettingsService } from './cart-recovery-settings.service';
 import type { CaptureCheckoutCartDto } from './checkout-cart.dto';
-
-export const RESUME_TOKEN_DAYS = 7;
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -42,7 +43,10 @@ type OfferForCart = {
 
 @Injectable()
 export class CheckoutCartService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: CartRecoverySettingsService,
+  ) {}
 
   private itemsOf(offer: OfferForCart, bumpCodes: string[]) {
     const chosen = new Set(bumpCodes);
@@ -181,27 +185,20 @@ export class CheckoutCartService {
       typeof tracking.aff === 'string' && tracking.aff.trim()
         ? tracking.aff.trim()
         : null;
-    const step = input.step ?? 'FORM';
-    const now = new Date();
-    const token = newResumeToken();
-    const tokenHash = hashToken(token);
-    const tokenExpiresAt = new Date(
-      now.getTime() + RESUME_TOKEN_DAYS * 24 * 60 * 60 * 1000,
-    );
-    const recentSince = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-
-    const existing = await this.prisma.checkoutCart.findFirst({
-      where: {
-        ...(offerId ? { offerId } : { cartId }),
-        sellerUserId,
-        customerPhone: phone,
-        recoveredTransactionId: null,
-        deletedAt: null,
-        createdAt: { gte: recentSince },
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    });
+    // Only who already holds the token updates its cart: matching by phone would hand the
+    // buyer's link (and data) to anyone who types that number.
+    const existing = input.recoveryToken
+      ? await this.prisma.checkoutCart.findFirst({
+          where: {
+            tokenHash: hashToken(input.recoveryToken),
+            offerId,
+            cartId,
+            recoveredTransactionId: null,
+            deletedAt: null,
+          },
+          select: { id: true },
+        })
+      : null;
 
     const data = {
       offerId,
@@ -212,45 +209,33 @@ export class CheckoutCartService {
       customerEmail: input.customerEmail,
       customerPhone: phone,
       customerDocument: input.customerDocument ?? null,
-      step,
       items,
       amountCents,
       affiliateCode,
       voucherCode,
       bumpCodes: input.bumpCodes ?? [],
-      method: input.method ?? null,
       tracking,
-      tokenHash,
-      resumeToken: token,
-      tokenExpiresAt,
-      transactionId: input.transactionId ?? undefined,
-      chargeId: input.chargeId ?? undefined,
     };
-    const cart = existing
-      ? await this.prisma.checkoutCart.update({
-          where: { id: existing.id },
-          data,
-        })
-      : await this.prisma.checkoutCart.create({ data });
-
-    return {
-      cartId: cart.id,
-      token,
-      expiresAt: tokenExpiresAt,
-    };
+    if (existing && input.recoveryToken) {
+      await this.prisma.checkoutCart.update({
+        where: { id: existing.id },
+        data,
+      });
+      return { cartId: existing.id, token: input.recoveryToken };
+    }
+    const token = newResumeToken();
+    const cart = await this.prisma.checkoutCart.create({
+      data: { ...data, tokenHash: hashToken(token), resumeToken: token },
+    });
+    return { cartId: cart.id, token };
   }
 
+  /** The link has no expiry: it works until the sale is paid (or the cart is purged). */
   async resolveToken(token: string) {
     const cart = await this.prisma.checkoutCart.findUnique({
       where: { tokenHash: hashToken(token) },
     });
-    if (
-      !cart ||
-      cart.deletedAt ||
-      cart.tokenExpiresAt <= new Date() ||
-      cart.recoveredTransactionId
-    )
-      return null;
+    if (!cart || cart.deletedAt || cart.recoveredTransactionId) return null;
     let offerCode: string | null = null;
     let cartCode: string | null = null;
     if (cart.offerId) {
@@ -288,33 +273,72 @@ export class CheckoutCartService {
       bumpCodes: cart.bumpCodes,
       voucherCode: cart.voucherCode,
       affiliateCode: cart.affiliateCode,
-      expiresAt: cart.tokenExpiresAt,
     };
   }
 
-  /** Links a charge/transaction created by the checkout that owns the token. */
-  async attachCharge(
+  /**
+   * Links the sale to its cart inside the charge transaction, before the gateway is called: an
+   * approved card settles immediately and the recovery share needs the link by then.
+   */
+  async linkSale(
+    tx: Pick<Prisma.TransactionClient, 'checkoutCart'>,
     token: string,
-    info: {
-      chargeId?: string | null;
-      transactionId?: string | null;
-      step?: string;
-      method?: string | null;
+    sale: {
+      offerId?: string;
+      cartId?: string;
+      transactionId: string;
+      chargeId: string;
+      method: string;
     },
   ) {
-    const cart = await this.prisma.checkoutCart.findUnique({
-      where: { tokenHash: hashToken(token) },
-      select: { id: true, tokenExpiresAt: true, deletedAt: true },
+    await tx.checkoutCart.updateMany({
+      where: {
+        tokenHash: hashToken(token),
+        offerId: sale.offerId ?? null,
+        cartId: sale.cartId ?? null,
+        recoveredTransactionId: null,
+        deletedAt: null,
+      },
+      data: {
+        transactionId: sale.transactionId,
+        chargeId: sale.chargeId,
+        method: sale.method,
+      },
     });
-    if (!cart || cart.deletedAt || cart.tokenExpiresAt <= new Date()) return;
+  }
+
+  /** Stage of the payment; a declined card brings the first message forward. */
+  async updateStep(transactionId: string, step: string, now = new Date()) {
+    const cart = await this.prisma.checkoutCart.findFirst({
+      where: { transactionId, recoveredTransactionId: null },
+      select: {
+        id: true,
+        sellerUserId: true,
+        platformTag: true,
+        customerPhone: true,
+      },
+    });
+    if (!cart) return;
     await this.prisma.checkoutCart.update({
       where: { id: cart.id },
-      data: {
-        ...(info.chargeId ? { chargeId: info.chargeId } : {}),
-        ...(info.transactionId ? { transactionId: info.transactionId } : {}),
-        ...(info.step ? { step: info.step } : {}),
-        ...(info.method !== undefined ? { method: info.method } : {}),
+      data: { step },
+    });
+    if (step !== 'CARD_DECLINED') return;
+    const { effective } = await this.settings.resolveFor(cart);
+    const due = nextWindowTime(
+      new Date(now.getTime() + effective.declinedStep1Minutes * 60_000),
+      brazilOffsetForPhone(cart.customerPhone),
+      effective.windowStartHour,
+      effective.windowEndHour,
+    );
+    await this.prisma.recoverySequence.updateMany({
+      where: {
+        cartId: cart.id,
+        state: 'ACTIVE',
+        nextStep: 1,
+        nextStepAt: { gt: due },
       },
+      data: { nextStepAt: due },
     });
   }
 }

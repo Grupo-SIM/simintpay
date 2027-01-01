@@ -102,7 +102,6 @@ async function makeCart(
       amountCents: 10000,
       tokenHash: createHash('sha256').update(token).digest('hex'),
       resumeToken: token,
-      tokenExpiresAt: new Date(Date.now() + 86_400_000),
       createdAt: over.createdAt ?? new Date(Date.now() - 3 * 60 * 60_000),
       ...(over.transactionId ? { transactionId: over.transactionId } : {}),
     },
@@ -302,7 +301,7 @@ run(
       },
     });
     await settleFinalNet(db as never, tx, 'COMPLETED', 'TEST');
-    const allocation = await db!.recoveryAllocation.findUniqueOrThrow({
+    const allocation = await db!.recoveryAllocation.findFirstOrThrow({
       where: { transactionId: tx.id },
     });
     expect(allocation.amount.toString()).toBe('35');
@@ -319,7 +318,7 @@ run(
       where: { id: tx.id },
     });
     await settleFinalNet(db as never, completed, 'REFUNDED', 'TEST');
-    const reversed = await db!.recoveryAllocation.findUniqueOrThrow({
+    const reversed = await db!.recoveryAllocation.findFirstOrThrow({
       where: { transactionId: tx.id },
     });
     expect(reversed.state).toBe('REVERSED');
@@ -417,7 +416,10 @@ run(
     });
     const { CheckoutCartService } =
       await import('../src/modules/cart-recovery/checkout-cart.service');
-    const service = new CheckoutCartService(db as never);
+    const service = new CheckoutCartService(
+      db as never,
+      new CartRecoverySettingsService(db as never),
+    );
     const captured = await service.capture(
       cart.code,
       {

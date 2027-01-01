@@ -54,6 +54,8 @@ function fixture() {
         };
       },
     },
+    checkoutCart: { findFirst: async () => null },
+    $queryRaw: async () => [],
     transactionStatusHistory: {
       create: async ({ data }: any) => history.push(data),
     },

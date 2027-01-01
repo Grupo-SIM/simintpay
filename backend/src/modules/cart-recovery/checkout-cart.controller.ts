@@ -39,7 +39,8 @@ export class CartRecoveryPublicController {
   })
   async resume(@Param('token') token: string) {
     const resolved = await this.carts.resolveToken(token);
-    if (!resolved) throw new NotFoundException('Link expirado ou inválido');
+    if (!resolved)
+      throw new NotFoundException('Link inválido ou compra já concluída');
     return resolved;
   }
 }

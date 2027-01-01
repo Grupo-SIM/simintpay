@@ -4,11 +4,14 @@ import type { CartRecoverySettingsValues } from './cart-recovery.settings';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Digits only, without the Brazilian country code (10 or 11 digits). */
+/** Digits without the country code; mobiles always with the ninth digit, which WhatsApp ids often omit. */
 export function canonicalPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '');
-  if (digits.length >= 12 && digits.startsWith('55')) return digits.slice(2);
-  return digits;
+  const local =
+    digits.length >= 12 && digits.startsWith('55') ? digits.slice(2) : digits;
+  return /^\d{2}[6-9]\d{7}$/.test(local)
+    ? `${local.slice(0, 2)}9${local.slice(2)}`
+    : local;
 }
 
 /** Local number, with country code, and raw digits accepted by the WhatsApp provider. */
@@ -121,5 +124,23 @@ export function isOptOutMessage(text: string): boolean {
 export const RECOVERY_SEQUENCE_SPACING_MS = 30 * DAY_MS;
 export const RECOVERY_ATTRIBUTION_WINDOW_MS = 7 * DAY_MS;
 export const RECOVERY_RETENTION_MS = 90 * DAY_MS;
+/** A message this late is no longer sent (e.g. WhatsApp was configured only afterwards). */
+export const RECOVERY_STALE_MS = DAY_MS;
 export const RECOVERY_MAX_MESSAGES_PER_HOUR = 20;
 export const RECOVERY_MAX_MESSAGES_PER_DAY = 100;
+
+/** How many messages may still go out now, never above the batch size. */
+export function sendBudget(
+  sentLastHour: number,
+  sentLastDay: number,
+  batch: number,
+): number {
+  return Math.max(
+    0,
+    Math.min(
+      batch,
+      RECOVERY_MAX_MESSAGES_PER_HOUR - sentLastHour,
+      RECOVERY_MAX_MESSAGES_PER_DAY - sentLastDay,
+    ),
+  );
+}

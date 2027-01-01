@@ -7,6 +7,7 @@ import {
   nextWindowTime,
   phoneHash,
   phoneVariants,
+  sendBudget,
 } from './cart-recovery.schedule';
 
 describe('cart recovery schedule helpers', () => {
@@ -67,5 +68,19 @@ describe('cart recovery schedule helpers', () => {
       expect(bucket).toBeLessThan(100);
       expect(controlBucket(`cart-${i}`)).toBe(bucket);
     }
+  });
+
+  it('matches WhatsApp ids without the ninth digit to the checkout phone', () => {
+    expect(canonicalPhone('551199999999')).toBe('11999999999');
+    expect(phoneHash('551199999999')).toBe(phoneHash('11999999999'));
+    expect(phoneVariants('551199999999')).toContain('11999999999');
+    expect(canonicalPhone('1133334444')).toBe('1133334444');
+  });
+
+  it('never lets a batch exceed what is left of the hour or of the day', () => {
+    expect(sendBudget(19, 19, 20)).toBe(1);
+    expect(sendBudget(0, 97, 20)).toBe(3);
+    expect(sendBudget(0, 0, 20)).toBe(20);
+    expect(sendBudget(25, 25, 20)).toBe(0);
   });
 });
