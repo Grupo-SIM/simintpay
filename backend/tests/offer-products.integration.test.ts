@@ -219,3 +219,37 @@ run(
     });
   },
 );
+
+run('the product list tells the platforms that sell each product', async () => {
+  const tag = `BADGE-${crypto.randomUUID()}`.toUpperCase();
+  await db!.platform.create({
+    data: { tag, name: 'Plataforma da badge', ownerUserId: seller.id },
+  });
+  const sold = await products.create(seller, {
+    name: 'Vendido na plataforma',
+    amountCents: 1000,
+  });
+  const extra = await products.create(seller, {
+    name: 'Só no funil',
+    amountCents: 1000,
+  });
+  const unused = await products.create(seller, {
+    name: 'Sem oferta',
+    amountCents: 1000,
+  });
+  const offer = await offers.create(seller, {
+    ...base,
+    name: 'Oferta com plataforma',
+    products: [{ productId: sold.id, amountCents: 5000 }],
+    funnel: [{ role: 'BUMP', productId: extra.id, amountCents: 1000 }],
+  });
+  await db!.offer.update({
+    where: { id: offer.id },
+    data: { platformTag: tag },
+  });
+  const { data } = await products.list(seller, { pageSize: 100 });
+  const platformsOf = (id: string) => data.find((p) => p.id === id)?.platforms;
+  expect(platformsOf(sold.id)).toEqual([{ tag, name: 'Plataforma da badge' }]);
+  expect(platformsOf(extra.id)).toEqual([{ tag, name: 'Plataforma da badge' }]);
+  expect(platformsOf(unused.id)).toEqual([]);
+});

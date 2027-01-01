@@ -36,6 +36,9 @@ export type ProductFileView = {
   fileSize: number | null;
 };
 
+/** `name` é nulo quando a tag não tem plataforma cadastrada (ex.: SIMINTPAY). */
+export type ProductPlatformView = { tag: string; name: string | null };
+
 const viewOf = (f: FulfillmentFile): ProductFileView => ({
   id: productFileId(f),
   fileName: f.fileName,
@@ -150,9 +153,11 @@ export class ProductService {
       }),
       this.prisma.product.count({ where }),
     ]);
+    const platforms = await this.platformsOf(rows.map((p) => p.id));
     return {
       data: rows.map(({ files, _count, ...p }) => ({
         ...p,
+        platforms: platforms.get(p.id) ?? [],
         fileCount: readProductFiles(files).length,
         offersCount: _count.offers,
         funnelCount: _count.funnelItems,
@@ -164,6 +169,39 @@ export class ProductService {
         totalPages: Math.max(1, Math.ceil(total / pageSize)),
       },
     };
+  }
+
+  /** Plataformas das ofertas e funis que vendem cada produto; o produto não guarda plataforma própria. */
+  private async platformsOf(productIds: string[]) {
+    const byProduct = new Map<string, ProductPlatformView[]>();
+    if (!productIds.length) return byProduct;
+    const rows = await this.prisma.$queryRaw<
+      (ProductPlatformView & { productId: string })[]
+    >(Prisma.sql`
+      SELECT used."productId", used.tag, min(platform.name) AS name
+      FROM (
+        SELECT link."productId", upper(offer."platformTag") AS tag
+        FROM (
+          SELECT "productId", "offerId" FROM "OfferProduct"
+          WHERE "productId" IN (${Prisma.join(productIds)})
+          UNION
+          SELECT "productId", "offerId" FROM "OfferFunnelItem"
+          WHERE "productId" IN (${Prisma.join(productIds)})
+        ) link
+        JOIN "Offer" offer ON offer.id = link."offerId"
+        WHERE offer."platformTag" <> ''
+        GROUP BY 1, 2
+      ) used
+      LEFT JOIN "Platform" platform ON upper(platform.tag) = used.tag
+      GROUP BY 1, 2
+      ORDER BY 1, 2
+    `);
+    for (const { productId, tag, name } of rows) {
+      const list = byProduct.get(productId) ?? [];
+      list.push({ tag, name });
+      byProduct.set(productId, list);
+    }
+    return byProduct;
   }
 
   /** Produto em uso por alguma oferta ou funil só é desativado, nunca apagado. */
